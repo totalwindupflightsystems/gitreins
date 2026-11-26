@@ -1982,12 +1982,6 @@ class Pipeline:
         self._last_proof_outputs = None
         try:
             verdict = evaluator.evaluate(task)
-            # GR-195: the evaluator's in-run tool record (GR-179) becomes the
-            # execution transcript the verdict persists. None (the slot stays
-            # empty) when the evaluator kept no record — absent, never empty.
-            self._last_tool_transcript = tool_calls_transcript(
-                getattr(evaluator, "_tool_record", [])
-            )
             # GR-167: a COMPLETE verdict is not a pass on its own word. The
             # items must grade every task criterion (76 of 297 stored passes
             # carried no items at all), and the criteria that were not graded
@@ -2136,6 +2130,12 @@ class Pipeline:
             # verdict cites. Built from the in-run record the evaluator kept up
             # to the failure; None when it kept nothing (absent, never empty).
             self._last_proof_outputs = proof_outputs(getattr(evaluator, "_tool_record", []))
+            # GR-195-FU: preserve the actual in-run record even when evaluation
+            # raises — the tool transcript the verdict persists must survive the
+            # failure and cap paths, not only a clean evaluate() exit.
+            self._last_tool_transcript = tool_calls_transcript(
+                getattr(evaluator, "_tool_record", [])
+            )
 
     def _append_judge_usage(self, evaluator: Any, step_id: str, *, outcome: str) -> None:
         """Append this run's cost row to ``.gitreins/usage.jsonl`` — on any exit.

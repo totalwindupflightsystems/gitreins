@@ -3044,7 +3044,7 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
         if result.get("refused"):
             return {"cmd": cmd, "error": result["reason"], "refused": True}
         if "error" in result and "exit_code" not in result:
-            return {"cmd": cmd, "error": result["error"]}
+            return {"cmd": cmd, "error": result["error"], "exit_code": -1}
         # DF-CRIER-258: remember the group so evaluate()'s finally can reap it
         # even if this eval terminates on a cap or exception right after.
         if result.get("pgid"):

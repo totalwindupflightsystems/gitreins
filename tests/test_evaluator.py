@@ -26,6 +26,14 @@ from engine.llm import LLMClient
 # ── Phase 1-4-1: AgenticEvaluator tools, dedup, verdict parsing ──────────────
 
 
+def test_run_command_error_without_exit_code_has_explicit_sentinel(
+    evaluator: AgenticEvaluator,
+) -> None:
+    with patch.object(command_hygiene, "run_bounded", return_value={"error": "spawn failed"}):
+        result = evaluator._tool_run_command("printf test")
+    assert result == {"cmd": "printf test", "error": "spawn failed", "exit_code": -1}
+
+
 class TestReadFile:
     """Test _tool_read_file — path safety, error handling — step-1-4-1-1."""
 

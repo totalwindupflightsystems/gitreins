@@ -1979,6 +1979,68 @@ def test_transcript_refused_command_records_negative_exit_code() -> None:
     assert len(call["output_sha"]) == 64
 
 
+@pytest.mark.parametrize("termination", ["exception", "cap"])
+def test_failed_evaluator_persists_executed_command(tmp_path: Path, termination: str) -> None:
+    """Exercise evaluator → pipeline → judge → on-disk verdict on both exits."""
+    from unittest.mock import MagicMock
+
+    from engine.evaluator import AgenticEvaluator
+    from engine.judge import Judge
+    from engine.llm import LLMResponse, ToolCall
+    from engine.persist import build_verdict_data
+    from engine.task_manager import Task
+
+    command = "printf transcript-proof > transcript-marker"
+    calls = [ToolCall(id="one", name="run_command", arguments={"cmd": command})]
+    if termination == "exception":
+        calls.append(ToolCall(id="two", name="read_file", arguments={"path": "unused"}))
+    llm = MagicMock()
+    llm.chat.return_value = LLMResponse(content="checking", tool_calls=calls)
+    task = Task(id="transcript-failure", title="Check", criteria=["check"])
+    config = {
+        "pipeline": {
+            "stages": [
+                {
+                    "id": "tier2",
+                    "type": "ai_eval",
+                    "on": ["pre-eval"],
+                    "condition": "true",
+                    "max_iterations": 1 if termination == "cap" else 5,
+                }
+            ]
+        }
+    }
+    judge = Judge(llm, str(tmp_path), persist_telemetry=False)
+    original = AgenticEvaluator._execute_tool_with_dedup
+
+    def execute_or_raise(self, tc):
+        if tc.id == "two":
+            raise RuntimeError("injected evaluator failure")
+        return original(self, tc)
+
+    with patch.object(AgenticEvaluator, "_execute_tool_with_dedup", execute_or_raise):
+        result = judge._run_pipeline(task, config)
+
+    assert result.passed is False
+    assert (tmp_path / "transcript-marker").read_text() == "transcript-proof"
+    stage = result.pipeline_result["stages"]["tier2"]
+    if termination == "exception":
+        assert "injected evaluator failure" in str(stage)
+    else:
+        assert "Iteration cap" in str(stage)
+    data = build_verdict_data(str(tmp_path), task, result)
+    persister = VerdictPersister(str(tmp_path))
+    persister.config.update(storage="filesystem", max_verdicts=0)
+    assert persister.persist(task.id, data) == "dry-run"
+    (verdict_path,) = Path(persister.history_dir).glob("*/*/verdict.json")
+    persisted = json.loads(verdict_path.read_text())
+    (call,) = persisted["stages"]["tier2"]["tool_calls"]
+    assert call["tool"] == "run_command"
+    assert call["command"] == command
+    assert call["exit_code"] == 0
+    assert len(call["output_sha"]) == 64
+
+
 # ── GR-196: ungraded criteria name the FAIL at the verdict top level ────────
 
 
