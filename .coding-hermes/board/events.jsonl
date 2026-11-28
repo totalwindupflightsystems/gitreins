@@ -1437,3 +1437,6 @@
 {"id":1794171000000000276,"timestamp":"2026-11-28 11:42:48.321435","event_type":"task_updated","task_id":"QA-GITREINS-8","actor":"foreman","detail":"{\"status\":\"blocked\"}","tick_number":null}
 {"id":1794171000000000277,"timestamp":"2026-11-28 11:42:48.415977","event_type":"task_updated","task_id":"DF-029","actor":"foreman","detail":"{\"status\":\"blocked\"}","tick_number":null}
 {"id":1794171000000000278,"timestamp":"2026-11-28 11:42:48.514526","event_type":"task_updated","task_id":"DF-GITREINS-POC-104-R2","actor":"foreman","detail":"{\"status\":\"blocked\"}","tick_number":null}
+{"id":1794171000000000279,"timestamp":"2026-11-28 11:45:00.885223","event_type":"task_updated","task_id":"DF-029","actor":"foreman","detail":"{\"status\":\"blocked\"}","tick_number":null}
+{"id":1794171000000000280,"timestamp":"2026-11-28 11:45:01.215877","event_type":"task_updated","task_id":"SKIPPED-INSTALL-BUNKER-1","actor":"foreman","detail":"{\"status\":\"blocked\"}","tick_number":null}
+{"id":1794171000000000281,"timestamp":"2026-11-28 11:45:05.246445","event_type":"task_updated","task_id":"SKIPPED-install-bunker-2026-10-09-las-03","actor":"foreman","detail":"{\"status\":\"blocked\"}","tick_number":null}
