@@ -1278,6 +1278,54 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
     if isinstance(review, dict) and review:
         verdict_data["review"] = review
 
+    # INT-CI-098: the tier-1 lanes (which ran, pass/skip, exit code, wall
+    # seconds) persist under a ``tier1`` key so a verdict can answer "which
+    # guard lanes ran and how long did go_tests take" without the run log —
+    # the attribution gap that left INT-CI-093's 180s-vs-1200s go_tests wall
+    # undiagnosable from the verdict. Additive and only-when-present: result
+    # objects whose tier1 is None (paths that never ran the guards) omit the
+    # key entirely, so every pre-INT-CI-098 verdict serializes byte-identically.
+    # The pipeline path rebuilds tier1 with results=[] (lane evidence lives in
+    # the tier1 stage dict, not on the object), so it emits source="pipeline"
+    # with the summary / any_failed it really has and an EMPTY lanes dict —
+    # never invented lane data.
+    tier1 = getattr(result, "tier1", None)
+    if tier1 is not None:
+        tier1_extra = getattr(tier1, "extra", None) or {}
+        lane_results = list(getattr(tier1, "results", None) or [])
+        lanes: dict[str, dict[str, Any]] = {}
+        wall_total = 0.0
+        if tier1_extra.get("pipeline"):
+            source = "pipeline"
+            summary = str(tier1_extra.get("summary", ""))
+            any_failed = bool(tier1_extra.get("any_failed", False))
+        else:
+            source = "guards"
+            for lane in lane_results:
+                wall = getattr(lane, "wall_seconds", None)
+                lanes[lane.name] = {
+                    "passed": bool(lane.passed),
+                    "skipped": bool(lane.skipped),
+                    "skip_reason": str(getattr(lane, "skip_reason", "") or ""),
+                    "exit_code": getattr(lane, "exit_code", None),
+                    "wall_seconds": wall,
+                }
+                if wall is not None:
+                    wall_total += wall
+            raw_summary = getattr(tier1, "summary", "")
+            summary = raw_summary if isinstance(raw_summary, str) else ""
+            any_failed = any(not lane.passed for lane in lane_results)
+        verdict_data["tier1"] = {
+            "passed": bool(tier1.passed),
+            "any_failed": any_failed,
+            "summary": summary,
+            "source": source,
+            # Sorted by lane name so the same tree serializes the same byte
+            # stream (stable verdict diffs).
+            "lanes": {name: lanes[name] for name in sorted(lanes)},
+            "total_wall_seconds": round(wall_total, 3),
+        }
+
     # Summary text
     verdict_data["summary"] = result.summary
 

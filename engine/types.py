@@ -126,6 +126,13 @@ class GuardResult:
     # that let a committed credential print "secrets — clean".
     graded_scope: str = ""
 
+    # INT-CI-098: wall-clock seconds the lane took (time.perf_counter, stamped
+    # by GuardManager when it runs the lane). None = not measured — results
+    # built by tests or the pipeline path carry no timing, and consumers (the
+    # run-log header line, verdict tier1.lanes) omit it instead of inventing
+    # a zero.
+    wall_seconds: float | None = None
+
     def _pass_detail(self) -> str:
         """Short detail string for passing guards (e.g. 'clean', '3 files')."""
         if self.name == "secrets":

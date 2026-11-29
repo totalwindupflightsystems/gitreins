@@ -31,7 +31,14 @@ import time
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, cast
+
+# INT-CI-098: bound at IMPORT, not resolved off the module ``time`` object at
+# call time — the GR-169 timeout tests patch ``engine.guard_manager.time``
+# with a scripted monotonic fake to drive the budget checks, and a lane-time
+# read through that patched module would consume (or crash on) their
+# sequences. The lane-duration clock stays real; only the budget clock fakes.
+from time import perf_counter
+from typing import Any, Callable, cast
 
 from engine import command_hygiene, lang_detect, scanner_nice
 from engine.data_protection import (
@@ -1674,12 +1681,18 @@ def _guard_log_content(
     for r in sorted(result.results, key=lambda guard: (guard.skipped, guard.passed)):
         exit_code = "n/a" if r.exit_code is None else str(r.exit_code)
         status = "SKIP" if r.skipped else ("PASS" if r.passed else "FAIL")
+        # INT-CI-098: per-lane wall seconds ride the header additively — every
+        # token above is byte-identical to the pre-INT-CI-098 line, and the
+        # wall token appears only when the lane was actually timed (results
+        # built outside run_all carry wall_seconds=None and render as before).
+        wall = "" if r.wall_seconds is None else f"  wall={r.wall_seconds:.1f}s"
         lines += [
             "",
             "=" * 78,
             f"[{status}] {r.name}"
             f"  passed={str(r.passed).lower()}  exit_code={exit_code}"
-            + (f"  skip_reason={r.skip_reason}" if r.skipped else ""),
+            + (f"  skip_reason={r.skip_reason}" if r.skipped else "")
+            + wall,
             "=" * 78,
         ]
         if r.warning:
@@ -1999,6 +2012,20 @@ class GuardManager:
             return _tree_go_files(self.workdir)
         return None
 
+    def _timed(self, lane: Callable[[], GuardResult]) -> GuardResult:
+        """Run one guard lane and stamp its wall-clock seconds (INT-CI-098).
+
+        The per-lane duration is recorded nowhere else — the run-log header
+        carried no wall and neither does any other surface — so a verdict
+        could not say how long ``go_tests`` actually took (INT-CI-093's
+        180s-vs-1200s attribution gap). Rounded to milliseconds: guard
+        budgets are second-scale and a stable 3-dp value keeps the persisted
+        verdict byte-comparable across runs.
+        """
+        started = perf_counter()
+        result = lane()
+        return replace(result, wall_seconds=round(perf_counter() - started, 3))
+
     def run_all(self, force_dead_code: bool = False) -> Tier1Result:
         """Run all enabled Tier 1 guards.
 
@@ -2045,7 +2072,7 @@ class GuardManager:
             return result
 
         if self._enabled["secrets"]:
-            results.append(self._check_secrets())
+            results.append(self._timed(self._check_secrets))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2055,7 +2082,7 @@ class GuardManager:
                 return _finalize(self._timeout_result(results, warnings))
 
         if self._enabled["trace"]:
-            results.append(self._check_trace())
+            results.append(self._timed(self._check_trace))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2070,7 +2097,7 @@ class GuardManager:
         # when the operator enabled it — and when the block is MALFORMED, so a
         # bad policy fails loudly here instead of being silently ignored.
         if self._data_protection_enabled or self._data_protection_error:
-            results.append(self._check_data_protection())
+            results.append(self._timed(self._check_data_protection))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2080,7 +2107,7 @@ class GuardManager:
                 return _finalize(self._timeout_result(results, warnings))
 
         if self._enabled["lint"] and not self._is_go:
-            results.append(self._check_lint())
+            results.append(self._timed(self._check_lint))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2090,7 +2117,7 @@ class GuardManager:
                 return _finalize(self._timeout_result(results, warnings))
 
         if self._enabled["tests"] and not self._is_go:
-            results.append(self._check_tests())
+            results.append(self._timed(self._check_tests))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2101,7 +2128,7 @@ class GuardManager:
 
         dead_code_enabled = self._enabled["dead_code"] or force_dead_code
         if dead_code_enabled and not self._is_go:
-            results.append(self._check_dead_code())
+            results.append(self._timed(self._check_dead_code))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2111,7 +2138,7 @@ class GuardManager:
                 return _finalize(self._timeout_result(results, warnings))
 
         if self._enabled["skylos"]:
-            results.append(self._check_skylos())
+            results.append(self._timed(self._check_skylos))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2121,7 +2148,7 @@ class GuardManager:
                 return _finalize(self._timeout_result(results, warnings))
 
         if self._enabled["static_analysis"]:
-            results.append(self._check_static_analysis())
+            results.append(self._timed(self._check_static_analysis))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2131,7 +2158,7 @@ class GuardManager:
                 return _finalize(self._timeout_result(results, warnings))
 
         if self._enabled["lsp"] and not self._is_go:
-            results.append(self._check_lsp())
+            results.append(self._timed(self._check_lsp))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2141,7 +2168,7 @@ class GuardManager:
                 return _finalize(self._timeout_result(results, warnings))
 
         if self._enabled.get("security_scan", False):
-            results.append(self._check_security_scan())
+            results.append(self._timed(self._check_security_scan))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2163,7 +2190,7 @@ class GuardManager:
             else None
         ).mode
         if sr_mode != "off":
-            results.append(self._check_security_review())
+            results.append(self._timed(self._check_security_review))
             if _timed_out():
                 warnings.append(
                     f"Guard timed out after {self._hook_timeout}s "
@@ -2174,7 +2201,7 @@ class GuardManager:
 
         if self._is_go:
             if self._go_guards.get("build", True):
-                results.append(self._check_go_build())
+                results.append(self._timed(self._check_go_build))
                 if _timed_out():
                     warnings.append(
                         f"Guard timed out after {self._hook_timeout}s "
@@ -2183,7 +2210,7 @@ class GuardManager:
                     )
                     return _finalize(self._timeout_result(results, warnings))
             if self._go_guards.get("lint", True):
-                results.append(self._check_go_lint())
+                results.append(self._timed(self._check_go_lint))
                 if _timed_out():
                     warnings.append(
                         f"Guard timed out after {self._hook_timeout}s "
@@ -2192,7 +2219,7 @@ class GuardManager:
                     )
                     return _finalize(self._timeout_result(results, warnings))
             if self._go_guards.get("tests", True):
-                results.append(self._check_go_tests())
+                results.append(self._timed(self._check_go_tests))
                 if _timed_out():
                     warnings.append(
                         f"Guard timed out after {self._hook_timeout}s "
@@ -2203,7 +2230,7 @@ class GuardManager:
 
         spec_alignment_cfg = self.config.get("spec_alignment", {})
         if isinstance(spec_alignment_cfg, dict) and spec_alignment_cfg.get("enabled") is True:
-            spec_result = self._check_spec_alignment(spec_alignment_cfg)
+            spec_result = self._timed(lambda: self._check_spec_alignment(spec_alignment_cfg))
             results.append(spec_result)
             self._full_outputs[spec_result.name] = spec_result.output or spec_result.error
 
@@ -2223,6 +2250,10 @@ class GuardManager:
             # computed it (MCP guard.run then judge on one server), the guard
             # reuses those numbers and never re-runs the producer — every
             # surface in the run reports the same snapshot.
+            # INT-CI-098: the lane's real cost is the producer run inside
+            # read_quality_snapshot, so the timing window covers the whole
+            # block, not just the GuardResult construction.
+            quality_started = perf_counter()
             snapshot = read_quality_snapshot(
                 self.workdir, QualityConfig.from_dict(quality_cfg), async_run=self._quality_async
             )
@@ -2234,6 +2265,7 @@ class GuardManager:
                     passed=not quality_blocks(snapshot),
                     output=quality_text,
                     warning=quality_text if snapshot.get("status") == "unavailable" else "",
+                    wall_seconds=round(perf_counter() - quality_started, 3),
                 )
             )
 

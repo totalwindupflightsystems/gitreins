@@ -480,6 +480,61 @@ def test_the_waiver_comes_from_the_environment_too(
     assert data["tier2_waiver_digest"] == hashlib.sha256(b"env-waiver-token").hexdigest()
 
 
+# ── INT-CI-098: tier-1 lanes + wall seconds in verdict.json ─────────────────
+
+
+def test_build_verdict_data_records_tier1_lanes_with_wall(tmp_path: Path) -> None:
+    """The guard lanes (pass/skip/exit/wall) persist under ``tier1`` — and a
+    result whose tier1 is None omits the key instead of inventing a shell.
+
+    INT-CI-093 could not attribute go_tests' 180s wall against its configured
+    1200s budget because the persisted verdict carried no per-lane record at
+    all; this is the measurement's persistence half (guard_manager stamps the
+    wall, this surface publishes it).
+    """
+    from engine.persist import build_verdict_data
+    from engine.types import GuardResult, Tier1Result
+
+    tier1 = Tier1Result(
+        passed=True,
+        results=[
+            GuardResult(name="go_tests", passed=True, exit_code=0, wall_seconds=271.3),
+            # Skipped lane: did no work, carries no wall measurement.
+            GuardResult(name="lint", passed=True, skipped=True, skip_reason="no staged files"),
+        ],
+    )
+    result = _judge_result(tier1=tier1)
+
+    data = build_verdict_data(str(tmp_path), _task(), result)
+
+    tier1_data = data["tier1"]
+    assert tier1_data["source"] == "guards"
+    assert tier1_data["passed"] is True
+    assert tier1_data["any_failed"] is False
+    # Deterministic output: lanes sorted by name (go_tests < lint).
+    assert list(tier1_data["lanes"]) == ["go_tests", "lint"]
+
+    go_tests = tier1_data["lanes"]["go_tests"]
+    assert go_tests["passed"] is True
+    assert go_tests["skipped"] is False
+    assert go_tests["exit_code"] == 0
+    assert go_tests["wall_seconds"] == 271.3
+
+    lint = tier1_data["lanes"]["lint"]
+    assert lint["skipped"] is True
+    assert lint["skip_reason"] == "no staged files"
+    assert lint["exit_code"] is None
+    assert lint["wall_seconds"] is None
+
+    # The unmeasured lane contributes nothing to the total.
+    assert tier1_data["total_wall_seconds"] == 271.3
+
+    # No tier-1 object at all → the key is absent entirely (old verdict shapes
+    # stay readable; nothing emits an empty tier1 shell).
+    bare = build_verdict_data(str(tmp_path), _task(), _judge_result())
+    assert "tier1" not in bare
+
+
 # ── git-branch fallback (DF-007) ─────────────────────────────
 
 
