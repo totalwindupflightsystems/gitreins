@@ -27,8 +27,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
+import threading
 import time
+from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -354,6 +358,22 @@ MAX_SECOND_PASS_FINDINGS = 10
 #: rendered, but advisory — a minor note must never block a merge by itself.
 BLOCKING_SEVERITIES = ("critical", "high")
 
+#: GR-246: a repo whose recent second-pass reviews come back EMPTY more than
+#: this fraction of the time has an output budget too small for its diff
+#: sizes. Warn once per offending run so the operator can raise the budget
+#: instead of silently losing the independent review. The sample floor keeps a
+#: single first-run empty reply from paging on a 1-sample "100%" rate.
+EMPTY_REPLY_RATE_THRESHOLD = 0.10
+EMPTY_REPLY_MIN_SAMPLES = 10
+EMPTY_REPLY_WINDOW = 20
+
+# The rolling per-repo window is process-local by design: no persistent store
+# records per-run reviewer reply emptiness (``review-state.json`` holds finding
+# identity, not review runs; the async job store only sees jobs that went
+# through it). A bounded module-level window is the honest seam available here.
+_EMPTY_REPLY_HISTORY: dict[str, deque[bool]] = {}
+_EMPTY_REPLY_LOCK = threading.Lock()
+
 SECOND_PASS_SYSTEM_PROMPT = """\
 You are an independent second-pass code reviewer. Your verdict does not replace the task's acceptance-criteria grading — it runs BESIDE it, and it does not see those criteria at all.
 
@@ -658,6 +678,49 @@ def collect_review_diff(workdir: str) -> str:
         return ""
 
 
+def empty_reply_rate(records: Sequence[bool]) -> float:
+    """Fraction of *records* that are empty reviewer replies (0.0 when none)."""
+    total = len(records)
+    if total == 0:
+        return 0.0
+    return sum(1 for value in records if value) / total
+
+
+def record_second_pass_reply(workdir: str, empty_reply: bool) -> tuple[int, int, float]:
+    """Record one review run's first-reply emptiness in the per-repo window.
+
+    Returns ``(empty_count, sample_count, rate)`` over the bounded window. When
+    an EMPTY reply lands on a repo whose in-window rate exceeds
+    :data:`EMPTY_REPLY_RATE_THRESHOLD`, one warning names the repo and rate —
+    the budget floor is observable instead of silently swallowing reviews.
+    """
+    repo = os.path.realpath(os.path.abspath(workdir))
+    with _EMPTY_REPLY_LOCK:
+        window = _EMPTY_REPLY_HISTORY.get(repo)
+        if window is None:
+            window = deque(maxlen=EMPTY_REPLY_WINDOW)
+            _EMPTY_REPLY_HISTORY[repo] = window
+        window.append(bool(empty_reply))
+        sample_count = len(window)
+        empty_count = sum(1 for value in window if value)
+        rate = empty_reply_rate(window)
+    if (
+        empty_reply
+        and sample_count >= EMPTY_REPLY_MIN_SAMPLES
+        and rate > EMPTY_REPLY_RATE_THRESHOLD
+    ):
+        logger.warning(
+            "Second-pass reviewer empty-reply rate for %s is %.1f%% (%d/%d recent runs; "
+            "threshold %.0f%%) — its output budget may be too small for its diff sizes",
+            repo,
+            rate * 100.0,
+            empty_count,
+            sample_count,
+            EMPTY_REPLY_RATE_THRESHOLD * 100.0,
+        )
+    return empty_count, sample_count, rate
+
+
 class SecondPassReviewer:
     """The GR-171 reviewer: diff in, structured findings out, criteria never.
 
@@ -759,6 +822,7 @@ class SecondPassReviewer:
         for reason in drops:
             logger.warning("Second-pass reviewer dropped %s", reason)
         empty_reply = not content.strip()
+        record_second_pass_reply(self.workdir, empty_reply)
         if not findings and drops and drops[0].startswith("no parseable"):
             return self._retry_unparseable(
                 result, messages, content, drops[0], diff, reduced=empty_reply

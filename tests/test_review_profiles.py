@@ -8,6 +8,7 @@ budget limits, and human/structured rendering.
 """
 
 import json
+import logging
 
 import pytest
 
@@ -737,6 +738,35 @@ class TestUnparseableReplyRetry:
         assert d["raw_reply"] == "prose garbage"
         assert d["retry"]["count"] == 1
 
+    def test_empty_reply_retry_succeeds_with_a_reduced_diff_window(self, tmp_path: object) -> None:
+        """GR-246 AC: an EMPTY first reply is retried once with a SHORTENED diff
+        window, and the parseable retry is the review that gets recorded.
+
+        The identical-payload retry starved on the same oversized input; this
+        pins the reduced input, not just the retry count.
+        """
+        big_diff = "diff --git a/src/a.py b/src/a.py\n" + "".join(
+            f"+line {i}\n" for i in range(200)
+        )
+        llm = FakeLLM([_second_pass_resp(""), _second_pass_resp(SECOND_PASS_FINDINGS_JSON)])
+        result = SecondPassReviewer(llm, workdir=str(tmp_path)).review(diff_text=big_diff)
+
+        assert result.error is None
+        assert len(result.findings) == 1
+        assert result.retry is not None
+        assert result.retry["reduced_input"] is True
+        assert result.retry["input"] == "reduced"
+        assert len(llm.calls) == 2
+
+        first_user = llm.calls[0]["messages"][1]["content"]
+        retry_user = llm.calls[1]["messages"][1]["content"]
+        assert big_diff in first_user
+        # The retried prompt carries the FIRST HALF of the diff, nothing longer.
+        retry_diff = retry_user.split("\n\n", 1)[1].rsplit("\n\nReview this diff", 1)[0]
+        assert retry_diff == big_diff[: max(1, len(big_diff) // 2)]
+        assert len(retry_diff) <= len(big_diff) // 2
+        assert len(retry_user) < len(first_user)
+
     def test_transport_failure_is_never_retried(self, tmp_path: object) -> None:
         """The retry scope is the parse hole only: a failed LLM call makes
         exactly one call and never a second."""
@@ -793,6 +823,56 @@ class TestUnparseableReplyRetry:
         assert d["error"] is not None and d["error"].startswith("no diff to review")
         assert "raw_reply" not in d and "retry" not in d
         assert llm.calls == []
+
+
+class TestEmptyReplyBudgetFloorWarn:
+    """GR-246: a repo over the 10% empty-reply floor is warned by name + rate."""
+
+    def test_two_empty_replies_in_ten_records_warns(self, tmp_path: object, caplog: object) -> None:
+        repo = tmp_path / "high-empty-rate-repo"  # type: ignore[attr-defined]
+        repo.mkdir()
+        clean = [_second_pass_resp(SECOND_PASS_FINDINGS_JSON)] * 8
+        empty_then_retry = [
+            _second_pass_resp(""),
+            _second_pass_resp(SECOND_PASS_FINDINGS_JSON),
+        ]
+        llm = FakeLLM(clean + empty_then_retry + empty_then_retry)
+        reviewer = SecondPassReviewer(llm, workdir=str(repo))
+
+        with caplog.at_level(logging.WARNING, logger="gitreins.review_profiles"):  # type: ignore[attr-defined]
+            for _ in range(10):
+                result = reviewer.review(diff_text=DIFF)
+                assert result.error is None
+
+        warnings = [
+            record.getMessage()
+            for record in caplog.records  # type: ignore[attr-defined]
+            if "empty-reply rate" in record.getMessage()
+        ]
+        assert len(warnings) == 1
+        assert str(repo) in warnings[0]
+        assert "20.0%" in warnings[0]
+        assert "2/10" in warnings[0]
+
+    def test_low_rate_repo_does_not_warn(self, tmp_path: object, caplog: object) -> None:
+        repo = tmp_path / "low-empty-rate-repo"  # type: ignore[attr-defined]
+        repo.mkdir()
+        responses = [_second_pass_resp(SECOND_PASS_FINDINGS_JSON)] * 19 + [
+            _second_pass_resp(""),
+            _second_pass_resp(SECOND_PASS_FINDINGS_JSON),
+        ]
+        reviewer = SecondPassReviewer(FakeLLM(responses), workdir=str(repo))
+
+        with caplog.at_level(logging.WARNING, logger="gitreins.review_profiles"):  # type: ignore[attr-defined]
+            for _ in range(20):
+                result = reviewer.review(diff_text=DIFF)
+                assert result.error is None
+
+        assert not [
+            record.getMessage()
+            for record in caplog.records  # type: ignore[attr-defined]
+            if "empty-reply rate" in record.getMessage()
+        ]
 
 
 class TestBlockingFindings:
