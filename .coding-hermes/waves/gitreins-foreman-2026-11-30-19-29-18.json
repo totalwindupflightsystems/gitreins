@@ -1,38 +1,49 @@
 {
-  "tick_id": "gitreins-foreman-2026-11-30-19-29-18",
-  "project": "gitreins",
-  "workdir": "/home/kara/gitreins",
-  "wave_budget": 12,
-  "composed_at": "2026-11-30T19:35:00-05:00",
-  "base": "github/main @ cc5fb736",
-  "workers": [
-    {
-      "row": "GR-246",
-      "alias": "GR-246-CLOSE",
-      "title": "Close GR-246 residual: AC-test for the landed reduced-input retry + budget-floor warn",
-      "worktree": "/home/kara/worktrees/gitreins-GR-246",
-      "branch": "wt/GR-246",
-      "seam": ["engine/review_profiles.py", "tests/test_review_profiles.py (new)"],
-      "rationale": "Fix cc5fb736 already on main; residual AC (mock ''-reply retry metadata + high-rate warn) unmet and untested."
-    },
-    {
-      "row": "GR-174",
-      "title": "Incremental re-review residual: arm-5 two-commit re-review test (tests/test_judge.py)",
-      "worktree": "/home/kara/worktrees/gitreins-GR-174",
-      "branch": "wt/GR-174",
-      "seam": ["tests/test_judge.py", "(engine/review_state.py only if genuinely required)"],
-      "rationale": "Review-state machinery landed in GR-211 (tests/test_review_state.py 11 passed); residual arm-5/6-8 test missing."
-    },
-    {
-      "row": "GR-201",
-      "title": "Verdicts record the gitreins version that wrote them",
-      "worktree": "/home/kara/worktrees/gitreins-GR-201",
-      "branch": "wt/GR-201",
-      "seam": ["engine/judge.py or evaluator.py (verdict write path)", "tests/test_verdict_version.py (new)"],
-      "rationale": "Small, isolated verdict-surface field with back-compat reader; no overlap with the other two seams."
-    }
-  ],
-  "independence": "No depends_on edges between the three rows; disjoint seams (review_profiles tests vs judge two-commit test vs verdict-writer field). Merge serially, gate each merge.",
-  "worker_model": "glm-5.3-flash",
-  "worker_provider": "opencode-go-2"
+ "tick_id": "gitreins-foreman-2026-11-30-19-29-18",
+ "project": "gitreins",
+ "workdir": "/home/kara/gitreins",
+ "wave_budget": 12,
+ "composed_at": "2026-11-30T19:35:00-05:00",
+ "base": "github/main @ cc5fb736",
+ "workers": [
+  {
+   "row": "GR-246",
+   "alias": "GR-246-CLOSE",
+   "title": "Close GR-246 residual: AC-test for the landed reduced-input retry + budget-floor warn",
+   "worktree": "/home/kara/worktrees/gitreins-GR-246",
+   "branch": "wt/GR-246",
+   "seam": [
+    "engine/review_profiles.py",
+    "tests/test_review_profiles.py (new)"
+   ],
+   "rationale": "Fix cc5fb736 already on main; residual AC (mock ''-reply retry metadata + high-rate warn) unmet and untested."
+  },
+  {
+   "row": "GR-174",
+   "title": "Incremental re-review residual: arm-5 two-commit re-review test (tests/test_judge.py)",
+   "worktree": "/home/kara/worktrees/gitreins-GR-174",
+   "branch": "wt/GR-174",
+   "seam": [
+    "tests/test_judge.py",
+    "(engine/review_state.py only if genuinely required)"
+   ],
+   "rationale": "Review-state machinery landed in GR-211 (tests/test_review_state.py 11 passed); residual arm-5/6-8 test missing."
+  },
+  {
+   "row": "GR-201",
+   "title": "Verdicts record the gitreins version that wrote them",
+   "worktree": "/home/kara/worktrees/gitreins-GR-201",
+   "branch": "wt/GR-201",
+   "seam": [
+    "engine/judge.py or evaluator.py (verdict write path)",
+    "tests/test_verdict_version.py (new)"
+   ],
+   "rationale": "Small, isolated verdict-surface field with back-compat reader; no overlap with the other two seams."
+  }
+ ],
+ "independence": "No depends_on edges between the three rows; disjoint seams (review_profiles tests vs judge two-commit test vs verdict-writer field). Merge serially, gate each merge.",
+ "worker_model": "glm-5.3-flash",
+ "worker_provider": "opencode-go-2",
+ "finished_at": "2026-11-30T20:40:00-05:00",
+ "recovery": "tick gitreins-foreman-2026-11-30-20-30-56: all 3 workers judged PASS (GR-246 judged, GR-174 judged, GR-201 degraded-pass) and already merged into main; worktrees removed, branches deleted (stale doc-count dirty edits superseded by main ab0c2d2e)"
 }
