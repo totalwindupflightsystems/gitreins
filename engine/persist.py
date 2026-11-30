@@ -75,6 +75,7 @@ from engine.judge import JudgeResult
 from engine.repo_paths import WorktreeResolutionError, resolve_worktree_identity
 from engine.resolution import ResolutionVerdict
 from engine.task_manager import Task
+from engine.version import __version__ as _GITREINS_VERSION
 
 logger = logging.getLogger("gitreins.persist")
 
@@ -97,6 +98,26 @@ def _as_epoch(when: datetime) -> float:
 
 
 # ── Persistence config defaults ────────────────────────────────
+
+#: GR-201: what ``version`` reads as for a record written before the field
+#: existed. A legacy verdict says "unknown" because the writing harness's
+#: version genuinely was not recorded — a reader must never substitute the
+#: version that happens to be running now.
+VERDICT_VERSION_UNKNOWN = "unknown"
+
+
+def verdict_version(data: dict[Any, Any]) -> str:
+    """The version that wrote *data*, or :data:`VERDICT_VERSION_UNKNOWN`.
+
+    One accessor for both readers (local history and the history ref) so a
+    legacy record — no ``version`` key, or a value that is not a non-empty
+    string — reads identically no matter which store it came from.
+    """
+    value = data.get("version")
+    if isinstance(value, str) and value:
+        return value
+    return VERDICT_VERSION_UNKNOWN
+
 
 DEFAULT_HISTORY_CONFIG = {
     "enabled": True,
@@ -257,6 +278,11 @@ class VerdictPersister:
 
         verdict_data["task_id"] = task_id
         verdict_data["evaluated_at"] = _as_utc(evaluated_at or datetime.utcnow()).isoformat()
+        # GR-201: every verdict records the gitreins that wrote it, so a
+        # record can be dated to a harness generation without inferring it
+        # from the commit it covers. ``gitreins --version`` prints this same
+        # value (both read the installed package metadata).
+        verdict_data["version"] = _GITREINS_VERSION
 
         # Generate deterministic short hash
         hash_input = f"{task_id}:{verdict_data['evaluated_at']}"
@@ -370,6 +396,9 @@ class VerdictPersister:
                         continue
                     data["_date"] = date_dir
                     data["_hash"] = hash_dir
+                    # GR-201: a legacy record without the field reads as
+                    # "unknown" — never as the version running now.
+                    data["version"] = verdict_version(data)
                     entries.append(data)
                     if len(entries) >= n:
                         return entries
@@ -518,6 +547,8 @@ class VerdictPersister:
                 continue
             data["_date"] = date_dir
             data["_hash"] = hash_dir
+            # GR-201: same legacy contract as the local reader above.
+            data["version"] = verdict_version(data)
             # Which ref holds this entry: a consumer that has to NAME it for a
             # human (worktree_manager's verdict reference) must name the ref it
             # is actually readable from, not assume the current one.
