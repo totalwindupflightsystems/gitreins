@@ -11,9 +11,9 @@
 
 GitReins lives inside your git repository as a quality harness. It provides MCP tools for task lifecycle management, an agentic evaluator that judges code completeness against task definitions, and git hooks that ensure nothing bypasses the quality gates.
 
-> ✅ **v0.22.0** — the release that lets a repository opt in to nested-repository subtrees in the working-tree fingerprint. A checkout whose outer index legitimately tracks a git-backed subtree (an application's own project store, a vendored tool) can set `fingerprint.allow_nested_repositories: true` and get an authoritative digest over exactly the paths its index and untracked set define — files under the nested subtree hashed as ordinary content, the nested `.git` directory contributing nothing — instead of the `nested-repository` refusal that made verdict persistence impossible there. The default is unchanged and byte-identical: only a literal YAML `true` opts in, and a malformed config keeps the refusal. 4065 tests collected across 140 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
+> ✅ **v0.22.0** — the release that lets a repository opt in to nested-repository subtrees in the working-tree fingerprint. A checkout whose outer index legitimately tracks a git-backed subtree (an application's own project store, a vendored tool) can set `fingerprint.allow_nested_repositories: true` and get an authoritative digest over exactly the paths its index and untracked set define — files under the nested subtree hashed as ordinary content, the nested `.git` directory contributing nothing — instead of the `nested-repository` refusal that made verdict persistence impossible there. The default is unchanged and byte-identical: only a literal YAML `true` opts in, and a malformed config keeps the refusal. 4073 tests collected across 140 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
 >
-> **Previously (v0.18.1)** — the patch that keeps a grading alive and a rules scan honest. Judge jobs now carry the *worker's* pid and a heartbeat, so a job whose worker died is reaped to a terminal `orphaned_worker` error instead of answering "Evaluation already in progress" forever, and a non-UTF-8 byte on a tool's stdout can no longer kill a grading (a cap-hit verdict now names every criterion instead of returning an empty list). `security_review` gains its staged `rules → localize → judge` pipeline and treats one absent optional rules tool as *partial coverage* — named on the lane warning — rather than a missing-tool stage, so a semgrep-only host gets a graded scan. The guard derives `hook_timeout` above `test_timeout` (a budget mismatch used to expire first and report a fail-open PASS), bounds the `go_tests` compile budget, and `push-check` applies the repo's own `.gitleaks.toml` path allowlist so deliberate fixtures stop blocking publication. 4065 tests collected across 140 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
+> **Previously (v0.18.1)** — the patch that keeps a grading alive and a rules scan honest. Judge jobs now carry the *worker's* pid and a heartbeat, so a job whose worker died is reaped to a terminal `orphaned_worker` error instead of answering "Evaluation already in progress" forever, and a non-UTF-8 byte on a tool's stdout can no longer kill a grading (a cap-hit verdict now names every criterion instead of returning an empty list). `security_review` gains its staged `rules → localize → judge` pipeline and treats one absent optional rules tool as *partial coverage* — named on the lane warning — rather than a missing-tool stage, so a semgrep-only host gets a graded scan. The guard derives `hook_timeout` above `test_timeout` (a budget mismatch used to expire first and report a fail-open PASS), bounds the `go_tests` compile budget, and `push-check` applies the repo's own `.gitleaks.toml` path allowlist so deliberate fixtures stop blocking publication. 4073 tests collected across 140 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
 >
 > **Previously (v0.18.0)** — the release that makes a commit's own claims checkable. `gitreins fingerprint [--json]` hashes the final Git-visible workspace bytes without mutating the repo or index, so a harness can pin exactly what a run saw; the new `spec_alignment` guard lane sends the staged diff and repo/spec root to Auger's documented checker and reports `pass`/`warn`/`fail` (`block` accepted as an alias) — **off by default**, warn findings never block, and a missing, timed-out or unreachable checker follows an explicit `missing_checker` policy instead of guessing. Evidence integrity got its own tranche: a native ENOSPC verdict is preserved rather than absorbed, the fresh-install artifact identity is derived rather than borrowed from another product, disconnect vacuity fails closed, the secrets lane grades the whole tree under `--full`, and the guard summary carries a DEGRADED marker whenever a lane skips so a green line cannot hide a lane that never ran. CI isolation is fixed too: the INT-CI-22 xdist CWD leak, a shared-subprocess cwd collision and a gitleaks-absent branch are all repaired.
 >
@@ -582,31 +582,19 @@ the verdict files are runtime artifacts whose canonical home is the
    authoritative first: `refs/gitreins/history`, then the legacy `gitreins`
    branch, then their remote-tracking copies
    (`refs/remotes/origin/gitreins/history`,
-   `refs/remotes/origin/gitreins`). What a fresh clone finds depends on
-   what its origin publishes — there is no remote fallback guarantee:
+   `refs/remotes/origin/gitreins`). A fresh clone has no local history ref
+   (`git clone` fetches only `refs/heads/*`) but still browses the full
+   verdict history from its origin instead of printing "No verdict history
+   found."
 
-   - The canonical ref `refs/gitreins/history` is not a branch, so `git
-     clone` never maps it into the clone (`git clone` fetches only
-     `refs/heads/*`). A fresh clone serves history from it only after an
-     explicit refspec fetch (below).
-   - The legacy `gitreins` branch is a host-local orphan branch — it has
-     no upstream, and `git ls-remote <remote> refs/heads/gitreins`
-     returns empty for every published remote. A fresh clone of a
-     checkout whose origin *does* track it serves those older verdicts —
-     they predate `refs/gitreins/history` — right after cloning, via the
-     remote-tracking copy `refs/remotes/origin/gitreins`, before any
-     explicit fetch. Where the origin does not track it, that leg simply
-     finds nothing.
-   - When the origin publishes no gitreins refs at all — the public repos
-     publish neither `refs/gitreins/*` nor the legacy branch (`git
-     ls-remote <remote> 'refs/gitreins/*'` is empty and the legacy branch
-     is absent from the published refs) — the fallback has nothing to
-     read and `gitreins report` on a fresh clone prints "No verdict
-     history found." Verdict history is therefore served only where a
-     local `.gitreins/history/` directory exists or
-     `refs/gitreins/history` was fetched (below); the host-local
-     directory is the authoritative surface for past verdicts on a given
-     host.
+   Note on the legacy `gitreins` branch: it is a host-local orphan branch —
+   it has no upstream and exists on no remote (`git ls-remote origin
+   refs/heads/gitreins` returns empty). On this host it carries only older
+   verdicts predating `refs/gitreins/history`; everywhere else the
+   legacy-branch leg of the fallback simply finds nothing, and `gitreins
+   report` on a fresh clone prints "No verdict history found." The
+   host-local `.gitreins/history/` directory is the authoritative surface
+   for past verdicts on a given host.
 
 To inspect the ref directly:
 
@@ -618,18 +606,12 @@ git show gitreins/history:.gitreins/history/<date>/<hash>/verdict.json  # one ve
 
 #### Fresh clones: fetching the canonical history ref
 
-`git clone` maps only `refs/heads/*` to `refs/remotes/origin/*`, so a
-fresh clone never receives `refs/gitreins/history`, and it gets
-`refs/remotes/origin/gitreins` only when the tracking origin happens to
-carry the legacy branch. Check first whether the remote publishes the
-history ref at all:
-
-```bash
-git ls-remote origin 'refs/gitreins/*'
-```
-
-If that prints a `refs/gitreins/history` line, make the clone fetch — and
-keep updating — the canonical ref:
+`git clone` maps only `refs/heads/*` to `refs/remotes/origin/*`, so a fresh
+clone sees neither verdict-history ref locally: the legacy branch exists
+only as its remote-tracking copy, and the canonical `refs/gitreins/history`
+is not fetched at all. Report degrades gracefully (remote-tracking
+fallback), but the copy it serves can be stale. To make a clone fetch — and
+keep updating — the canonical history ref:
 
 ```bash
 git config --add remote.origin.fetch '+refs/gitreins/history:refs/gitreins/history'
@@ -642,20 +624,6 @@ remote-tracking spelling `refs/remotes/origin/gitreins/history` is not
 reachable from a default clone: git cannot track `refs/gitreins/history`
 under `refs/remotes/origin/gitreins/` as a directory while the legacy
 `gitreins` branch is also tracked there as a file.)
-
-If the list is empty, the remote does not publish verdict history — and
-the refspec must not be added. A literal fetch refspec that matches
-nothing turns every later `git fetch` on that remote (including plain
-`git fetch origin` and `git pull`) into
-
-```text
-fatal: couldn't find remote ref refs/gitreins/history   # exit 128
-```
-
-until the refspec is removed with `git config --unset-all
-remote.origin.fetch`. On such a remote, `gitreins report` on a fresh
-clone prints "No verdict history found." — the expected outcome, not a
-fetch bug.
 
 With `storage: "filesystem"`, verdicts are written locally only — no ref is
 created and the fallback is skipped.
@@ -991,7 +959,7 @@ A lane whose own TREE is dirty fails the mirror-image check
 - **MCP Transport:** stdio (15 tools)
 - **Config:** YAML in `.gitreins/` directory
 - **Evaluator Default Model:** DeepSeek V4 Flash (~$0.01/eval)
-- **Test suite:** 4065 tests collected across 140 test files (collection total; optional-tool skips vary)
+- **Test suite:** 4073 tests collected across 140 test files (collection total; optional-tool skips vary)
 
 ## Architecture & Docs
 

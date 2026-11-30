@@ -69,7 +69,7 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from engine import usage
-from engine.evaluator import VerdictItem, item_glyph
+from engine.evaluator import NotReviewed, VerdictItem, item_glyph
 from engine.gate import PASS_CLASS_DEGRADED
 from engine.judge import JudgeResult
 from engine.repo_paths import WorktreeResolutionError, resolve_worktree_identity
@@ -1185,6 +1185,18 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
             }
             for fm in failure_modes
         ]
+
+    # GR-214: the coverage-honesty block (reason / areas) rides the persisted
+    # record additively — present only when the verdict actually carries a
+    # block, so a pre-GR-214 verdict serializes byte-identically (the same
+    # contract as ``failure_modes`` above). getattr reads on the block keep a
+    # duck-typed stand-in from blowing up the persister.
+    not_reviewed = getattr(verdict_obj, "not_reviewed", None)
+    if isinstance(not_reviewed, NotReviewed):
+        verdict_data["not_reviewed"] = {
+            "reason": not_reviewed.reason,
+            "areas": list(not_reviewed.areas),
+        }
 
     # GR-178: the advisory merge recommendation (no_concerns_found /
     # needs_review / changes_required), degraded to needs_review while any

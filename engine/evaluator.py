@@ -281,7 +281,7 @@ command output MUST be marked FAIL, not PASS.
 
 When you've checked EVERY criterion, deliver your verdict. You MUST output EXACTLY this JSON format with NO surrounding text, NO markdown fences, NO commentary:
 
-{"verdict":"COMPLETE","items":[{"criterion":"<exact criterion text>","status":"PASS","detail":"<specific file:line evidence>"},{"criterion":"<exact criterion text>","status":"FAIL","detail":"<what is missing and where>"},{"criterion":"<exact criterion text>","status":"NOT_VERIFIABLE","detail":"<what you looked at and what you could not assess>","not_verifiable_reason":"<what would settle it: the command, the environment, or the human check>"},{"criterion":"<derived criterion you proposed>","derived":true,"status":"PASS","detail":"<file:line or command output that proves it>"}],"failure_modes":[{"what":"<what fails>","where":"<file:function>","trigger":"<realistic trigger>","detected_by":"<test node id or command that would catch it, or empty string if nothing would>","covered_in_this_pr":true}],"summary":"<one sentence>"}
+{"verdict":"COMPLETE","items":[{"criterion":"<exact criterion text>","status":"PASS","detail":"<specific file:line evidence>"},{"criterion":"<exact criterion text>","status":"FAIL","detail":"<what is missing and where>"},{"criterion":"<exact criterion text>","status":"NOT_VERIFIABLE","detail":"<what you looked at and what you could not assess>","not_verifiable_reason":"<what would settle it: the command, the environment, or the human check>"},{"criterion":"<derived criterion you proposed>","derived":true,"status":"PASS","detail":"<file:line or command output that proves it>"}],"failure_modes":[{"what":"<what fails>","where":"<file:function>","trigger":"<realistic trigger>","detected_by":"<test node id or command that would catch it, or empty string if nothing would>","covered_in_this_pr":true}],"not_reviewed":{"reason":"<what bounded this review, or what your full-coverage claim rests on when areas is empty>","areas":["<file, function, symbol, or area the review did not cover>"]},"summary":"<one sentence>"}
 
 CRITICAL RULES:
 - Output ONLY the JSON object. Nothing before. Nothing after.
@@ -295,6 +295,7 @@ CRITICAL RULES:
 - FAIL requires explaining exactly what's missing
 - NOT_VERIFIABLE (GR-178) is for a criterion that code review ALONE cannot settle: a UI actually rendering, an external API contract, a migration against real data, a browser check. Never grade such a criterion PASS by absence of complaint — say what you could not verify. Its `not_verifiable_reason` must name what would settle it: the exact command to run, the environment it needs, or the human check to perform. A NOT_VERIFIABLE item is not a pass: it fails the verdict closed AND routes the criterion to a human.
 - "failure_modes" is a graded block of AT MOST 3 entries naming what can still go wrong: one entry per failure mode with the five fields (what / where / trigger / detected_by / covered_in_this_pr). An empty list [] is the normal, correct answer when you found no failure mode — it is never penalised and must never be padded. Entries beyond 3 are dropped by the parser, not an error.
+- "not_reviewed" (GR-214) is the coverage-honesty block: it must declare what the review did NOT cover. Fill "areas" ONLY from what you actually saw in this conversation — files the change touches that you never opened, tests you never ran, modules you only skimmed, surfaces no tool in this run could reach. NEVER fabricate a gap that is not real, and NEVER pad it: naming a non-existent gap manufactures a finding nobody made. When your review genuinely covered everything the change touches, emit an EMPTY "areas" list and set "reason" to what the coverage rested on (e.g. "full coverage — every changed file read and every graded criterion had tool evidence"). When you skipped something, set "reason" to what bounded the review (time, context, unavailable tools, out-of-scope surface) so a reader knows the blind spots instead of mistaking silence for coverage.
 - You may NOT claim a test detects a failure mode unless a run_command result IN THIS CONVERSATION actually ran that test: "detected_by" citing a test with no tool result behind it is flagged and the verdict summary is degraded to name the uncovered failure path. An entry with no detector at all (empty detected_by) is allowed but flagged the same way.
 - Read actual code — never assume"""
 
@@ -529,6 +530,23 @@ class FailureMode:
 
 
 @dataclass
+class NotReviewed:
+    """The coverage-honesty block of a verdict (GR-214).
+
+    Declares what the review did NOT cover so a verdict reader knows the
+    review's blind spots: ``areas`` lists the files, functions, symbols or
+    areas the review skipped, and ``reason`` says what bounded the review —
+    or what the full-coverage claim rested on when ``areas`` is empty. Both
+    fields come straight from the reviewer model's own JSON; the parser never
+    fabricates entries, so a verdict that omits the block carries ``None``
+    (absent, not an empty claim).
+    """
+
+    reason: str = ""
+    areas: list[str] = field(default_factory=list)
+
+
+@dataclass
 class Verdict:
     verdict: str  # "COMPLETE" | "INCOMPLETE"
     items: list[VerdictItem] = field(default_factory=list)
@@ -544,6 +562,11 @@ class Verdict:
     # produced before the block existed serializes exactly as before, and an
     # empty block is the normal, unpenalised case.
     failure_modes: list[FailureMode] = field(default_factory=list)
+    # GR-214: the coverage-honesty block — what the review did NOT cover.
+    # None (absent, never an empty claim) when the verdict carries no block:
+    # every verdict produced before the block existed serializes exactly as
+    # before, and the parser never invents one on a model that omitted it.
+    not_reviewed: NotReviewed | None = None
     # TRBL-135 (AC2): the run's budget outcome, not its grades. "timeout" when
     # the WALL-CLOCK ceiling tripped so the run was ended by time, not by the
     # LLM delivering a verdict (or by any other cap). None (absent, never an
@@ -730,6 +753,39 @@ def failure_mode_summary_flags(verdict: Verdict, run_record: Iterable[str]) -> l
                 "in this run shows it ran — uncovered failure path"
             )
     return flags
+
+
+# GR-214: the coverage-honesty block is bounded like failure_modes — the
+# prompt says AT MOST 10 areas; the parser truncates beyond the bound instead
+# of erroring, because an over-long block is not a verdict failure.
+MAX_NOT_REVIEWED_AREAS = 10
+
+
+def _parse_not_reviewed(data: dict[str, Any]) -> NotReviewed | None:
+    """Parse the verdict JSON's ``not_reviewed`` coverage-honesty block (GR-214).
+
+    Honesty rules the parser enforces mechanically:
+
+    * the block is ADDITIVE — absent, malformed, or a non-dict body yields
+      ``None`` (the historical shape), never a fabricated empty claim;
+    * entries are taken verbatim from the model's own list, string-coerced,
+      empty strings dropped, truncated beyond MAX_NOT_REVIEWED_AREAS;
+    * a block with neither a non-empty ``reason`` nor any ``areas`` is
+      treated as absent (an empty dict is not a coverage declaration).
+    """
+    raw = data.get("not_reviewed")
+    if not isinstance(raw, dict):
+        return None
+    reason = str(raw.get("reason", "") or "")
+    areas_raw = raw.get("areas")
+    areas = (
+        [str(a) for a in areas_raw[:MAX_NOT_REVIEWED_AREAS] if isinstance(a, str) and a.strip()]
+        if isinstance(areas_raw, list)
+        else []
+    )
+    if not reason.strip() and not areas:
+        return None
+    return NotReviewed(reason=reason, areas=areas)
 
 
 # DF-GITREINS-POC-14: the summary prefix the evaluator writes when it cannot
@@ -3288,6 +3344,10 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
                         items=items,
                         summary=data.get("summary", ""),
                         failure_modes=failure_modes,
+                        # GR-214: the coverage-honesty block rides additively —
+                        # a verdict that omits it parses to None and is
+                        # otherwise untouched; the parser never fabricates one.
+                        not_reviewed=_parse_not_reviewed(data),
                     )
                     # GR-179 arms 2/7: an entry that names no detector, or
                     # cites a test with no tool result behind it, degrades the

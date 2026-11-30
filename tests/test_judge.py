@@ -1322,6 +1322,189 @@ class TestFailureModeBlock:
         assert "Failure modes" not in empty_result.summary
 
 
+# ── GR-214: coverage-honesty block (not_reviewed) ────────────────────────────
+
+
+class TestNotReviewedCoverageHonestyBlock:
+    """GR-214: every verdict can declare what the review did NOT cover.
+
+    The block is the reviewer model's own honesty declaration (reason /
+    areas), parsed verbatim — the engine never fabricates entries and never
+    silently pads one. Absent means absent (``None``), so every pre-GR-214
+    verdict serializes byte-identically, and the machine-readable status dict
+    and the judge summary carry the block only when the verdict has one.
+    """
+
+    EMPTY_WITH_REASON_CONTENT = (
+        '{"verdict":"COMPLETE","items":[{"criterion":"c1","status":"PASS","detail":"ok"}],'
+        '"summary":"all good","not_reviewed":{"reason":"full coverage — every changed file '
+        'read","areas":[]}}'
+    )
+
+    POPULATED_CONTENT = (
+        '{"verdict":"COMPLETE","items":[{"criterion":"c1","status":"PASS","detail":"ok"}],'
+        '"summary":"all good","not_reviewed":{"reason":"context budget stopped before the '
+        'LSP fixtures","areas":["tests/fixtures/lsp/**","engine/lsp.py:reload timing"]}}'
+    )
+
+    def _parse(self, content: str) -> Verdict:
+        from engine.evaluator import AgenticEvaluator
+
+        evaluator = AgenticEvaluator.__new__(AgenticEvaluator)
+        evaluator._sandbox = {}
+        evaluator._tool_record = []
+        return evaluator._parse_verdict(content)
+
+    def test_empty_with_reason_parses_to_empty_areas(self) -> None:
+        verdict = self._parse(self.EMPTY_WITH_REASON_CONTENT)
+        assert verdict.not_reviewed is not None
+        assert verdict.not_reviewed.reason == "full coverage — every changed file read"
+        assert verdict.not_reviewed.areas == []
+        assert verdict.summary == "all good"
+
+    def test_populated_block_parses_verbatim(self) -> None:
+        verdict = self._parse(self.POPULATED_CONTENT)
+        assert verdict.not_reviewed is not None
+        assert verdict.not_reviewed.reason == "context budget stopped before the LSP fixtures"
+        assert verdict.not_reviewed.areas == [
+            "tests/fixtures/lsp/**",
+            "engine/lsp.py:reload timing",
+        ]
+
+    def test_omitted_or_empty_block_is_none_never_fabricated(self) -> None:
+        """A verdict with no block (or a non-declaration block) carries None.
+
+        The parser never manufactures a coverage claim from silence or an
+        empty body, and the parsed verdict is otherwise untouched.
+        """
+        omitted = self._parse('{"verdict":"COMPLETE","items":[],"summary":"s"}')
+        assert omitted.not_reviewed is None
+        assert omitted.summary == "s"
+
+        for body in (
+            '{"verdict":"COMPLETE","items":[],"summary":"s","not_reviewed":{}}',
+            '{"verdict":"COMPLETE","items":[],"summary":"s","not_reviewed":{"areas":[]}}',
+            '{"verdict":"COMPLETE","items":[],"summary":"s","not_reviewed":"nope"}',
+            '{"verdict":"COMPLETE","items":[],"summary":"s","not_reviewed":["a"]}',
+        ):
+            assert self._parse(body).not_reviewed is None
+
+    def test_areas_capped_and_non_string_entries_dropped(self) -> None:
+        from engine.evaluator import MAX_NOT_REVIEWED_AREAS, _parse_not_reviewed
+
+        raw = {
+            "not_reviewed": {
+                "reason": "bounded",
+                "areas": [f"area-{i}" for i in range(12)] + [42, None, "", "   "],
+            }
+        }
+        block = _parse_not_reviewed(raw)
+        assert block is not None
+        assert len(block.areas) == MAX_NOT_REVIEWED_AREAS
+        assert block.areas == [f"area-{i}" for i in range(MAX_NOT_REVIEWED_AREAS)]
+
+    def test_prompt_instructs_honest_coverage_declaration(self) -> None:
+        """The system prompt carries the block and the honesty rules."""
+        from engine.evaluator import EVALUATOR_SYSTEM_PROMPT
+
+        assert "not_reviewed" in EVALUATOR_SYSTEM_PROMPT
+        assert "coverage-honesty" in EVALUATOR_SYSTEM_PROMPT
+        assert "NEVER fabricate" in EVALUATOR_SYSTEM_PROMPT
+
+    def test_status_dict_includes_block_only_when_present(self) -> None:
+        from engine.judge import judge_result_to_dict
+
+        populated = self._parse(self.POPULATED_CONTENT)
+        result = JudgeResult(task_id="t1", passed=True, tier2=populated, verdict=populated)
+        d = judge_result_to_dict("t1", "/wd", result)
+        assert d["not_reviewed"] == {
+            "reason": "context budget stopped before the LSP fixtures",
+            "areas": ["tests/fixtures/lsp/**", "engine/lsp.py:reload timing"],
+        }
+
+        omitted = self._parse('{"verdict":"COMPLETE","items":[],"summary":"s"}')
+        omitted_result = JudgeResult(task_id="t1", passed=True, tier2=omitted, verdict=omitted)
+        omitted_d = judge_result_to_dict("t1", "/wd", omitted_result)
+        assert "not_reviewed" not in omitted_d
+
+    def test_pipeline_verdict_reconstruction_keeps_block(self) -> None:
+        """The pipeline path carries not_reviewed through _find_pipeline_verdict.
+
+        The ai_eval step data shape is the one engine/pipeline.py emits; the
+        reconstructed verdict — what the status dict and persist read — keeps
+        the block, so a pipeline-run verdict.json names the blind spots too.
+        """
+        from engine.judge import judge_result_to_dict
+
+        step_data = {
+            "verdict": "COMPLETE",
+            "items": [{"criterion": "c1", "status": "PASS", "detail": "ok"}],
+            "summary": "s",
+            "not_reviewed": {
+                "reason": "context budget stopped before the LSP fixtures",
+                "areas": ["tests/fixtures/lsp/**"],
+            },
+        }
+        pipeline_result = {"stages": {"tier2": {"steps": [{"data": step_data}]}}}
+        tier1 = Tier1Result(passed=True, results=[])
+        result = JudgeResult(
+            task_id="t1", passed=True, tier1=tier1, pipeline_result=pipeline_result
+        )
+        d = judge_result_to_dict("t1", "/wd", result)
+        assert d["not_reviewed"]["areas"] == ["tests/fixtures/lsp/**"]
+
+        # Omitted on the pipeline path → absent, never an empty claim.
+        omitted_step = dict(step_data)
+        del omitted_step["not_reviewed"]
+        result2 = JudgeResult(
+            task_id="t1",
+            passed=True,
+            tier1=Tier1Result(passed=True, results=[]),
+            pipeline_result={"stages": {"tier2": {"steps": [{"data": dict(omitted_step)}]}}},
+        )
+        d2 = judge_result_to_dict("t1", "/wd", result2)
+        assert "not_reviewed" not in d2
+
+    def test_summary_renders_coverage_honesty_block(self) -> None:
+        populated = self._parse(self.POPULATED_CONTENT)
+        result = JudgeResult(task_id="t1", passed=True, verdict=populated)
+        summary = result.summary
+        assert "Not reviewed (coverage honesty):" in summary
+        assert "context budget stopped before the LSP fixtures" in summary
+        assert "tests/fixtures/lsp/**" in summary
+        assert "engine/lsp.py:reload timing" in summary
+
+        # A full-coverage claim (empty areas) still declares its basis.
+        claimed = self._parse(self.EMPTY_WITH_REASON_CONTENT)
+        claimed_result = JudgeResult(task_id="t1", passed=True, verdict=claimed)
+        claimed_summary = claimed_result.summary
+        assert "full coverage — every changed file read" in claimed_summary
+
+        omitted = self._parse('{"verdict":"COMPLETE","items":[],"summary":"s"}')
+        omitted_result = JudgeResult(task_id="t1", passed=True, verdict=omitted)
+        assert "Not reviewed" not in omitted_result.summary
+
+    def test_build_verdict_data_persists_block(self) -> None:
+        """verdict.json carries the block only when the verdict has one."""
+        from engine.persist import build_verdict_data
+        from engine.task_manager import Task
+
+        holder = _VerdictHolder(self._parse(self.POPULATED_CONTENT))
+        data = build_verdict_data(".", Task(id="T-1", title="t", criteria=["c"]), holder)
+        assert data["not_reviewed"]["areas"] == [
+            "tests/fixtures/lsp/**",
+            "engine/lsp.py:reload timing",
+        ]
+
+        omitted_holder = _VerdictHolder(
+            self._parse('{"verdict":"COMPLETE","items":[],"summary":"s"}')
+        )
+        omitted_data = build_verdict_data(
+            ".", Task(id="T-1", title="t", criteria=["c"]), omitted_holder
+        )
+        assert "not_reviewed" not in omitted_data
+
+
 class _VerdictHolder:
     """Minimal JudgeResult stand-in for build_verdict_data (persist reads
     ``verdict`` / ``passed`` / ``pipeline_result`` only)."""

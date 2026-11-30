@@ -266,6 +266,39 @@ kill, so it fails closed and routes:
   exactly what was not verified and what would settle it.
 
 
+## What the review did NOT cover is declared on the verdict (GR-214)
+
+A per-criterion pass says nothing about the surface the criteria never
+reached, so every emitted Tier-2 verdict carries a **coverage-honesty block**:
+`not_reviewed`. It is the reviewer model's own declaration of its blind spots,
+filled from what the review actually saw — never invented by the engine:
+
+```json
+{
+  "not_reviewed": {
+    "reason": "context budget forced a stop before the LSP fixture files",
+    "areas": ["tests/fixtures/lsp/**", "engine/lsp.py:reload timing"]
+  }
+}
+```
+
+* `areas` (at most 10; the parser truncates beyond the bound) lists the files,
+  functions, symbols or areas the review did not cover.
+* `reason` says what bounded the review — or, when `areas` is empty, what the
+  full-coverage claim rested on ("full coverage — every changed file read and
+  every graded criterion had tool evidence").
+* Honesty rules: the prompt forbids fabricating a gap and forbids padding —
+  naming a non-existent gap manufactures a finding nobody made. The parser
+  never fabricates either: a verdict with no block (or a malformed/empty
+  block) carries `None`, and every consumer treats that as *absent*, never as
+  an empty claim, so historical verdicts serialize byte-identically.
+* Surfaces: the judge summary renders a "Not reviewed (coverage honesty)"
+  section, the machine-readable judge status dict and the persisted
+  `verdict.json` carry `{"reason", "areas"}` additively, and the
+  pipeline-path verdict reconstruction (`_find_pipeline_verdict`) keeps it so
+  a reader of any surface sees the declared blind spots next to the grades.
+
+
 ## Fix verification of the first round's findings (GR-235)
 
 The `fix_verification` stage (registered after `tier2` in the default
