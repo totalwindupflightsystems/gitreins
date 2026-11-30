@@ -1949,6 +1949,21 @@ class Pipeline:
                         if isinstance(context_stats, dict) and context_stats
                         else {}
                     ),
+                    # GR-214: the coverage-honesty block (what the review did
+                    # NOT cover) rides the step data so the reconstructed
+                    # verdict, the status dict and verdict.json all name the
+                    # review's blind spots. Absent when the verdict carries no
+                    # block — the historical shape.
+                    **(
+                        {
+                            "not_reviewed": {
+                                "reason": getattr(verdict.not_reviewed, "reason", ""),
+                                "areas": list(getattr(verdict.not_reviewed, "areas", None) or []),
+                            }
+                        }
+                        if getattr(verdict, "not_reviewed", None) is not None
+                        else {}
+                    ),
                 },
             )
         except Exception as e:

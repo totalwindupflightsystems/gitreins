@@ -12,7 +12,7 @@ from typing import Any, Callable, cast
 
 from engine.auger_packet import PacketValidationError, TaskPacketAdapter
 from engine.eval_cap import EvalCap
-from engine.evaluator import AgenticEvaluator, Verdict, VerdictItem
+from engine.evaluator import AgenticEvaluator, NotReviewed, Verdict, VerdictItem
 from engine.guard_manager import GuardManager
 
 # Tier1Result is imported from its DEFINING module: --strict mypy's
@@ -1003,6 +1003,18 @@ class JudgeResult:
                         f" {coverage}"
                     )
 
+        # GR-214: the coverage-honesty block — the review's declared blind
+        # spots render beside the verdict items so a reader never mistakes
+        # silence for coverage. Nothing renders when the verdict carries no
+        # block, so an ordinary summary is unchanged.
+        not_reviewed = getattr(self.verdict, "not_reviewed", None)
+        if isinstance(not_reviewed, NotReviewed):
+            lines.append("\nNot reviewed (coverage honesty):")
+            reason = (not_reviewed.reason or "").strip() or "no reason recorded"
+            lines.append(f"  basis: {reason}")
+            for area in not_reviewed.areas:
+                lines.append(f"  — {area.strip()}")
+
         if self.quality_snapshot and not self.pipeline_result.get("stages"):
             from engine.quality_metrics import format_quality_snapshot
 
@@ -1102,6 +1114,15 @@ def judge_result_to_dict(task_id: str, workdir: str, result: Any) -> dict[str, A
                 }
                 for fm in failure_modes
             ]
+        # GR-214: the coverage-honesty block rides the machine-readable status
+        # additively — present only when the verdict carries a block, so the
+        # historical dict shape is untouched otherwise (absent, never null).
+        not_reviewed = getattr(tier2, "not_reviewed", None)
+        if isinstance(not_reviewed, NotReviewed):
+            d["not_reviewed"] = {
+                "reason": not_reviewed.reason,
+                "areas": list(not_reviewed.areas),
+            }
         # REVIEW-GITREINS-030: the status dict names WHO judged — model,
         # base_url_source, api_key_source — resolved from the judge's own
         # client via engine.usage.provenance_fields() and carried on the result
@@ -1146,11 +1167,25 @@ def _find_pipeline_verdict(pipeline_result: dict[str, Any]) -> Verdict | None:
                 # persistence) sees the timeout and the prompt/diff sizes
                 # the evaluator recorded. Absent → None, historical shape.
                 stats = data.get("context_stats")
+                # GR-214: the coverage-honesty block rides the reconstruction
+                # the same way outcome/context_stats do, so a reader of the
+                # reconstructed verdict sees the review's declared blind
+                # spots. Absent → None, never fabricated.
+                nr_raw = data.get("not_reviewed")
+                not_reviewed = None
+                if isinstance(nr_raw, dict):
+                    areas = [str(a) for a in (nr_raw.get("areas") or []) if str(a).strip()]
+                    if str(nr_raw.get("reason", "") or "").strip() or areas:
+                        not_reviewed = NotReviewed(
+                            reason=str(nr_raw.get("reason", "") or ""),
+                            areas=areas,
+                        )
                 return Verdict(
                     verdict=str(data.get("verdict")),
                     items=items,
                     summary=str(data.get("summary", "")),
                     outcome=data.get("outcome") if isinstance(data.get("outcome"), str) else None,
                     context_stats=dict(stats) if isinstance(stats, dict) else None,
+                    not_reviewed=not_reviewed,
                 )
     return None
