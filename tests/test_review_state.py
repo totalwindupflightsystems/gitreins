@@ -168,6 +168,80 @@ class TestPersistentFindingState:
         assert record["status"] == DISMISSED
         assert record["dismissed_by"] == "alice"
 
+    def test_disjoint_file_rereview_carries_unobserved_active_finding(self, tmp_path: Path) -> None:
+        """GR-247: a re-review whose second round covers only the second
+        commit's files must CARRY the un-observed still-open finding — not
+        flip it to RESOLVED — and the receipt must name carried vs new."""
+        repo = _repo(tmp_path)
+        (repo / "a_module.py").write_text("first = 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "a_module.py"], cwd=repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "touch a_module"], cwd=repo, check=True)
+
+        def _file_finding(path: str, detail: str) -> dict[str, object]:
+            return {
+                "severity": "high",
+                "file": path,
+                "line": 1,
+                "detection": "unsafe value is accepted",
+                "detail": detail,
+            }
+
+        class StubLLM:
+            def __init__(self, replies: list[dict[str, object]]) -> None:
+                self.replies = list(replies)
+
+            def chat(
+                self, messages: object, tools: object = None, max_tokens: object = None
+            ) -> LLMResponse:
+                return LLMResponse(content=json.dumps(self.replies.pop(0)), usage=LLMUsage())
+
+        judge = Judge(
+            StubLLM(
+                [
+                    {
+                        "findings": [_file_finding("a_module.py", "exact evidence a")],
+                        "summary": "a finding",
+                    },
+                    {
+                        "findings": [_file_finding("b_module.py", "exact evidence b")],
+                        "summary": "b finding",
+                    },
+                ]
+            ),
+            str(repo),
+            persist_log=False,
+            persist_telemetry=False,
+        )
+        first = JudgeResult(task_id="GR-247")
+        judge._run_second_pass(first)
+        # Commit 2 touches a DIFFERENT file: the round-2 diff covers only
+        # b_module.py, so the a_module finding is out of the round's scope.
+        (repo / "b_module.py").write_text("second = 2\n", encoding="utf-8")
+        subprocess.run(["git", "add", "b_module.py"], cwd=repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "touch b_module"], cwd=repo, check=True)
+        second = JudgeResult(task_id="GR-247")
+        judge._run_second_pass(second)
+
+        assert first.second_pass_review is not None
+        assert second.second_pass_review is not None
+        first_fp = first.second_pass_review["findings"][0]["fingerprint"]
+        second_fp = second.second_pass_review["findings"][0]["fingerprint"]
+        assert first_fp != second_fp
+        receipt = second.second_pass_review["review_state"]
+        # The a_module finding was never re-observed (this round reviewed only
+        # the b_module commit): it stays ACTIVE and is carried by fingerprint.
+        assert receipt["carried"] == [first_fp]
+        assert receipt["summary"] == {"new": 1, "carried": 1, "resolved": 0}
+        # The carried finding still rides the emitted list the reviewer sees.
+        assert [f["fingerprint"] for f in second.second_pass_review["findings"]] == [
+            second_fp,
+            first_fp,
+        ]
+        state = json.loads(Path(review_state_path(str(repo))).read_text(encoding="utf-8"))
+        by_fp = {record["fingerprint"]: record for record in state["findings"]}
+        assert by_fp[first_fp]["status"] == ACTIVE
+        assert by_fp[first_fp]["last_seen_run"] == 1  # never re-observed
+
     def test_real_store_writes_exact_schema_and_echo(self, tmp_path: Path) -> None:
         repo = _repo(tmp_path)
         result = ReviewStateStore(str(repo)).reconcile_and_save([_finding("  exact\nbody  ")])
