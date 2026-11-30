@@ -1081,3 +1081,54 @@ Left behind: `docs/dogfood/2026-11-30-integration.md`,
 board rows DF-GITREINS-POC-105 + DF-037.
 Not re-driven this fire: `resolve`/Jev gate, `serve` UI, MCP surface.
 
+## 2026-11-30 — duplicate delivery 2 — records-only + MCP arm (DF-GITREINS-POC-106)
+
+Tick `gitreins-dogfood-2026-11-30-22-01-19` was delivered twice into session
+ad4c4556 (17:01:24 fire1 gpt-5.6-terra; 17:33:06 fire2 glm-5.3-flash) — one
+session, no foreign concurrent owner. Reconcile-first: github/main fetched at
+`9d9862db` (`rev-list --left-right --count HEAD...github/main` = 0 0); fire1's
+artifacts read from blobs — log entry with exactly one tick-label occurrence,
+board rows `DF-GITREINS-POC-105` + `DF-037` pending once each with paired
+task_created events, `docs/dogfood/2026-11-30-integration.md` +
+`diagnostics-2026-11-30.md`, `skills/gitreins-usage/SKILL.md` v1.17.0, and the
+29-row battery at `/home/kara/.hermes/qa/evidence/gitreins/qa-20261130T223027Z`
+(29 rows re-counted on disk). Product delta `ce843ef1..9d9862db` is record-only
+— 6 files, all under the allowlist `.coding-hermes/`, `docs/dogfood/`,
+`skills/gitreins-usage/`; the product tree is byte-identical, so the use leg and
+the install battery were NOT re-run (same-tick battery coverage reused; no
+SKIPPED row earned).
+
+Arm walked (fire1 named `MCP surface` un-driven): `gitreins mcp-server` stdio
+JSON-RPC on a fresh scratch repo `/tmp/dogfood-gitreins-mcp-20261130T224100Z`
+(git init + empty commit + `gitreins init`; repo .venv binary 0.22.0).
+Transcript `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire2/`:
+initialize negotiated `protocolVersion 2025-06-18` (serverInfo gitreins 0.22.0,
+cold 0.203 s); `tools/list` 15 tools (configure, repo.init,
+task.create/start/complete/list/get/delete, commit, guard.run, judge.evaluate,
+judge.status, quality.status, propagate, context.resolve) in 0.4 ms;
+`task.create` with a FAILIF/PROOF criterion OK 3.5 ms (criteria audit line
+included); `task.start` 2.0 ms; `task.list` 0.8 ms; missing-args call →
+JSON-RPC -32602; the usage skill's underscore spelling `task_create` → -32601
+"Unknown tool: task_create". No user-noticeable slowness anywhere (all sub-4 ms;
+cold boot 0.2 s) — no PERF row.
+
+Row filed: `DF-GITREINS-POC-106` (P3, minted via board_next_id.py, id checked
+free, `boardctl validate` OK): skills/gitreins-usage/SKILL.md:27 still
+advertises 8 underscore MCP tool names the live server refuses; canonical docs
+(docs/mcp-api.md, specs/02-MCP-Protocol.md, architecture.md "15 tools") are
+already dot-correct; GR-GAP-017 never covered this file. Board census after
+filing: 707 rows, zero duplicate ids, 1 paired task_created event for 106.
+
+DuckBrain (namespace coding-hermes): base run record
+`/dogfood/2026-11-30/gitreins-dogfood-2026-11-30-22-01-19` (bb65b8bf…) repairs
+fire1's omitted run record (no run-<n> keys exist in this namespace; same-date
+tick-label shape follows
+`/dogfood/2026-11-30/duckbrain-dogfood-2026-11-30-00-00-45`); fire receipt
+`/dogfood/2026-11-30/gitreins-dogfood-2026-11-30-22-01-19-fire2` (f34a2a9e…).
+Both verified on disk in event/2026-11/0001.jsonl (current.jsonl is a Nov-27
+snapshot).
+
+Still un-driven by this tick: resolve/Jev gate, serve UI. Left behind: this
+entry, evidence bundle `gitreins-dogfood-2026-11-30-22-01-19-fire2/`, row
+DF-GITREINS-POC-106. Main repo untouched except this record commit; scratch
+repo kept under /tmp (24h prune, INDEX.md is the durable pointer).

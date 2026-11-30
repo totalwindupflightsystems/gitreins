@@ -1,0 +1,23 @@
+{
+ "underscore_name_call": {
+  "jsonrpc": "2.0",
+  "id": 2,
+  "error": {
+   "code": -32601,
+   "message": "Unknown tool: task_create"
+  }
+ }
+}
+{
+ "dot_name_missing_args": {
+  "jsonrpc": "2.0",
+  "id": 3,
+  "error": {
+   "code": -32602,
+   "message": "tool 'task.create' validation failed: missing required argument(s): criteria",
+   "data": {
+    "tool": "task.create"
+   }
+  }
+ }
+}

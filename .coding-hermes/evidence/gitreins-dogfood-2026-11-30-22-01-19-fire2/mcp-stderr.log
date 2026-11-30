@@ -1,0 +1,3 @@
+WARN: hook_timeout=300s <= test_timeout=1200s in /tmp/dogfood-gitreins-mcp-20261130T224100Z: the guard would be cut off mid-run and report a fail-open PASS. Raising this run's budget to 1320s — set guards.hook_timeout above guards.test_timeout to fix it at the source.
+gitreins MCP server 0.22.0 — stdio, protocol 2025-11-25 (negotiated per client request), 15 tools, workdir=/tmp/dogfood-gitreins-mcp-20261130T224100Z
+gitreins MCP server 0.22.0 — stdin closed (EOF), exiting 0
