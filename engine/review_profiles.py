@@ -678,6 +678,28 @@ def collect_review_diff(workdir: str) -> str:
         return ""
 
 
+def diff_scope_files(diff_text: str) -> list[str]:
+    """The repo-relative files a diff text touches, in first-appearance order.
+
+    Parses the ``+++ b/<path>`` headers (the side the change lands on), so the
+    GR-247 state reconciliation can tell "the reviewer never looked at this
+    file" from "the reviewer looked and found nothing" — only the former may
+    carry a still-open finding forward un-observed.
+    """
+    if not diff_text:
+        return []
+    files: list[str] = []
+    for line in diff_text.splitlines():
+        if not line.startswith("+++ ") or line.rstrip() == "+++ /dev/null":
+            continue
+        path = line[4:].strip()
+        if path.startswith("b/"):
+            path = path[2:]
+        if path and path not in files:
+            files.append(path)
+    return files
+
+
 def empty_reply_rate(records: Sequence[bool]) -> float:
     """Fraction of *records* that are empty reviewer replies (0.0 when none)."""
     total = len(records)

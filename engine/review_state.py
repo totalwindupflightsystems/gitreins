@@ -79,6 +79,11 @@ class FindingStateResult:
     emitted: tuple[dict[str, Any], ...]
     carried: tuple[str, ...]
     state_error: str | None = None
+    #: Counts naming the round's outcome: ``new`` (first observed this run),
+    #: ``carried`` (an ACTIVE finding first seen in an earlier run — whether it
+    #: was re-observed or rode forward un-observed, GR-247), and ``resolved``
+    #: (records flipped to RESOLVED).  None on early-return error receipts.
+    summary: dict[str, int] | None = None
 
 
 class ReviewStateError(RuntimeError):
@@ -261,6 +266,7 @@ class ReviewStateStore:
         findings: Sequence[Mapping[str, Any]],
         human_decisions: Sequence[HumanReviewDecision] = (),
         max_findings: int = 10,
+        scope_files: Sequence[str] | None = None,
     ) -> FindingStateResult:
         if isinstance(max_findings, bool) or not isinstance(max_findings, int) or max_findings <= 0:
             raise ReviewStateError("max_findings must be a positive integer")
@@ -334,11 +340,25 @@ class ReviewStateStore:
                     )
                 current_order.append(fp)
 
+            # GR-247: the reviewer sees only the diff under review.  When the
+            # caller supplies that diff's file scope, a still-open ACTIVE
+            # finding whose file was NOT in the round's scope was never
+            # re-observed — its absence proves nothing — so it must stay
+            # ACTIVE and ride the carried list instead of being flipped to
+            # RESOLVED.  Without a scope the pre-GR-247 rule stands (an
+            # un-observed ACTIVE finding resolves), because absence is then
+            # the only signal.
+            if scope_files is None:
+                reviewed: set[str] | None = None
+            else:
+                reviewed = {str(path).replace("\\", "/") for path in scope_files if str(path)}
             updated: dict[str, FindingStateRecord] = dict(by_fp)
             for fp, record in current_by_fp.items():
                 updated[fp] = record
             for fp, record in by_fp.items():
                 if fp not in current_by_fp and record.status == ACTIVE:
+                    if reviewed is not None and record.file not in reviewed:
+                        continue
                     updated[fp] = FindingStateRecord(
                         **{
                             **_record_dict(record),
@@ -375,7 +395,21 @@ class ReviewStateStore:
                 for record in carried_records
                 if _record_to_emitted(record) in emitted
             )
-            return FindingStateResult(state, tuple(emitted), carried)
+            summary = {
+                "new": sum(
+                    1
+                    for fp in current_order
+                    if current_by_fp[fp].status == ACTIVE
+                    and current_by_fp[fp].first_seen_run == run
+                ),
+                "carried": sum(
+                    1
+                    for record in state.findings
+                    if record.status == ACTIVE and record.first_seen_run != run
+                ),
+                "resolved": sum(1 for record in state.findings if record.status == RESOLVED),
+            }
+            return FindingStateResult(state, tuple(emitted), carried, summary=summary)
         finally:
             try:
                 fcntl.flock(lock_fd, fcntl.LOCK_UN)
@@ -426,9 +460,12 @@ def reconcile_review_findings(
     *,
     human_decisions: Sequence[HumanReviewDecision] = (),
     max_findings: int = 10,
+    scope_files: Sequence[str] | None = None,
 ) -> FindingStateResult:
     try:
-        return ReviewStateStore(workdir).reconcile_and_save(findings, human_decisions, max_findings)
+        return ReviewStateStore(workdir).reconcile_and_save(
+            findings, human_decisions, max_findings, scope_files
+        )
     except ReviewStateError as exc:
         return FindingStateResult(_empty_state(), (), (), str(exc))
 

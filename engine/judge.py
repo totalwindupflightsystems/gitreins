@@ -256,6 +256,8 @@ class Judge:
             DEFAULT_REFLECTION_THRESHOLD,
             FindingReflector,
             SecondPassReviewer,
+            collect_review_diff,
+            diff_scope_files,
         )
 
         max_findings = review_cfg.get("max_findings", 10)
@@ -305,6 +307,10 @@ class Judge:
             result.second_pass_review = review_data
             return
         result.working_tree_fingerprint = observed.digest
+        # GR-247: the reviewer sees only the diff under review, so the state
+        # store may only resolve a finding whose file that diff could have
+        # shown.  Files outside the scope ride the carried list instead.
+        review_scope = diff_scope_files(collect_review_diff(self.workdir))
         decisions: list[HumanReviewDecision] = []
         configured_decisions = review_cfg.get("human_decisions", ())
         for raw_decision in configured_decisions or getattr(review, "human_decisions", ()):
@@ -326,12 +332,15 @@ class Judge:
             [finding.to_dict() for finding in review.findings],
             human_decisions=decisions,
             max_findings=int(max_findings),
+            scope_files=review_scope,
         )
         review_data["findings"] = list(state_result.emitted)
         receipt: dict[str, Any] = {
             "emitted": list(state_result.emitted),
             "carried": list(state_result.carried),
         }
+        if state_result.summary is not None:
+            receipt["summary"] = state_result.summary
         if state_result.state_error is not None:
             receipt["state_error"] = state_result.state_error
         review_data["review_state"] = receipt
