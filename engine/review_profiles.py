@@ -758,8 +758,11 @@ class SecondPassReviewer:
         findings, summary, drops = self._parse_findings(content)
         for reason in drops:
             logger.warning("Second-pass reviewer dropped %s", reason)
+        empty_reply = not content.strip()
         if not findings and drops and drops[0].startswith("no parseable"):
-            return self._retry_unparseable(result, messages, content, drops[0])
+            return self._retry_unparseable(
+                result, messages, content, drops[0], diff, reduced=empty_reply
+            )
         result.findings = findings
         result.summary = summary
         return result
@@ -770,6 +773,8 @@ class SecondPassReviewer:
         messages: list[dict[str, str]],
         content: str,
         first_drop: str,
+        diff: str = "",
+        reduced: bool = False,
     ) -> SecondPassResult:
         """GR-240: the single retry after a first reply failed to parse.
 
@@ -781,18 +786,26 @@ class SecondPassReviewer:
         reaches this helper once per ``review()`` and never re-enters it.
         """
         result.raw_reply = _raw_reply_record(content)
+        retry_messages = messages
+        if reduced and diff:
+            reduced_diff = diff[: max(1, len(diff) // 2)]
+            retry_messages = [
+                messages[0],
+                {"role": "user", "content": self._build_user_prompt(reduced_diff)},
+            ]
+        retry_meta = {"reduced_input": bool(reduced), "input": "reduced" if reduced else "original"}
         try:
-            response = self.llm.chat(messages, max_tokens=4096)
+            response = self.llm.chat(retry_messages, max_tokens=4096)
         except Exception as e:
             logger.warning("Second-pass reviewer retry LLM call failed: %s", e)
-            result.retry = {"count": 1, "raw_reply": None}
+            result.retry = {"count": 1, "raw_reply": None, **retry_meta}
             result.error = f"unparseable reviewer reply: {first_drop}"
             return result
         retry_content = getattr(response, "content", "") or ""
         findings, summary, drops = self._parse_findings(retry_content)
         for reason in drops:
             logger.warning("Second-pass reviewer retry dropped %s", reason)
-        result.retry = {"count": 1, "raw_reply": _raw_reply_record(retry_content)}
+        result.retry = {"count": 1, "raw_reply": _raw_reply_record(retry_content), **retry_meta}
         if not findings and drops and drops[0].startswith("no parseable"):
             result.error = f"unparseable reviewer reply: {drops[0]}"
             return result
