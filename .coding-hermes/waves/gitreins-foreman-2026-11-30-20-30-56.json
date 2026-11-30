@@ -1,0 +1,54 @@
+{
+ "tick_id": "gitreins-foreman-2026-11-30-20-30-56",
+ "project": "gitreins",
+ "workdir": "/home/kara/gitreins",
+ "wave_budget": 12,
+ "recovered_first": "gitreins-foreman-2026-11-30-19-29-18 (all 3 workers merged+judged PASS; worktrees/branches removed; manifest finished_at set in 6c5e17ab)",
+ "composed_at": "2026-11-30T20:36:00-05:00",
+ "base": "github/main @ 6c5e17ab",
+ "workers": [
+  {
+   "row": "GR-247",
+   "title": "review_state carried-list structurally empty: un-observed still-open findings silently RESOLVED",
+   "worktree": "/home/kara/worktrees/gitreins-GR-247",
+   "branch": "wt/GR-247",
+   "seam": ["engine/review_state.py", "tests/test_review_state.py"],
+   "rationale": "P2; disjoint review-state seam; fresh gap filed by the 19-29-18 tick."
+  },
+  {
+   "row": "GR-202",
+   "title": "supersede writes must not rewrite historical verdict files in place",
+   "worktree": "/home/kara/worktrees/gitreins-GR-202",
+   "branch": "wt/GR-202",
+   "seam": ["verdict persistence/supersede path (engine/history or verdict store)", "new test file"],
+   "rationale": "P2; persistence-layer seam disjoint from judge prompt and review_state work."
+  },
+  {
+   "row": "GR-214",
+   "title": "coverage-honesty block: verdicts declare what was NOT reviewed",
+   "worktree": "/home/kara/worktrees/gitreins-GR-214",
+   "branch": "wt/GR-214",
+   "seam": ["engine/judge.py verdict content", "tests/test_judge.py", "docs"],
+   "rationale": "P2; judge-prompt seam; GR-212/GR-181/GR-173 (same file family) deliberately left to later ticks."
+  },
+  {
+   "row": "GR-241",
+   "title": "trace-marker hygiene: clear this repo's unique marker violations (lane-hook receipts)",
+   "worktree": "/home/kara/worktrees/gitreins-GR-241",
+   "branch": "wt/GR-241",
+   "seam": ["receipt rows (board/scripts/docs only — single-class changeset, never mixed)"],
+   "rationale": "P2; metadata hygiene, zero engine overlap."
+  },
+  {
+   "row": "README-012",
+   "title": "README verdict-history section contradicts itself; fetch recipe fails on fresh clone",
+   "worktree": "/home/kara/worktrees/gitreins-README-012",
+   "branch": "wt/README-012",
+   "seam": ["README.md only"],
+   "rationale": "P4 docs-only; worker takes arm (b) narrow-the-prose unless remote refs prove arm (a) live."
+  }
+ ],
+ "independence": "No depends_on edges between the five rows; seams disjoint (review_state vs verdict persistence vs judge verdict content vs receipt hygiene vs README docs). Merge serially, gate each merge.",
+ "worker_model": "glm-5.3-flash",
+ "worker_provider": "opencode-go-2"
+}
