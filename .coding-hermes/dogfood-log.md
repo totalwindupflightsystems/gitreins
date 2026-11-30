@@ -1192,9 +1192,13 @@ Left behind in-repo:
 - `skills/gitreins-usage/SKILL.md` — v1.18.0, items 30-33 (serve/perf,
   keyboard-only controls, stamped-vs-fix evidence, header vs tabs counts).
 - Evidence bundle `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire3/`
-  (browser screenshots/API probes/profiles/counts/copy of the exact patch).
+  (UI/state probes, API probe/profile/counts evidence, and a copy of the exact
+  patch; the 320px screenshot stayed in the session image cache).
 - Board events: four paired `task_created` events (PERF-4/JVIEW-008/JVIEW-009/
   DF-GITREINS-POC-57-R2) from `boardctl create`; `boardctl validate` OK.
+- DuckBrain record `/dogfood/2026-11-30/gitreins-dogfood-2026-11-30-22-01-19-fire3`
+  (namespace `coding-hermes`, id `6bb4a44f-bd93-4ae6-9886-106ecb7b35f0`),
+  read back from the namespace before the log entry was reported.
 
 Not driven / not measured this fire: `resolve`/Jev gate (unchanged code path in
 the tick's product delta), idle-host latency, any external-repo serve case
