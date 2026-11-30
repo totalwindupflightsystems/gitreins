@@ -1618,6 +1618,193 @@ class TestReflectionJudgeWiring:
 
 
 # ═══════════════════════════════════════════════════════════════
+# GR-174 arm 5/arm 8: incremental re-review over a two-commit branch
+# ═══════════════════════════════════════════════════════════════
+#
+# GR-211 landed the persistent review-state store; what it buys is only visible
+# when the SAME branch is reviewed again after the reported defect was fixed.
+# This drives the real judge path twice over a two-commit history: commit 1
+# introduces two defects (the review reports both), commit 2 fixes exactly one
+# of them and leaves the other in the reviewed diff as untouched context. The
+# defect the reviewer no longer reports must come back RESOLVED — never
+# re-reported — while the still-open one is carried by IDENTITY (its original
+# fingerprint, echo and first_seen_run), so the second review names
+# carried-forward vs new counts instead of re-minting everything as new.
+
+GR174_TWO_DEFECTS_JSON = (
+    '{"findings":['
+    '{"severity":"high","file":"calc.py","line":2,'
+    '"detection":"eval() on caller-supplied values",'
+    '"detail":"sum(eval(value) for value in values) executes arbitrary code"},'
+    '{"severity":"medium","file":"calc.py","line":7,'
+    '"detection":"bare except swallows every error",'
+    '"detail":"except Exception: return \'\' hides I/O and permission failures"}],'
+    '"summary":"two defects"}'
+)
+
+GR174_STILL_OPEN_JSON = (
+    '{"findings":['
+    '{"severity":"medium","file":"calc.py","line":7,'
+    '"detection":"bare except swallows every error",'
+    '"detail":"except Exception: return \'\' hides I/O and permission failures"}],'
+    '"summary":"eval() is gone; the bare except is untouched"}'
+)
+
+
+def _block_fingerprints(block: dict) -> list[str]:
+    return [str(item.get("fingerprint", "")) for item in block.get("findings", [])]
+
+
+def _two_commit_review_repo(tmp_path: object) -> str:
+    """A real git repo sitting at COMMIT 1, which introduces two defects."""
+    import subprocess
+
+    repo = tmp_path / "gr174-repo"  # type: ignore[attr-defined]
+    repo.mkdir()
+    run = subprocess.run
+    run(["git", "init", "-q"], cwd=repo, check=True)
+    run(["git", "config", "user.email", "author@example.com"], cwd=repo, check=True)
+    run(["git", "config", "user.name", "Author A"], cwd=repo, check=True)
+    (repo / "calc.py").write_text(
+        "def total(values):\n"
+        "    return sum(eval(value) for value in values)\n"
+        "\n"
+        "def load(path):\n"
+        "    try:\n"
+        "        return open(path).read()\n"
+        "    except Exception:\n"
+        "        return ''\n"
+    )
+    run(["git", "add", "calc.py"], cwd=repo, check=True)
+    run(["git", "commit", "-q", "-m", "feat: add totals"], cwd=repo, check=True)
+    return str(repo)
+
+
+def _commit_the_fix(repo: str) -> None:
+    """COMMIT 2: fixes the eval() defect; the bare except stays as context."""
+    import subprocess
+
+    path = Path(repo) / "calc.py"
+    path.write_text(
+        "def total(values):\n"
+        "    return sum(int(value) for value in values)\n"
+        "\n"
+        "def load(path):\n"
+        "    try:\n"
+        '        return open(path, encoding="utf-8").read()\n'
+        "    except Exception:\n"
+        "        return ''\n"
+    )
+    subprocess.run(
+        ["git", "commit", "-q", "-am", "fix: parse totals without eval"], cwd=repo, check=True
+    )
+
+
+class TestTwoCommitReReview:
+    """GR-174 arm 5/arm 8: a re-review of the branch after the fix drops the
+    resolved finding and names carried-forward vs new as COUNTS."""
+
+    def _judge(self, workdir: str, llm: object) -> Judge:
+        return Judge(llm, workdir, persist_log=False, persist_telemetry=False)
+
+    def test_resolved_finding_is_not_re_reported_and_counts_are_named(
+        self, tmp_path: object
+    ) -> None:
+        import json
+
+        from engine.review_state import ACTIVE, RESOLVED, review_state_path
+
+        workdir = _two_commit_review_repo(tmp_path)
+        _write_review_config(workdir, "  second_pass: true\n")
+        llm = _ScriptedLLM(
+            [_llm_response(GR174_TWO_DEFECTS_JSON), _llm_response(GR174_STILL_OPEN_JSON)]
+        )
+        judge = self._judge(workdir, llm)
+
+        # ── Review 1: commit 1 is HEAD, both defects are in the diff ──────
+        first = JudgeResult(task_id="GR-174")
+        judge._run_second_pass(first)
+        first_block = first.second_pass_review
+        assert isinstance(first_block, dict)
+        assert [f["detection"] for f in first_block["findings"]] == [
+            "eval() on caller-supplied values",
+            "bare except swallows every error",
+        ]
+        assert [f["state"] for f in first_block["findings"]] == [ACTIVE, ACTIVE]
+        first_fps = _block_fingerprints(first_block)
+        assert len(set(first_fps)) == 2
+        # Run 1 is the first observation: two findings, both NEW, nothing
+        # carried forward (there is no prior state to carry).
+        assert first_block["review_state"]["carried"] == []
+        eval_fp = first_fps[0]
+        still_open_fp = first_fps[1]
+        echo_by_fp = {item["fingerprint"]: item["echo"] for item in first_block["findings"]}
+
+        # ── Commit 2 fixes eval() and leaves the bare except untouched ────
+        _commit_the_fix(workdir)
+
+        # ── Review 2: the same branch one commit later ───────────────────
+        second = JudgeResult(task_id="GR-174")
+        judge._run_second_pass(second)
+        second_block = second.second_pass_review
+        assert isinstance(second_block, dict)
+        second_fps = _block_fingerprints(second_block)
+
+        # The reviewer's second input really is commit 2's diff: the fixed
+        # line arrives as an addition and the unfixed defect is still visible
+        # as untouched context, so the scripted reply describes what the LLM
+        # was shown.
+        second_prompt = llm.calls[1]["messages"][1]["content"]  # type: ignore[index]
+        assert "+    return sum(int(value) for value in values)" in second_prompt
+        assert "except Exception:" in second_prompt
+        assert "-    return sum(eval(value) for value in values)" in second_prompt
+
+        # arm 5: the resolved finding is NOT re-reported — not in the emitted
+        # findings, not in the receipt, not by fingerprint.
+        assert [f["detection"] for f in second_block["findings"]] == [
+            "bare except swallows every error"
+        ]
+        assert eval_fp not in second_fps
+        # The receipt's emitted list IS the emitted findings the verdict names.
+        assert second_block["review_state"]["emitted"] == second_block["findings"]
+
+        # arm 8: carried-forward vs new, as counts.
+        carried = sorted(set(second_fps) & set(first_fps))
+        new = sorted(set(second_fps) - set(first_fps))
+        assert len(carried) == 1
+        assert len(new) == 0
+        assert carried == [still_open_fp]
+        assert len(second_block["review_state"]["emitted"]) == 1
+        # The receipt's `carried` term covers only still-open findings the
+        # reviewer did NOT re-observe (this store resolves those), so a
+        # re-observed finding rides `emitted` under its ORIGINAL identity —
+        # verbatim echo included, which is what makes the counts above stable.
+        assert second_block["review_state"]["carried"] == []
+        assert second_block["findings"][0]["echo"] == echo_by_fp[still_open_fp]
+
+        # The persisted ledger agrees, and names the counts itself: a record
+        # first seen in THIS run is new; an ACTIVE record first seen earlier is
+        # carried forward.
+        state = json.loads(Path(review_state_path(workdir)).read_text(encoding="utf-8"))
+        assert state["run"] == 2
+        by_fp = {record["fingerprint"]: record for record in state["findings"]}
+        assert by_fp[eval_fp]["status"] == RESOLVED
+        assert by_fp[eval_fp]["last_seen_run"] == 1  # never re-observed
+        assert by_fp[still_open_fp]["status"] == ACTIVE
+        assert by_fp[still_open_fp]["first_seen_run"] == 1
+        assert by_fp[still_open_fp]["last_seen_run"] == 2
+        new_in_state = [
+            record for record in state["findings"] if record["first_seen_run"] == state["run"]
+        ]
+        carried_in_state = [
+            record
+            for record in state["findings"]
+            if record["status"] == ACTIVE and record["first_seen_run"] < state["run"]
+        ]
+        assert (len(new_in_state), len(carried_in_state)) == (0, 1)
+
+
+# ═══════════════════════════════════════════════════════════════
 # GR-240: a reviewed-by-error verdict is degraded, never a judged pass
 # ═══════════════════════════════════════════════════════════════
 #
