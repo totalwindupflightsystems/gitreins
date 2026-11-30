@@ -582,19 +582,31 @@ the verdict files are runtime artifacts whose canonical home is the
    authoritative first: `refs/gitreins/history`, then the legacy `gitreins`
    branch, then their remote-tracking copies
    (`refs/remotes/origin/gitreins/history`,
-   `refs/remotes/origin/gitreins`). A fresh clone has no local history ref
-   (`git clone` fetches only `refs/heads/*`) but still browses the full
-   verdict history from its origin instead of printing "No verdict history
-   found."
+   `refs/remotes/origin/gitreins`). What a fresh clone finds depends on
+   what its origin publishes — there is no remote fallback guarantee:
 
-   Note on the legacy `gitreins` branch: it is a host-local orphan branch —
-   it has no upstream and exists on no remote (`git ls-remote origin
-   refs/heads/gitreins` returns empty). On this host it carries only older
-   verdicts predating `refs/gitreins/history`; everywhere else the
-   legacy-branch leg of the fallback simply finds nothing, and `gitreins
-   report` on a fresh clone prints "No verdict history found." The
-   host-local `.gitreins/history/` directory is the authoritative surface
-   for past verdicts on a given host.
+   - The canonical ref `refs/gitreins/history` is not a branch, so `git
+     clone` never maps it into the clone (`git clone` fetches only
+     `refs/heads/*`). A fresh clone serves history from it only after an
+     explicit refspec fetch (below).
+   - The legacy `gitreins` branch is a host-local orphan branch — it has
+     no upstream, and `git ls-remote <remote> refs/heads/gitreins`
+     returns empty for every published remote. A fresh clone of a
+     checkout whose origin *does* track it serves those older verdicts —
+     they predate `refs/gitreins/history` — right after cloning, via the
+     remote-tracking copy `refs/remotes/origin/gitreins`, before any
+     explicit fetch. Where the origin does not track it, that leg simply
+     finds nothing.
+   - When the origin publishes no gitreins refs at all — the public repos
+     publish neither `refs/gitreins/*` nor the legacy branch (`git
+     ls-remote <remote> 'refs/gitreins/*'` is empty and the legacy branch
+     is absent from the published refs) — the fallback has nothing to
+     read and `gitreins report` on a fresh clone prints "No verdict
+     history found." Verdict history is therefore served only where a
+     local `.gitreins/history/` directory exists or
+     `refs/gitreins/history` was fetched (below); the host-local
+     directory is the authoritative surface for past verdicts on a given
+     host.
 
 To inspect the ref directly:
 
@@ -606,12 +618,18 @@ git show gitreins/history:.gitreins/history/<date>/<hash>/verdict.json  # one ve
 
 #### Fresh clones: fetching the canonical history ref
 
-`git clone` maps only `refs/heads/*` to `refs/remotes/origin/*`, so a fresh
-clone sees neither verdict-history ref locally: the legacy branch exists
-only as its remote-tracking copy, and the canonical `refs/gitreins/history`
-is not fetched at all. Report degrades gracefully (remote-tracking
-fallback), but the copy it serves can be stale. To make a clone fetch — and
-keep updating — the canonical history ref:
+`git clone` maps only `refs/heads/*` to `refs/remotes/origin/*`, so a
+fresh clone never receives `refs/gitreins/history`, and it gets
+`refs/remotes/origin/gitreins` only when the tracking origin happens to
+carry the legacy branch. Check first whether the remote publishes the
+history ref at all:
+
+```bash
+git ls-remote origin 'refs/gitreins/*'
+```
+
+If that prints a `refs/gitreins/history` line, make the clone fetch — and
+keep updating — the canonical ref:
 
 ```bash
 git config --add remote.origin.fetch '+refs/gitreins/history:refs/gitreins/history'
@@ -624,6 +642,20 @@ remote-tracking spelling `refs/remotes/origin/gitreins/history` is not
 reachable from a default clone: git cannot track `refs/gitreins/history`
 under `refs/remotes/origin/gitreins/` as a directory while the legacy
 `gitreins` branch is also tracked there as a file.)
+
+If the list is empty, the remote does not publish verdict history — and
+the refspec must not be added. A literal fetch refspec that matches
+nothing turns every later `git fetch` on that remote (including plain
+`git fetch origin` and `git pull`) into
+
+```text
+fatal: couldn't find remote ref refs/gitreins/history   # exit 128
+```
+
+until the refspec is removed with `git config --unset-all
+remote.origin.fetch`. On such a remote, `gitreins report` on a fresh
+clone prints "No verdict history found." — the expected outcome, not a
+fetch bug.
 
 With `storage: "filesystem"`, verdicts are written locally only — no ref is
 created and the fallback is skipped.
