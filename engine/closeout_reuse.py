@@ -191,12 +191,33 @@ def find_reusable_verdict(
         # adopt and nothing a re-judge would wait on — keep the caller's flow.
         return None
     try:
-        verdicts = VerdictPersister(workdir).list_verdicts(n=look_back, task_id=str(task.id))
+        persister = VerdictPersister(workdir)
+        verdicts = persister.list_verdicts(n=look_back, task_id=str(task.id))
     except Exception:
         logger.debug("closeout reuse: history listing failed", exc_info=True)
         return None
+    # GR-202: supersession lives in the successor's ``supersedes`` pointer,
+    # not in a rewrite of the historical file, so a candidate must be checked
+    # against the successor chain in addition to its own legacy marker.
+    try:
+        superseded_paths = persister.superseded_record_paths()
+    except Exception:
+        superseded_paths = set()
+
+    def _chain_superseded(candidate: dict[str, Any]) -> bool:
+        date_dir = candidate.get("_date")
+        hash_dir = candidate.get("_hash")
+        if not isinstance(date_dir, str) or not isinstance(hash_dir, str):
+            return False
+        record_path = persister._normalize_record_path(
+            persister._entry_record_path(f"{date_dir}/{hash_dir}")
+        )
+        return record_path in superseded_paths
+
     for candidate in verdicts:
         if not _not_superseded(candidate):
+            continue
+        if _chain_superseded(candidate):
             continue
         if not _fully_graded(candidate):
             continue
