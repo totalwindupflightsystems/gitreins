@@ -4,7 +4,7 @@ description: >-
   How to use the GitReins quality harness in this repo (and any repo it's
   installed in): task lifecycle, guards, LLM judge, MCP tools, and the known
   pitfalls that will bite you. Load this before committing or creating tasks.
-version: 1.16.0
+version: 1.17.0
 category: software-development
 ---
 
@@ -1141,3 +1141,23 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
 26. **Fresh `init` repos warn on every guard run.** `init` writes neither `hook_timeout` nor
     `test_timeout`; the guard warns `hook_timeout=300s <= test_timeout=1200s` each time. Write
     an explicit coherent pair in `guards:` to silence it (DF-032). `config-validate` reports OK.
+
+## 2026-11-30 addendum — 0.22.0 tier-2 judged pass (dogfood tick 2026-11-30-22-01-19)
+
+27. **A judged pass is not proof the tests lane ran.** The second-pass verdict can mark
+    `stages.tier1.coverage: secrets+lint+tests` with no `degraded`/`skipped_steps` even when
+    `steps[tests].data.skip_reason` says pytest was unavailable in the resolved interpreter.
+    `task complete`'s console shows the honest `~ tests: skipped` line — trust that, or
+    `jq '.stages.tier1.steps[] | {id, passed, skip_reason: .data.skip_reason}'`.
+    Row: DF-GITREINS-POC-105.
+
+28. **The criteria validator wants a pytest path, not any runnable proof command.**
+    `PROOF: grep -n "pattern" README.md` triggers `criterion N is missing proof`
+    (no `/` and no `::` payload, `grep` outside `RUNNER_TOKENS`); the judge still runs
+    whatever proof you author. Prefer `tests/test_x.py::test_y` proofs until
+    DF-037 lands.
+
+29. **`gitreins task complete` is quiet but not silent since DF-034's fix landed.** The
+    evaluator prints `tier-2 evaluating`, `tier-2 iteration N/…`, `second-pass review`
+    and the criteria verdicts; poll `gitreins judge --status <job-id>` from the first
+    line if you need to leave it running.

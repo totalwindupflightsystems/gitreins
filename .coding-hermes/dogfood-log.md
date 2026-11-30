@@ -1035,3 +1035,49 @@ Residue check found only the gateway-parented deployed gitreins_mcp/server.py pr
 tick, and no dogfood serve/viewer listener. It was left running. This repeated label at zero product
 delta is scheduler/gateway dispatch evidence owned by the coding-hermes scheduler board, not a
 GitReins product finding.
+
+## 2026-11-30 — tick gitreins-dogfood-2026-11-30-22-01-19 — OK (usable, two trust seams filed)
+
+gitreins 0.22.0 at HEAD `ce843ef1` (editable `.venv`). Fresh consumer repo `slugkit`
+(pyproject + slugkit/ + tests/, 5 tests; uv-managed).
+`install` → `init` → `task create T-SLUG` (3 criteria, second_pass true) →
+implement → `guard` → `task complete T-SLUG` → `git commit`.
+All documented-path steps green:
+guard 1.15 s→2.72 s on init-only vs 4-file feature, feature commit 3.26 s,
+judged pass 43.67 s (6 tier-2 turns + second-pass review + fix-verification).
+Verdict saved `95ada9ea`, history dir `2026-11-30/644a7002` (the "id vs dir" is
+expected); `not_reviewed` block and `review.review_state.summary` shape correct.
+
+Install leg NOT skipped: `bunker-qa.sh launch --server bunker-mvp --keep` → agent
+`2a186835`; 29 rows persisted at
+`/home/kara/.hermes/qa/evidence/gitreins/qa-20261130T223027Z`
+(sha256 c10f6191b4de02e26cf469972c2bf34231d6a83e2d9715b9afcdc9f6444d695f).
+Cells: fresh-install OK, lint OK, tests OK (3m), upgrade 0.21.0→HEAD OK,
+chaos-disconnect OK, chaos-resource PASS, chaos-errorpath OK,
+docker-deploy/chaos-shutdown SKIPPED (host-safety gate), chaos-corruption/UI N/A;
+`ci-pass`/`ci-act` FAIL is the same act/cache limitation the 2026-11-24 battery hit —
+hosted CI remains authoritative, no product row filed.
+
+Rows filed (board minted with board_next_id.py, ids checked free):
+- `DF-GITREINS-POC-105` (P2): tier-1 verdict reports coverage secrets+lint+tests with
+  no degraded/skipped_steps while the tests lane was skipped
+  (`steps[tests].data.skipped=true` visible only in prose/code); seam between
+  `_run_script_step`'s skip branches (pipeline.py:1663/:1680) and the
+  `_record_runtime_skips` contract (:1000).
+- `DF-037` (P4): criteria validator rejects a runnable `grep -n … README.md`
+  proof as "missing proof" (backticks not stripped, `grep`-style commands outside
+  RUNNER_TOKENS).
+
+Existing-row recurrence, not re-filed: install surface still 17 `.gitignore`
+entries + pre-commit + pre-push vs onboarding's "exactly eleven / pre-commit only"
+= DF-GITREINS-POC-63-R2-R2 (already open; cite that row).
+`init` also picked `python3 -m pytest` over `uv run pytest` in a root-layout
+uv tree — intentional DF-002/DF-017 rule; README still frames the preference as
+"path has uv → uv run", not separately filed.
+
+Left behind: `docs/dogfood/2026-11-30-integration.md`,
+`docs/dogfood/diagnostics-2026-11-30.md`,
+`skills/gitreins-usage/SKILL.md` v1.17.0 (items 27-29),
+board rows DF-GITREINS-POC-105 + DF-037.
+Not re-driven this fire: `resolve`/Jev gate, `serve` UI, MCP surface.
+

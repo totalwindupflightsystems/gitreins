@@ -1,0 +1,138 @@
+# GitReins dogfood — 2026-11-30 (tick `gitreins-dogfood-2026-11-30-22-01-19`)
+
+Verdict: **OK — usable end to end, but two trust seams found.** A consumer repo can
+install, init, create a task, run the second-pass judge, and commit through the
+hook with the documented commands alone. Two new defects filed: `DF-GITREINS-POC-105`
+(the judge's tier-1 coverage marker can still lie about a skipped tests lane) and
+`DF-037` (a valid grep-style proof is rejected by the criteria validator).
+
+## Promise
+
+"GitReins lives inside your git repository as a quality harness … agentic evaluator
+… hooks that ensure nothing bypasses the quality gates" (README @ `ce843ef1`).
+Null hypothesis: a fresh consumer repo can run the whole happy path —
+`install` → `init` → `task create` → implement → `guard` → `task complete` → `git
+commit` — with no workaround beyond the documented `uv sync`.
+
+## Consumer run (scratch repo `slugkit`, `gitreins 0.22.0` from `.venv` at `ce843ef1`)
+
+Steps, all timed warm on an idle lane:
+
+| step | result | time |
+|---|---|---|
+| `gitreins install` | 17 `.gitignore` entries, pre-commit + pre-push, manifest | 0.24 s |
+| `gitreins init` | `python3 -m pytest` + static analysis, explicit timeout pair | 1.02 s |
+| `gitreins config-validate` after `review.second_pass: true` | OK | <0.3 s |
+| `git add -A && git commit` (setup) | DEGRADED PASS (lint/tests skips: config-only diff) | 0.99 s |
+| `gitreins task start T-SLUG` | in_progress | <0.2 s |
+| `gitreins guard` on the staged 4-file feature | tests/lint/secrets/static all green | 2.72 s |
+| `gitreins task complete T-SLUG` (tier-1 + tier-2 judged) | Overall PASS, verdict saved `95ada9ea` / history dir `644a7002` | 43.67 s |
+| `git commit` through the hook | Tier-1 PASS, feature commit `e4120e2` | 3.26 s |
+| `gitreins task list` / `gitreins report` | task complete, 1 verdict, 100 % pass | <0.5 s |
+
+Second-pass review (GR-247-era) was genuinely live: the verdict carries
+`review.summary`, `review.review_state.emitted/carried/summary` (this diff had
+zero findings, so the receipt is empty rather than omitted) and the fresh
+`not_reviewed` block ("full coverage — all four changed files read in full…").
+The graded shape is exactly the contract GR-214/GR-247 intended.
+
+## What still fails the promise (filed)
+
+1. **`DF-GITREINS-POC-105` — the tier-1 coverage marker can lie about a skipped tests
+   lane.** In the same passing verdict, `stages.tier1` was recorded as
+   `passed=true, coverage=secrets+lint+tests`, `degraded` and `skipped_steps` absent
+   — while `steps[tests].data.skip_reason` says pytest was not installed in the
+   resolved interpreter. The human console shows `~ tests: skipped`; a JSON reader
+   (the only consumer of the POC-16/TRUST-001 contract) sees a full tier-1 pass.
+   Root cause: `_run_script_step` writes `data["skipped"]=True` on the
+   runner-missing / no-tests-collected paths, but `_record_runtime_skips` only
+   folds `degraded`, skip sentinels, budget timeouts and the contention
+   `skipped_tests` marker. The tests-skip marker never reaches the stage record.
+2. **`DF-037` — a valid `grep -n … README.md` proof warns as "missing proof".**
+   `task create` warned `criterion 3 is missing proof` on a criterion whose PROOF
+   is a shell command with no `/` and no `::`. The validator's command-shape test
+   is too narrow (backticks not stripped, `grep`/`awk`/`node` not whitelisted),
+   so a perfectly runnable proof is mislabelled as prose. Warning-level UX; the
+   task still completes. (Same call accepted the two pytest proofs that carry
+   `tests/::`, so the detector's shape is the only difference.)
+
+Not a new finding (recurrence of `DF-GITREINS-POC-63-R2-R2`, already filed): `install`
+still writes both hooks and 17 `.gitignore` entries while the onboarding text says
+"exactly eleven" / pre-commit only. Not re-filed; cite that row.
+`init` also did not pick `uv run pytest` even though `uv` is on PATH in this tree —
+that is the intentional root-layout rule (DF-002/DF-017) and the console note names it;
+README §Configuration still reads as "uv whenever PATH has it". Not filed separately;
+if a docs reader wants precision, it belongs in the same README touch as the
+install-manifest row.
+
+## Performance (Step 2b)
+
+Same repo, warm, idle lane:
+
+| op | time |
+|---|---|
+| `gitreins guard` (init-only tree) | 1.15 s |
+| `gitreins guard` (staged 4-file feature) | 2.72 s |
+| `git commit` through the hook (feature) | 3.26 s |
+| `task list` / `report` | <0.5 s |
+| `task complete` (tier-1 + tier-2 judged, 3 criteria + second pass) | 43.67 s |
+
+Nothing outside the judge is slow enough for a user to feel on this shape; the
+sub-3.3 s guard/commit is not a finding. the 43.67 s judged pass is slower by an
+order of magnitude but is the evaluator's actual work (6 LLM turns + second-pass
+review + fix-verification), not a fixable cold/warm delta on a tiny repo; no
+flamegraph was justified and no PERF row is filed. The 2026-11-24 sub-second
+measurements still describe the guard path.
+
+## Install leg (ephemeral bunker — NOT skipped) — install-PROVEN, `ci-act` FAIL
+
+`bunker-qa.sh launch /home/kara/gitreins --server bunker-mvp --keep` → agent
+`2a186835` @ `bunker-mvp` at `HEAD ce843ef1`. 29 evidence rows, persisted under
+`/home/kara/.hermes/qa/evidence/gitreins/qa-20261130T223027Z` (outside the repo),
+sha256 `c10f6191b4de02e26cf469972c2bf34231d6a83e2d9715b9afcdc9f6444d695f`.
+
+| cell | verdict |
+|---|---|
+| `fresh-install` | OK — gitreins 0.22.0 pip-installs cleanly from the synced clone |
+| `lint` | OK — `ruff check .` rc=0 |
+| `tests` | OK — `pytest -x -q` rc=0 |
+| `upgrade` | OK — pip `gitreins==0.21.0` → HEAD clean |
+| `chaos-disconnect` | OK — suite fails fast (rc=2) under the cut |
+| `chaos-resource` | PASS — suite survives the 3 GiB memory cap |
+| `chaos-errorpath` | OK — `gitreins guard` refuses missing config with the named fix, rc=1 |
+| `docker-deploy` / `chaos-shutdown` | SKIPPED — controller-side safety gate (live Hermes host) |
+| `chaos-corruption` | N/A — repo has no db/state files in scope |
+| `ui-probe` | N/A — no web UI detected |
+| `ci-pass` / `ci-act` | FAIL — `act` rc=1 while attempting Python setup; **act/CI-sim limitation, not a product claim** (hosted CI is the authority) |
+
+Same `act` failure class the 2026-11-24 battery hit (`No space left on device` there;
+`Version 3.10 was not found in the local cache` here). No new row filed for it this
+fire; it is not a product surface.
+
+## What a new user needs that the docs don't front-load
+
+- `guards.test_command` is interpreter-sensitive: the smart default is
+  `python3 -m pytest`, which means the *first* `python3` on PATH decides whether the
+  tests lane runs at all. On a uv-managed repo set
+  `guards.test_command: "uv run pytest -x --tb=short"` (or add `pythonpath` and
+  accept the `python3` path) yourself unless you want the interpreter walk.
+- `task complete` runs tier-1 *first* and prints the `evaluator: tier-2 evaluating…`
+  heartbeat — good; but the tier-1 `coverage` marker in the verdict can still claim
+  `secrets+lint+tests` when the tests lane skipped. Read `steps[].data.skip_reason`,
+  not the `coverage:` field, until `DF-GITREINS-POC-105` lands.
+- The criteria validator rewards `tests/x.py::test_y` and `foo/bar.py` paths; a
+  bare `grep … README.md` proof currently warns (DF-037). Prefer pytest paths in
+  criteria until that lands.
+
+## Left behind in the repo
+
+- `docs/dogfood/2026-11-30-integration.md` (this report) and
+  `docs/dogfood/diagnostics-2026-11-30.md` (evidence pointers + the two filed rows).
+- `skills/gitreins-usage/SKILL.md` addendum items 27/28 + version bump.
+- Board rows `DF-GITREINS-POC-105` and `DF-037` on `.coding-hermes/board/tasks.jsonl`
+  (minted with `board_next_id.py`; verified free before write).
+- `docs/dogfood/log entry for tick `gitreins-dogfood-2026-11-30-22-01-19`` in
+  `.coding-hermes/dogfood-log.md`.
+- Unverified this fire: `resolve` / Jev gate (not changed by `dd5e4692..HEAD` beyond
+  GR-214/GR-247 scope), `serve` UI, MCP server — not re-driven; previous fire's
+  numbers describe unchanged code paths.
