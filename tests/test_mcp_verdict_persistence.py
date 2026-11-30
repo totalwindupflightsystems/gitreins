@@ -160,11 +160,27 @@ def _record_path(workdir: str, entry_path: str) -> object:
 
 
 def _live_records(workdir: str, job_id: str) -> object:
-    """Records for *job_id* that no later attempt has superseded."""
+    """Records for *job_id* that the successor chain does not supersede.
+
+    GR-202: supersession lives in the successor's ``supersedes`` pointer —
+    historical files are never rewritten, so a record is live when nothing
+    names it (and it carries no legacy in-record ``superseded_by``).
+    """
+
+    def _record_path_of(p: object) -> str:
+        return str(Path(p).parent.relative_to(workdir).as_posix())
+
+    pointers = {
+        d["supersedes"]
+        for _p, d in _verdict_records(workdir)
+        if isinstance(d.get("supersedes"), str) and d["supersedes"]
+    }
     return [
         (p, d)
         for p, d in _verdict_records(workdir)
-        if d.get("job_id") == job_id and not d.get("superseded_by")
+        if d.get("job_id") == job_id
+        and not d.get("superseded_by")
+        and _record_path_of(p) not in pointers
     ]
 
 
@@ -646,11 +662,14 @@ class TestResumeSupersedesInterruptedVerdict:
         resumed_path, resumed = live[0]
         assert resumed_path != interrupted_path
 
-        # The superseded attempt is identifiable in BOTH directions...
+        # The superseded attempt is identifiable in the successor's chain
+        # pointer — and it is byte-identical: GR-202 keeps history immutable,
+        # so the interrupted record was never rewritten in place.
         assert resumed["supersedes"] == _record_path(mcp_server.workdir, interrupted_path)
         reread = json.loads(interrupted_path.read_text())
-        assert reread["superseded_by"] == _record_path(mcp_server.workdir, resumed_path)
-        assert isinstance(reread["superseded_at"], str) and reread["superseded_at"]
+        assert reread["supersedes"] is None
+        assert reread["superseded_by"] is None
+        assert "superseded_at" not in reread
         # ...and it is labelled, not deleted: its own evidence survives.
         assert interrupted_path.is_file()
         assert reread["job_id"] == job_id
@@ -685,11 +704,24 @@ class TestResumeSupersedesInterruptedVerdict:
         records = _verdict_records(tmp_workdir)
         assert len(records) == 4
 
+        pointers = {
+            d["supersedes"]
+            for _p, d in records
+            if isinstance(d.get("supersedes"), str) and d["supersedes"]
+        }
+        superseded = [
+            (p, d)
+            for p, d in records
+            if str(Path(p).parent.relative_to(tmp_workdir).as_posix()) in pointers
+        ]
+
         def _live(job_id: object) -> object:
             return [
                 (p, d)
                 for p, d in records
-                if d.get("job_id") == job_id and not d.get("superseded_by")
+                if d.get("job_id") == job_id
+                and not d.get("superseded_by")
+                and str(Path(p).parent.relative_to(tmp_workdir).as_posix()) not in pointers
             ]
 
         live_a = _live("job-a")
@@ -697,12 +729,12 @@ class TestResumeSupersedesInterruptedVerdict:
         assert live_a[0][1]["passed"] is False  # the newest attempt for job-a
         assert len(_live("job-b")) == 1
         assert len(_live(None)) == 1
-        assert len([p for p, d in records if not d.get("superseded_by")]) == 3
-
-        superseded = [(p, d) for p, d in records if d.get("superseded_by")]
+        assert len([p for p, d in records if not d.get("superseded_by")]) == 4
+        # GR-202: no historical file was rewritten — every record keeps its own
+        # original bytes; supersession is only visible through the chain.
         assert len(superseded) == 1, superseded
         assert superseded[0][1]["passed"] is True  # job-a's first attempt
-        assert superseded[0][1]["superseded_by"] == _record_path(tmp_workdir, live_a[0][0])
+        assert live_a[0][1]["supersedes"] == _record_path(tmp_workdir, superseded[0][0])
 
     def test_chain_of_resumes_leaves_one_live_record(self, tmp_workdir: str) -> None:
         """Three attempts at one job id: one live record, each older one chained
@@ -718,10 +750,24 @@ class TestResumeSupersedesInterruptedVerdict:
 
         records = _verdict_records(tmp_workdir)
         assert len(records) == 3
-        live = [p for p, d in records if not d.get("superseded_by")]
+        pointers = {
+            d["supersedes"]
+            for _p, d in records
+            if isinstance(d.get("supersedes"), str) and d["supersedes"]
+        }
+        live = [
+            p
+            for p, d in records
+            if not d.get("superseded_by")
+            and str(Path(p).parent.relative_to(tmp_workdir).as_posix()) not in pointers
+        ]
         assert len(live) == 1
-        # Both older records name their successor, and the two successors name
-        # their predecessor — the chain is walkable in either direction.
-        assert len({d["superseded_by"] for _p, d in records if d.get("superseded_by")}) == 2
+        # The two older records are named by their successors' chain pointers
+        # (GR-202: the historical files themselves stay byte-identical), and
+        # the two successors name their predecessor — the chain is walkable.
+        assert len({d["supersedes"] for _p, d in records if d.get("supersedes")}) == 2
         assert len([1 for _p, d in records if d.get("supersedes")]) == 2
         assert _live_records(tmp_workdir, "job-x")[0][0] == live[0]
+        for path, data in records:
+            reread = json.loads(path.read_text())
+            assert reread == data, f"history was rewritten in place: {path}"

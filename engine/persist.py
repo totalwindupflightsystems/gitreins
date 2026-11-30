@@ -39,12 +39,15 @@ orphaned ``running`` job whose owner died after it had already persisted —
 would otherwise append a second verdict for one logical run, leaving a consumer
 that joins history to the job store unable to tell which record is graded.
 :meth:`VerdictPersister.persist` therefore supersedes the previous live entry
-for a job id instead of leaving both looking current: the older record gets
-``superseded_by`` (the path of the record that replaced it) and
-``superseded_at``; the newer one carries ``supersedes`` (the path it replaced,
-``null`` for a first attempt). Superseding is a LABEL, never a delete — the
-abandoned attempt keeps its own verdict, summary and evidence for the audit
-trail. Records without a ``job_id`` (the sync surfaces) have no stable run
+for a job id instead of leaving both looking current: the successor record
+carries ``supersedes`` (the record path it replaced, ``null`` for a first
+attempt). The historical record is NEVER rewritten in place (GR-202): the
+history store is an audit trail, so the abandoned attempt keeps its own
+verdict, summary, evidence and original bytes, and "live" is derived by
+READING the successor chain — a record is superseded when any other record's
+``supersedes`` pointer names it (records written before GR-202 may still
+carry the legacy in-record ``superseded_by`` marker, which readers also
+honor). Records without a ``job_id`` (the sync surfaces) have no stable run
 identity to key on, so they are never superseded.
 
 Resolution-gate records (DF-GITREINS-POC-36): ``gitreins resolve``,
@@ -268,10 +271,14 @@ class VerdictPersister:
         which of two clock reads happened first.
 
         A record carrying a ``job_id`` supersedes the previous LIVE entry for
-        that same job id (DF-GITREINS-POC-26): the predecessor is located before
-        the new entry is written and marked once it has landed, so after a
-        resumed job exactly ONE record per job id is live and the abandoned
-        attempt names the record that replaced it.
+        that same job id (DF-GITREINS-POC-26): the predecessor is located
+        before the new entry is written so the successor carries a
+        ``supersedes`` pointer naming it (GR-202). The predecessor's file is
+        never touched — the history store is an audit trail and liveness is
+        derived by reading the chain. After a resumed job exactly ONE record
+        per job id reads as live (record-with-no-marker in the legacy shape;
+        any record NOT named by another record's ``supersedes`` pointer since
+        GR-202) and the abandoned attempt names the record that replaced it.
         """
         if not self.enabled:
             return "disabled"
@@ -292,13 +299,12 @@ class VerdictPersister:
         entry_dir = os.path.join(self.history_dir, date_str, short_hash)
         os.makedirs(entry_dir, exist_ok=True)
 
-        # Supersede contract: locate the record this one replaces BEFORE writing,
-        # then label it AFTER the new record is on disk. Write-first ordering is
-        # deliberate — a crash in between leaves the previous attempt live rather
-        # than leaving a job id with no live record at all.
+        # Supersede contract (GR-202): locate the record this one replaces
+        # BEFORE writing so the successor can carry a ``supersedes`` pointer
+        # naming it. The predecessor's file is NEVER rewritten — history is
+        # immutable, and readers derive liveness from the successor chain.
         job_id = verdict_data.get("job_id")
         prior_entry_rel = self._find_live_entry_for_job(job_id) if job_id else None
-        new_entry_path = self._entry_record_path(f"{date_str}/{short_hash}")
         verdict_data["supersedes"] = (
             self._entry_record_path(prior_entry_rel) if prior_entry_rel else None
         )
@@ -324,10 +330,10 @@ class VerdictPersister:
         with open(verdict_path, "w") as f:
             f.write(self._scrub(verdict_text))
 
-        # Label the attempt this one replaced (never delete it — the audit trail
-        # of the interrupted run survives).
-        if prior_entry_rel is not None:
-            self._mark_superseded(prior_entry_rel, new_entry_path, verdict_data["evaluated_at"])
+        # Supersede contract (GR-202): the successor names its predecessor via
+        # ``supersedes``; the predecessor's own file stays byte-identical —
+        # nothing is ever rewritten into it (history is immutable) and
+        # readers resolve "live" by walking the successor chain.
 
         # Write summary.md
         summary_path = os.path.join(entry_dir, "summary.md")
@@ -771,15 +777,20 @@ class VerdictPersister:
     def _find_live_entry_for_job(self, job_id: str) -> str | None:
         """History-relative path of the newest LIVE entry carrying *job_id*.
 
-        "Live" means the record is not marked ``superseded_by``. The scan runs
-        newest first (date desc, hash desc — the reader's ordering), so a chain
-        of resumes always supersedes the record that is currently live. Records
-        that are malformed or undecodable are skipped exactly as the history
-        reader skips them, and a record written by another surface for the same
-        job id is found the same way (the store is shared).
+        "Live" is derived by READING the successor chain, never from a label
+        rewritten into a historical record (GR-202): a record is superseded
+        when any other record's ``supersedes`` pointer names it, or — for
+        records written before GR-202 with the legacy in-place marker — when
+        it carries its own ``superseded_by``. The scan runs newest first
+        (date desc, hash desc — the reader's ordering), so a chain of resumes
+        resolves to the attempt no successor names. Records that are
+        malformed or undecodable are skipped exactly as the history reader
+        skips them, and a record written by another surface for the same job
+        id is found the same way (the store is shared).
         """
         if not os.path.isdir(self.history_dir):
             return None
+        superseded = self.superseded_record_paths()
         for date_dir in sorted(os.listdir(self.history_dir), reverse=True):
             date_path = os.path.join(self.history_dir, date_dir)
             if not os.path.isdir(date_path):
@@ -793,32 +804,61 @@ class VerdictPersister:
                         data = json.load(f)
                 except (json.JSONDecodeError, OSError, UnicodeDecodeError):
                     continue
-                if data.get("job_id") == job_id and not data.get("superseded_by"):
+                if data.get("job_id") != job_id or data.get("superseded_by"):
+                    continue
+                own = self._normalize_record_path(self._entry_record_path(f"{date_dir}/{hash_dir}"))
+                if own not in superseded:
                     return f"{date_dir}/{hash_dir}"
         return None
 
-    def _mark_superseded(self, entry_rel: str, superseded_by: str, when: str) -> None:
-        """Label the entry at *entry_rel* as superseded by *superseded_by*.
+    def _normalize_record_path(self, record_path: str) -> str:
+        """Normalized, workdir-absolute, posix form of a record pointer.
 
-        Written atomically (tmp file + ``os.replace``) so a concurrent reader
-        never sees a half-rewritten verdict. Never raises: this is bookkeeping
-        on top of a verdict that is already written, so a failure must not turn
-        a successful persist into an error.
+        ``supersedes``/``superseded_by`` store either a workdir-relative path
+        (the common case, ``<history-prefix>/<date>/<hash>``) or an absolute
+        path when history lives outside the workdir — both normalize to the
+        same form so chain membership never depends on which spelling a
+        record happened to be written with.
         """
+        if os.path.isabs(record_path):
+            abs_path = record_path
+        else:
+            parts = record_path.replace("/", os.sep).split(os.sep)
+            abs_path = os.path.join(self.workdir, *parts)
+        return os.path.normpath(abs_path).replace(os.sep, "/")
+
+    def superseded_record_paths(self) -> set[str]:
+        """Normalized record paths superseded by ANY successor in history (GR-202).
+
+        The union of every ``supersedes`` pointer across the local history,
+        in workdir-absolute posix form. Readers that must keep historical
+        files byte-identical derive liveness/adoption from this set instead
+        of an in-place marker. Empty when history is absent or holds no
+        successor pointers; never raises.
+        """
+        superseded: set[str] = set()
+        if not os.path.isdir(self.history_dir):
+            return superseded
         try:
-            verdict_path = os.path.join(self.history_dir, *entry_rel.split("/"), "verdict.json")
-            with open(verdict_path) as f:
-                data = json.load(f)
-            data["superseded_by"] = superseded_by
-            data["superseded_at"] = when
-            tmp = f"{verdict_path}.tmp-{os.getpid()}"
-            with open(tmp, "w") as f:
-                json.dump(data, f, indent=2, default=str)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, verdict_path)
-        except Exception as exc:
-            logger.warning("Failed to mark %s superseded (non-fatal): %s", entry_rel, exc)
+            for date_dir in os.listdir(self.history_dir):
+                date_path = os.path.join(self.history_dir, date_dir)
+                if not os.path.isdir(date_path):
+                    continue
+                for hash_dir in os.listdir(date_path):
+                    verdict_path = os.path.join(date_path, hash_dir, "verdict.json")
+                    if not os.path.isfile(verdict_path):
+                        continue
+                    try:
+                        with open(verdict_path) as f:
+                            data = json.load(f)
+                    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+                        continue
+                    pointer = data.get("supersedes")
+                    if isinstance(pointer, str) and pointer:
+                        superseded.add(self._normalize_record_path(pointer))
+        except OSError as exc:  # pragma: no cover — unreadable history dir
+            logger.warning("Failed to scan supersede chains (non-fatal): %s", exc)
+        return superseded
 
     def _git_commit(
         self,

@@ -1349,7 +1349,9 @@ class GitReinsMCPServer:
         the record identity, the lease and the caller's poll handle all stay
         valid. A resumed run therefore persists its verdict under the same job
         id as the interrupted attempt, and the persister supersedes that earlier
-        record (DF-GITREINS-POC-26) so exactly one record per job id is live.
+        record (DF-GITREINS-POC-26) via the successor's ``supersedes`` chain
+        pointer (GR-202 keeps the historical file byte-identical) so exactly
+        one record per job id is live.
 
         The resume is claimed under an exclusive per-job lease
         (``fcntl.flock`` on ``<job_id>.lock``, GR-GAP-046) so two server
