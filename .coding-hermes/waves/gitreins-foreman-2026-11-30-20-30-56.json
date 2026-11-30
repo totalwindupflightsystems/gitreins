@@ -12,7 +12,10 @@
    "title": "review_state carried-list structurally empty: un-observed still-open findings silently RESOLVED",
    "worktree": "/home/kara/worktrees/gitreins-GR-247",
    "branch": "wt/GR-247",
-   "seam": ["engine/review_state.py", "tests/test_review_state.py"],
+   "seam": [
+    "engine/review_state.py",
+    "tests/test_review_state.py"
+   ],
    "rationale": "P2; disjoint review-state seam; fresh gap filed by the 19-29-18 tick."
   },
   {
@@ -20,7 +23,10 @@
    "title": "supersede writes must not rewrite historical verdict files in place",
    "worktree": "/home/kara/worktrees/gitreins-GR-202",
    "branch": "wt/GR-202",
-   "seam": ["verdict persistence/supersede path (engine/history or verdict store)", "new test file"],
+   "seam": [
+    "verdict persistence/supersede path (engine/history or verdict store)",
+    "new test file"
+   ],
    "rationale": "P2; persistence-layer seam disjoint from judge prompt and review_state work."
   },
   {
@@ -28,7 +34,11 @@
    "title": "coverage-honesty block: verdicts declare what was NOT reviewed",
    "worktree": "/home/kara/worktrees/gitreins-GR-214",
    "branch": "wt/GR-214",
-   "seam": ["engine/judge.py verdict content", "tests/test_judge.py", "docs"],
+   "seam": [
+    "engine/judge.py verdict content",
+    "tests/test_judge.py",
+    "docs"
+   ],
    "rationale": "P2; judge-prompt seam; GR-212/GR-181/GR-173 (same file family) deliberately left to later ticks."
   },
   {
@@ -36,7 +46,9 @@
    "title": "trace-marker hygiene: clear this repo's unique marker violations (lane-hook receipts)",
    "worktree": "/home/kara/worktrees/gitreins-GR-241",
    "branch": "wt/GR-241",
-   "seam": ["receipt rows (board/scripts/docs only — single-class changeset, never mixed)"],
+   "seam": [
+    "receipt rows (board/scripts/docs only \u2014 single-class changeset, never mixed)"
+   ],
    "rationale": "P2; metadata hygiene, zero engine overlap."
   },
   {
@@ -44,11 +56,15 @@
    "title": "README verdict-history section contradicts itself; fetch recipe fails on fresh clone",
    "worktree": "/home/kara/worktrees/gitreins-README-012",
    "branch": "wt/README-012",
-   "seam": ["README.md only"],
+   "seam": [
+    "README.md only"
+   ],
    "rationale": "P4 docs-only; worker takes arm (b) narrow-the-prose unless remote refs prove arm (a) live."
   }
  ],
  "independence": "No depends_on edges between the five rows; seams disjoint (review_state vs verdict persistence vs judge verdict content vs receipt hygiene vs README docs). Merge serially, gate each merge.",
  "worker_model": "glm-5.3-flash",
- "worker_provider": "opencode-go-2"
+ "worker_provider": "opencode-go-2",
+ "finished_at": "2026-11-30T23:20:00-05:00",
+ "outcome": "all 5 workers committed, merged serially (stale-base rebases applied), full suite green on merged tree (4061 passed/17 skipped, 4078 collected), pushed ce843ef1. Board rows all complete with judged-PASS verdicts at the merged tree (GR-247 eecb00ac@2dd68f43 by this tick; GR-202 3bd09208, GR-214 6d9f2615, GR-241 50d06de9, README-012 94981736 @ce843ef1 by the recovering sibling tick). Worktrees/branches reaped. Residue: gitreins tasks.yaml entries remain in_progress (task complete refused: tree-mismatch treadmill while dogfood ticks advance main); disclosed for a stable-main closeout."
 }
