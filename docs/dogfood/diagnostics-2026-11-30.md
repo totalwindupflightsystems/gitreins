@@ -150,3 +150,22 @@ Not filed: 320px mobile reading. The final visual-viewport read under the
 the control page's browser-side viewport behavior; it is not a product defect
 at this evidence level. Idle-host latency samples were not captured.
 
+## Fire 4 — resolve arm anchors
+
+- Resolve wall time / Jev round-trip attribution: evidence bundle
+  `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire4/`
+  (time-cold.txt / time-warm.txt / time-unresolved.txt = `/usr/bin/time -v`
+  raw captures; profile-resolve.txt = cProfile, ordered by cumulative time;
+  the 15.7 s `select.poll` line is the mechanism, quoted, not invented from
+  an aggregate).
+- Bundle-manifest pollution (row DF-GITREINS-RES-1):
+  `resolve-cold.json` manifest lines 5-30 carry `build/lib/` paths for
+  engine/fingerprint.py, engine/pipeline.py, engine/judge.py,
+  engine/evaluator.py; `resolve-unresolved.json` repeats it with
+  `build/lib/gitreins/cli.py` and `build/lib/gitreins/serve.py`. Control
+  fact: `git ls-files build/` is empty and
+  `git check-ignore build/lib/engine/fingerprint.py` confirms IGNORED.
+- Verdict-band control: `resolve-unresolved.json` (UNRESOLVED, 0.22,
+  missing_kind=implementation, exit 1) is the negative arm against the two
+  RESOLVED verdicts (0.89 / 0.85, exit 0).
+

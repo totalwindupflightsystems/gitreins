@@ -1,0 +1,227 @@
+{
+  "question": "Where is the nested-repository fingerprint allow_nested_repositories flag validated?",
+  "verdict": "RESOLVED",
+  "probability": 0.89,
+  "missing_kind": "none",
+  "missing_kind_probability": 0.92,
+  "evidence_quality": 2,
+  "evidence_quality_score": 1.97,
+  "evidence_quality_legend": {
+    "0": "the bundle only mentions the topic",
+    "1": "adjacent code: related, but not the code path the question asks about",
+    "2": "the exact code path the question asks about is present",
+    "3": "the exact code path is present together with its test"
+  },
+  "manifest": [
+    {
+      "file": "build/lib/engine/fingerprint.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 16777,
+      "truncated": false,
+      "source": "understand",
+      "lines": 393
+    },
+    {
+      "file": "build/lib/engine/__init__.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 393,
+      "truncated": false,
+      "source": "understand",
+      "lines": 7
+    },
+    {
+      "file": "engine/pipeline.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 1257,
+      "truncated": false,
+      "source": "understand",
+      "lines": 23
+    },
+    {
+      "file": "build/lib/engine/pipeline.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 1267,
+      "truncated": false,
+      "source": "understand",
+      "lines": 23
+    },
+    {
+      "file": "engine/persist.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 5955,
+      "truncated": false,
+      "source": "understand",
+      "lines": 115
+    },
+    {
+      "file": "engine/evaluator.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 2065,
+      "truncated": false,
+      "source": "understand",
+      "lines": 43
+    },
+    {
+      "file": "engine/guard_manager.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 1499,
+      "truncated": false,
+      "source": "understand",
+      "lines": 28
+    },
+    {
+      "file": "build/lib/engine/evaluator.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 2075,
+      "truncated": false,
+      "source": "understand",
+      "lines": 43
+    },
+    {
+      "file": "build/lib/engine/judge.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 1939,
+      "truncated": false,
+      "source": "understand",
+      "lines": 46
+    },
+    {
+      "file": "engine/judge.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 1929,
+      "truncated": false,
+      "source": "understand",
+      "lines": 46
+    }
+  ],
+  "model": "typesafe/jev-1.13-20260917",
+  "request_id": "gen-dec-1796082159-mXBzOTVfmivuFcUupuqH",
+  "provider": "TypeSafe",
+  "tokens_estimated": 13074,
+  "input_tokens": 12104,
+  "output_tokens": 96,
+  "cost_usd": 0.000508368,
+  "clipped": true,
+  "clip_disclosure": "state clipped to the worst-case wall: 28774 chars / 638 line(s) omitted, 13074 tokens estimated (32922 at the densest measured rate); 5 manifest file(s) fell entirely outside the clipped state and are no longer claimed as evidence: engine/fingerprint.py, engine/review_contract.py, build/lib/gitreins/cli.py, gitreins/cli.py, build/lib/engine/guard_manager.py",
+  "chars_dropped": 28774,
+  "lines_dropped": 638,
+  "dropped_files": [],
+  "budget_exhausted": false,
+  "seeds": [
+    {
+      "file": "engine/fingerprint.py",
+      "score": 0.032,
+      "symbols": [
+        "fingerprint"
+      ]
+    },
+    {
+      "file": "build/lib/engine/fingerprint.py",
+      "score": 0.032,
+      "symbols": [
+        "fingerprint"
+      ]
+    },
+    {
+      "file": "engine/review_contract.py",
+      "score": 0.0254,
+      "symbols": []
+    },
+    {
+      "file": "build/lib/engine/review_contract.py",
+      "score": 0.0254,
+      "symbols": []
+    },
+    {
+      "file": "build/lib/engine/review_state.py",
+      "score": 0.0225,
+      "symbols": []
+    },
+    {
+      "file": "engine/review_state.py",
+      "score": 0.0224,
+      "symbols": []
+    },
+    {
+      "file": "build/lib/gitreins/cli.py",
+      "score": 0.0221,
+      "symbols": []
+    },
+    {
+      "file": "gitreins/cli.py",
+      "score": 0.022,
+      "symbols": []
+    },
+    {
+      "file": "engine/llm.py",
+      "score": 0.0212,
+      "symbols": []
+    },
+    {
+      "file": "build/lib/engine/llm.py",
+      "score": 0.0208,
+      "symbols": [
+        "fingerprint"
+      ]
+    },
+    {
+      "file": "engine/gate.py",
+      "score": 0.0192,
+      "symbols": []
+    }
+  ],
+  "dependency_paths": {
+    "engine/fingerprint.py": [
+      "0",
+      "engine/persist.py",
+      "engine/judge.py",
+      "engine/review_state.py",
+      "gitreins/cli.py",
+      "tests/test_fingerprint.py",
+      "tests/test_review_state.py",
+      "build/lib/engine/persist.py"
+    ],
+    "build/lib/engine/fingerprint.py": [
+      "0",
+      "engine/persist.py",
+      "engine/judge.py",
+      "engine/review_state.py",
+      "gitreins/cli.py",
+      "tests/test_fingerprint.py",
+      "tests/test_review_state.py",
+      "build/lib/engine/persist.py"
+    ],
+    "engine/review_contract.py": [
+      "0",
+      "engine/judge.py",
+      "tests/test_review_contract.py",
+      "build/lib/engine/judge.py"
+    ]
+  },
+  "named_paths_missing": [],
+  "abstain_reason": null,
+  "abstain_detail": null,
+  "abstain_action": null,
+  "attempts": [
+    "candidate 1/6: ok"
+  ],
+  "exit_code": 0,
+  "notes": [
+    "graph index rebuilt before tracing (head-moved: `hilo graph warm --changed`)",
+    "state clipped to the worst-case wall: 28774 chars / 638 line(s) omitted, 13074 tokens estimated (32922 at the densest measured rate)",
+    "5 manifest file(s) fell entirely outside the clipped state and are no longer claimed as evidence: engine/fingerprint.py, engine/review_contract.py, build/lib/gitreins/cli.py, gitreins/cli.py, build/lib/engine/guard_manager.py",
+    "state clipped to the worst-case wall: 28774 chars / 638 line(s) omitted, 13074 tokens estimated (32922 at the densest measured rate); 5 manifest file(s) fell entirely outside the clipped state and are no longer claimed as evidence: engine/fingerprint.py, engine/review_contract.py, build/lib/gitreins/cli.py, gitreins/cli.py, build/lib/engine/guard_manager.py",
+    "token check: estimated=13074 reported=12104 chars=45761 chars/token=3.78",
+    "safety bound: 32922 tokens at the densest measured rate (1.39 chars/token) vs the 28000 ceiling"
+  ]
+}

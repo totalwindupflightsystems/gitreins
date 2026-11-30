@@ -1190,3 +1190,16 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
     neutral records have no pass/fail outcome. Reconcile with the API's
     `resolution_records` or the tab counts themselves until
     DF-GITREINS-POC-57-R2 adds the explanation.
+34. **`resolve` waits a remote round-trip, budget ~15 s, and its manifest can
+    cite `build/lib/**`.** One resolve costs 12-15 s wall with local CPU well
+    under 1.5 s — the wait is the remote Jev call, so there is no local
+    flamegraph to hunt. Until DF-GITREINS-RES-1 is fixed, the evidence
+    manifest may repeat every source file as its stale git-ignored
+    `build/lib/<real path>` twin (`provenance=ast_exact` on generated
+    residue, bundle budget double-counted); trust the real tracked path over
+    the `build/lib` citation and dedupe by content before quoting evidence.
+35. **`resolve --json` is the scriptable verdict shape.** It returns
+    verdict/probability/missing_kind/evidence_quality plus the per-file
+    manifest; bands are exit-coded (0 = RESOLVED/REVIEW, 1 = UNRESOLVED and
+    ABSTAIN), so a cron can branch on exit alone and still re-read
+    `abstain_reason` from the JSON when it fails.

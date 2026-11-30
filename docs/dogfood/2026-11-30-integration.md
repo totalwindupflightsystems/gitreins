@@ -177,3 +177,55 @@ were not captured; the CPU cost itself is filed instead.
   judged PASS through judge, but the separate `resolve` command was not driven),
   idle-host latency, mobile clipping (not a finding at this evidence level).
 
+## Fire 4 — the resolve/Jev gate arm (2026-11-30)
+
+Fire 4 answered the clause the fire-3 section left unverified by actually
+driving `gitreins resolve` — the surface a real user gets when the docs send
+them to `docs/jev-resolution-gate.md` and their repo has
+`resolution.enabled.cli: true` (as this repo's does). The real-user surface is
+the pipx CLI, `gitreins 0.22.0`, which equals the repo version and the remote
+tip.
+
+**What worked exactly as documented.** Three questions against the real repo:
+
+```
+gitreins resolve "Where is the nested-repository fingerprint
+  allow_nested_repositories flag validated?"    # -> RESOLVED, p=0.89, exit 0
+gitreins resolve "Where is allow_nested_repositories validated?"
+                                                # -> RESOLVED, p=0.85, exit 0
+gitreins resolve "Where does gitreins implement the flux capacitor
+  charge controller firmware for the Delorean ECU?"
+                                                # -> UNRESOLVED, p=0.22,
+                                                #    missing_kind=implementation, exit 1
+```
+
+`--json` gives a verdict object a script can branch on (verdict, probability,
+missing_kind, evidence_quality 0-3 legend, manifest with per-file provenance
+and bytes). The fail-closed contract holds: the nonsense question returns an
+honest UNRESOLVED and exit 1 instead of a hallucinated file.
+
+**What a real user hits first: latency.** Wall time 15.45 s cold / 12.71 s
+warm / 13.87 s for the unresolved run (max RSS ~52.6 MB) at loadavg 37 on 16
+cpus. cProfile over the unmodified CLI puts 15.7 s of the 17.1 s run inside
+`select.poll`, 0.105 s in the TLS handshake, and everything else well under
+1.5 s: the wait is the remote Jev evaluator round-trip (typesafe/
+jev-1.13-20260917), not local compute. Budget ~15 s per resolve and do not
+expect the local part to show up in a flamegraph.
+
+**What broke the trust of the output (DF-GITREINS-RES-1, P2).** In all three
+manifests, real source files are cited under their stale `build/lib/**` copies
+(10/10 and 11/11 entries affected in the resolved runs: `build/lib/engine/
+fingerprint.py` sits in the manifest next to the identical ignored source copy
+pair `engine/pipeline.py`/`engine/evaluator.py`/`engine/judge.py`/`gitreins/
+cli.py`/`gitreins/serve.py`). `build/` is git-ignored and untracked; the
+citations claim `provenance=ast_exact` for generated residue, double-count the
+bundle's token budget, and are byte-identical today only because the tree
+happens to be clean. A user quoting the verdict's evidence in a review can be
+pointed at a stale file with no warning. Fix direction: exclude ignored/
+derived directories from bundle selection, or dedupe by content hash preferring
+the real tracked source.
+
+Evidence: `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire4/`
+(three resolve JSON verdicts, three `/usr/bin/time -v` captures, cProfile
+text).
+

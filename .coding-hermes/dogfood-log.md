@@ -1205,3 +1205,58 @@ the tick's product delta), idle-host latency, any external-repo serve case
 (`--repo` on another checkout was not tried). No SKIPPED-install row was owed:
 the battery ran earlier in the tick and the product tree did not change after
 fire 1. No code was modified by this lane.
+## 2026-11-30 — duplicate delivery 4 — resolve/Jev gate arm walked (DF-GITREINS-RES-1)
+
+Census: 4 turn_context dispatches (17:01 / 17:33 / 17:49 / 18:38Z) of tick gitreins-dogfood-2026-11-30-22-01-19,
+all in session ad4c4556 — this delivery is fire 4; no foreign live owner; the project row is
+delivered-and-enabled (no park). Remote parity `HEAD...github/main` = `0 0` after fetch; prior log entry,
+the 5 prior rows and their paired `task_created` events (258 total) re-counted from the remote blob.
+Product delta since fire-3's tested HEAD `9d9862db` is empty: every changed path is record-only
+(board, log, evidence, docs, skills, waves manifest). The fire-3 record correction (4903eeca) is
+itself record-only.
+
+Arm walked — the clause fire 3 named un-driven: `gitreins resolve` on this repo's LIVE config
+(`resolution.enabled.cli: true`), via the real-user surface (pipx gitreins 0.22.0 == repo version ==
+remote tip). Three questions, real repo/real corpus:
+- "Where is the nested-repository fingerprint allow_nested_repositories flag validated?" →
+  RESOLVED, probability 0.89, exit 0, evidence_quality 2.
+- "Where is allow_nested_repositories validated?" → RESOLVED, 0.85, exit 0.
+- "Where does gitreins implement the flux capacitor charge controller firmware for the Delorean ECU?" →
+  UNRESOLVED, 0.22, missing_kind=implementation, exit 1.
+The gate works end to end: bands honest, fail-closed exit codes correct, `--json` verdict object
+usable for scripting.
+
+Finding — DF-GITREINS-RES-1 (P2, filed via boardctl, validate OK): the bundle manifest pollutes its
+own evidence with stale git-ignored `build/lib/**` copies. All three manifests repeat real source as
+build/lib pairs (10/10 and 11/11 entries affected in the resolved runs; `engine/pipeline.py`,
+`engine/evaluator.py`, `engine/judge.py`, `gitreins/cli.py`, `gitreins/serve.py` among them).
+Costs: bundle token budget wasted on duplicate content, and `provenance=ast_exact` citations naming
+generated residue a reader cannot trust long-term (byte-identical today only because the tree is
+clean). Not a slip-through record: no verdict graded this behavior.
+
+Perf (Step 2b, measured at the product's own corpus, loadavg 37/16 cpus): resolve wall
+15.45 s cold / 12.71 s warm / 13.87 s (unresolved); maximum RSS ~52.6 MB. cProfile over the
+unmodified CLI: 15.7 s of 17.1 s in `select.poll`, 0.105 s SSL handshake, local CPU < 1.5 s — the
+wait is the remote Jev evaluator round-trip (typesafe/jev-1.13), not a local hot path, so no PERF
+row is filed and no file:line is invented. A user waits ~12-15 s per resolve; that is inherent to
+the agentic-evaluator design, logged here as the number.
+
+Install leg: covered — fire 1's battery graded this product surface and the tree is unchanged since
+under the record-allowed allowlist diff, so no new battery ran and no SKIPPED row is owed.
+
+Left behind in-repo:
+- Evidence bundle `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire4/`
+  (three resolve JSON verdicts, three `/usr/bin/time -v` captures, cProfile text).
+- Board row DF-GITREINS-RES-1 + paired `task_created` event; `boardctl validate` OK.
+- `docs/dogfood/2026-11-30-integration.md` fire-4 section; `docs/dogfood/diagnostics-2026-11-30.md`
+  anchors; `skills/gitreins-usage/SKILL.md` item added.
+- DuckBrain record `/dogfood/2026-11-30/gitreins-dogfood-2026-11-30-22-01-19-fire4`
+  (namespace `coding-hermes`, id 26bb59c7-8096-48ab-8e76-6177e9a97ae9), verified three ways:
+  HTTP read-back 200 with matching content, on-disk in
+  ~/duckbrain/namespaces/coding-hermes/raw_note/2026-11/current.jsonl, namespace git commit.
+
+Not driven: disabled-surface abstain arm (this repo enables cli; a `surface-disabled` run needs a
+scratch repo — next fire can take it), the MCP resolve surface, idle-host latency (load was 37).
+
+No code was modified by this lane. Verdict for the arm: resolve/Jev gate is real and honest;
+PROMISING-BUT-ROUGH on the manifest-pollution defect only.

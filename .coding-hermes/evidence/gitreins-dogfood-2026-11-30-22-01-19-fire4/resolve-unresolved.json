@@ -1,0 +1,251 @@
+{
+  "question": "Where does gitreins implement the flux capacitor charge controller firmware for the Delorean ECU?",
+  "verdict": "UNRESOLVED",
+  "probability": 0.22,
+  "missing_kind": "implementation",
+  "missing_kind_probability": 0.96,
+  "evidence_quality": 1,
+  "evidence_quality_score": 0.41,
+  "evidence_quality_legend": {
+    "0": "the bundle only mentions the topic",
+    "1": "adjacent code: related, but not the code path the question asks about",
+    "2": "the exact code path the question asks about is present",
+    "3": "the exact code path is present together with its test"
+  },
+  "manifest": [
+    {
+      "file": "gitreins/cli.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 12316,
+      "truncated": false,
+      "source": "understand",
+      "lines": 262
+    },
+    {
+      "file": "build/lib/gitreins/cli.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 12326,
+      "truncated": false,
+      "source": "understand",
+      "lines": 262
+    },
+    {
+      "file": "gitreins_mcp/server.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 3491,
+      "truncated": false,
+      "source": "understand",
+      "lines": 68
+    },
+    {
+      "file": "build/lib/gitreins/serve.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 1083,
+      "truncated": false,
+      "source": "understand",
+      "lines": 26
+    },
+    {
+      "file": "build/lib/gitreins_mcp/server.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 3501,
+      "truncated": false,
+      "source": "understand",
+      "lines": 68
+    },
+    {
+      "file": "build/lib/gitreins/__init__.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 475,
+      "truncated": false,
+      "source": "understand",
+      "lines": 7
+    },
+    {
+      "file": "engine/worktree_manager.py",
+      "provenance": "ast_exact",
+      "score": 0.8,
+      "bytes": 2748,
+      "truncated": false,
+      "source": "understand",
+      "lines": 60
+    },
+    {
+      "file": "build/lib/engine/__init__.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 393,
+      "truncated": false,
+      "source": "understand",
+      "lines": 7
+    },
+    {
+      "file": "build/lib/engine/guard_manager.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 1198,
+      "truncated": false,
+      "source": "understand",
+      "lines": 25
+    },
+    {
+      "file": "build/lib/engine/worktree_manager.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 3456,
+      "truncated": false,
+      "source": "understand",
+      "lines": 67
+    },
+    {
+      "file": "engine/guard_manager.py",
+      "provenance": "ast_exact",
+      "score": 1.0,
+      "bytes": 1188,
+      "truncated": false,
+      "source": "understand",
+      "lines": 25
+    }
+  ],
+  "model": "typesafe/jev-1.13-20260917",
+  "request_id": "gen-dec-1796082233-Cj0tBav4sbPxC2Th9Fxm",
+  "provider": "TypeSafe",
+  "tokens_estimated": 12019,
+  "input_tokens": 11862,
+  "output_tokens": 96,
+  "cost_usd": 0.000498204,
+  "clipped": false,
+  "clip_disclosure": "",
+  "chars_dropped": 0,
+  "lines_dropped": 0,
+  "dropped_files": [],
+  "budget_exhausted": false,
+  "seeds": [
+    {
+      "file": "engine/task_manager.py",
+      "score": 0.0325,
+      "symbols": []
+    },
+    {
+      "file": "build/lib/engine/task_manager.py",
+      "score": 0.0323,
+      "symbols": []
+    },
+    {
+      "file": "gitreins/cli.py",
+      "score": 0.0299,
+      "symbols": [
+        "gitreins"
+      ]
+    },
+    {
+      "file": "build/lib/gitreins/cli.py",
+      "score": 0.0294,
+      "symbols": [
+        "gitreins"
+      ]
+    },
+    {
+      "file": "engine/propagate.py",
+      "score": 0.0292,
+      "symbols": []
+    },
+    {
+      "file": "build/lib/engine/propagate.py",
+      "score": 0.0288,
+      "symbols": []
+    },
+    {
+      "file": "build/lib/gitreins/__main__.py",
+      "score": 0.0278,
+      "symbols": [
+        "gitreins"
+      ]
+    },
+    {
+      "file": "gitreins/__main__.py",
+      "score": 0.0276,
+      "symbols": [
+        "gitreins"
+      ]
+    },
+    {
+      "file": "gitreins/serve.py",
+      "score": 0.0252,
+      "symbols": [
+        "gitreins"
+      ]
+    },
+    {
+      "file": "gitreins_mcp/server.py",
+      "score": 0.0249,
+      "symbols": [
+        "gitreins"
+      ]
+    },
+    {
+      "file": "build/lib/gitreins/serve.py",
+      "score": 0.0248,
+      "symbols": [
+        "gitreins"
+      ]
+    },
+    {
+      "file": "build/lib/gitreins_mcp/server.py",
+      "score": 0.0245,
+      "symbols": [
+        "gitreins"
+      ]
+    }
+  ],
+  "dependency_paths": {
+    "engine/task_manager.py": [
+      "0",
+      "engine/judge.py",
+      "gitreins/cli.py",
+      "tests/test_judge.py",
+      "tests/test_task_manager.py",
+      "tests/test_v07_features.py",
+      "tests/conftest.py",
+      "gitreins_mcp/server.py"
+    ],
+    "build/lib/engine/task_manager.py": [
+      "0",
+      "engine/judge.py",
+      "gitreins/cli.py",
+      "tests/test_judge.py",
+      "tests/test_task_manager.py",
+      "tests/test_v07_features.py",
+      "tests/conftest.py",
+      "gitreins_mcp/server.py"
+    ],
+    "gitreins/cli.py": [
+      "0",
+      "tests/test_cli.py",
+      "tests/test_v07_features.py",
+      "tests/test_antares.py",
+      "engine/worktree_manager.py",
+      "tests/test_guard_degraded.py",
+      "gitreins/__main__.py",
+      "tests/test_mcp_verdict_persistence.py"
+    ]
+  },
+  "named_paths_missing": [],
+  "abstain_reason": null,
+  "abstain_detail": null,
+  "abstain_action": null,
+  "attempts": [
+    "candidate 1/6: ok"
+  ],
+  "exit_code": 1,
+  "notes": [
+    "token check: estimated=12019 reported=11862 chars=42068 chars/token=3.55",
+    "safety bound: 30265 tokens at the densest measured rate (1.39 chars/token) vs the 28000 ceiling"
+  ]
+}
