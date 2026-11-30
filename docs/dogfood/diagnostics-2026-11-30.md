@@ -93,3 +93,60 @@ the real evaluator work, not a fixable delta on a small repo.
 - `DF-GITREINS-POC-105` (P2) — tier-1 skip-marker seam.
 - `DF-037` (P4) — criteria proof validator false warning.
 - No SKIPPED-install-bunker row: the battery ran and proved installability.
+
+---
+
+## Fire 3 (same tick, serve surface) — evidence anchors
+
+Live server: `.venv/bin/gitreins serve --repo /home/kara/gitreins --host 127.0.0.1 --port 18761 --project gitreins`
+(pid 3748126, `/health` boot 0.470 s; history at start 2088 files /
+71,182,662 bytes, sha256 `0b5ff5e5…`).
+
+API probes (read-only):
+
+- `GET /api/stats`: cold in-session 658 ms; warm session samples
+  1384.1/741.2/828.6/3105.0/5629.3 ms. Fresh-process sample:
+  1469.8/2891.6/1806.9/1309.6/1155.3 ms (warm median 1558.2 ms). All 200 /
+  542 bytes. Host loadavg ~90-100 over the window.
+- `GET /api/verdicts`: 200 / 167,185 bytes, warm 2036.6/966.1/471.5 ms.
+- `GET /api/verdicts/2026-11-30/3bd09208`: 200, 3,078.9 ms; evidence artifact
+  `patch` = HTTP 200 / 8,024 bytes, byte-exact to the manifest's declared size,
+  sha256 `ea2d2171…`.
+- Negative contract: unknown verdict 404, undeclared evidence name 404,
+  traversal candidate 404, malformed route 400.
+- cProfile: `list_verdicts` = 0.433 s wall / 0.102 s CPU for 648 records
+  (648 JSON loads); `load_usage` = 0.486 s wall / 0.351 s CPU with 1946 opens
+  and 2475 JSON decodes; `load_verdict` for the single selected record =
+  0.001 s. Hot path: `gitreins/serve.py:958` (detail -> `load_usage`),
+  `:988-1003` (`/api/stats` -> `list_verdicts` + `load_usage`), and
+  `:686-703` (`load_usage` -> `verdict_stamps` + `verdict_usage_records` +
+  `list_verdicts`).
+
+Count split on this load (explains header vs tab mismatch):
+
+| slice | pass | fail | null |
+|---|---|---|---|
+| judge | 374 | 251 | 0 |
+| resolution | 5 | 7 | 11 |
+
+Header rendered 648 / 379 / 258; PASS tab rendered 374; FAIL tab rendered 251;
+All tab rendered 648.
+
+Keyboard: Tab from the search box cycled only `#evlist`, `#qalist`, `BODY`,
+`#q` for 14 consecutive steps; `.focus()` on a `.row` left `activeElement` at
+`BODY`, the row/controls being non-focusable divs.
+
+All artifacts live in
+`.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire3/`
+(`api-probe.json`, `counts.txt`, `accessibility.json`, `direct-profile.json`,
+`profile-*.txt`, `detail-3bd09208.json`, `artifact-3bd09208.patch`,
+`history-before.sha256`, `history-after.sha256`, `launch.json`).
+
+Board rows this fire: `PERF-4`, `JVIEW-008`, `JVIEW-009`,
+`DF-GITREINS-POC-57-R2` (minter output and free-id checks in the ticket trail).
+
+Not filed: 320px mobile reading. The final visual-viewport read under the
+320px override was 406px and the screenshot showed no list clipping, matching
+the control page's browser-side viewport behavior; it is not a product defect
+at this evidence level. Idle-host latency samples were not captured.
+

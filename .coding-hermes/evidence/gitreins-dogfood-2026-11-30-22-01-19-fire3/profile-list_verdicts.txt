@@ -1,0 +1,30 @@
+         36314 function calls in 0.433 seconds
+
+   Ordered by: internal time
+   List reduced from 42 to 22 due to restriction <22>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      648    0.185    0.000    0.185    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/json/decoder.py:343(raw_decode)
+      648    0.044    0.000    0.046    0.000 /home/kara/gitreins/gitreins/serve.py:362(_verdict_row)
+      648    0.039    0.000    0.051    0.000 {built-in method io.open}
+      648    0.033    0.000    0.033    0.000 {method '__exit__' of '_io._IOBase' objects}
+      743    0.029    0.000    0.042    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/posixpath.py:71(join)
+       90    0.028    0.000    0.421    0.005 /home/kara/gitreins/gitreins/serve.py:415(_load_day_verdicts)
+      648    0.013    0.000    0.198    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/json/decoder.py:332(decode)
+      743    0.012    0.000    0.012    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/posixpath.py:41(_get_sep)
+      648    0.011    0.000    0.011    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/codecs.py:260(__init__)
+      648    0.011    0.000    0.016    0.000 {method 'read' of '_io.TextIOWrapper' objects}
+      739    0.009    0.000    0.009    0.000 {built-in method posix.stat}
+       91    0.005    0.000    0.005    0.000 {built-in method posix.listdir}
+      648    0.004    0.000    0.004    0.000 {built-in method _codecs.utf_8_decode}
+      648    0.001    0.000    0.217    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/json/__init__.py:274(load)
+     2038    0.001    0.000    0.001    0.000 {method 'match' of 're.Pattern' objects}
+     9999    0.001    0.000    0.001    0.000 {method 'get' of 'dict' objects}
+      648    0.001    0.000    0.200    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/json/__init__.py:299(loads)
+      648    0.001    0.000    0.005    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/codecs.py:319(decode)
+      525    0.001    0.000    0.001    0.000 /home/kara/gitreins/gitreins/serve.py:330(_criteria_items)
+      648    0.001    0.000    0.010    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/genericpath.py:27(isfile)
+        1    0.001    0.001    0.433    0.433 /home/kara/gitreins/gitreins/serve.py:434(list_verdicts)
+      648    0.001    0.000    0.012    0.000 /home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/codecs.py:309(__init__)
+
+

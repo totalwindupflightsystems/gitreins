@@ -131,8 +131,49 @@ fire; it is not a product surface.
 - `skills/gitreins-usage/SKILL.md` addendum items 27/28 + version bump.
 - Board rows `DF-GITREINS-POC-105` and `DF-037` on `.coding-hermes/board/tasks.jsonl`
   (minted with `board_next_id.py`; verified free before write).
-- `docs/dogfood/log entry for tick `gitreins-dogfood-2026-11-30-22-01-19`` in
-  `.coding-hermes/dogfood-log.md`.
-- Unverified this fire: `resolve` / Jev gate (not changed by `dd5e4692..HEAD` beyond
-  GR-214/GR-247 scope), `serve` UI, MCP server — not re-driven; previous fire's
-  numbers describe unchanged code paths.
+- Dogfood-log entry for tick `gitreins-dogfood-2026-11-30-22-01-19`
+  (in `.coding-hermes/dogfood-log.md`; fire 3 appends below).
+
+## Fire 3 — serve surface (same tick; drove the one untested arm)
+
+After fire 1/2, product HEAD stayed `ff467f43` (the two later tick commits
+`443ad297` / `a3fba8bc` are board/manifest records only). Fire 3 ran the actual
+judgment browser against this repo's real history (2088 history files,
+71,182,662 bytes at start) via
+`.venv/bin/gitreins serve --repo /home/kara/gitreins --host 127.0.0.1 --port 18761 --project gitreins`
+(pid 3748126; `/health` boot 0.470 s).
+
+The surface works end to end: browse the 648-record store, search, filter, open
+a verdict detail, read criteria/tier output/board/QA/telemetry panels, and load
+the manifest-declared worker evidence. API contract negatives held (unknown
+verdict 404, undeclared evidence 404, traversal 404, malformed route 400).
+
+Findings this fire (all file evidence in
+`.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire3/`):
+
+| row | finding | priority |
+|-----|---------|----------|
+| `PERF-4` | serve re-reads the entire verdict history per request — one detail click re-parses all 648 records (`load_usage`, CPU 0.351 s / 1946 opens; detail HTTP 3.079 s, warm stats median 1.558 s under loadavg 90-100) | P3 |
+| `JVIEW-008` | verdict rows and All/PASS/FAIL tabs are pointer-only divs; Tab never reaches them (`accessibility.json`) | P3 |
+| `JVIEW-009` | GR-202 `Landed commit patch` serves the unrelated `ce843ef1` docs-commit, not the actual fix (`3a1ea06f`) | P3 |
+| `DF-GITREINS-POC-57-R2` | header 379/258 vs. PASS/FAIL tabs 374/251 and 11 neutral resolution records are unexplained | P3 |
+
+Not filed: 320px mobile reads as no visible clipping (the 87px scroll probe
+resolved to viewport resize behavior and visual viewport 406 px after the
+browser resize; control page held 320 px exactly). Idle-host latency numbers
+were not captured; the CPU cost itself is filed instead.
+
+## Fire 3 record — what is left behind in the repo
+
+- `docs/dogfood/2026-11-30-integration.md` (same tick, fire 1 + fire 3 sections)
+  and `docs/dogfood/diagnostics-2026-11-30.md`.
+- `skills/gitreins-usage/SKILL.md` addendum items 30-33 (serve usage).
+- Board rows `PERF-4`, `JVIEW-008`, `JVIEW-009`, `DF-GITREINS-POC-57-R2`
+  (fire 1/2 already left `DF-GITREINS-POC-105`, `DF-037` and
+  `DF-GITREINS-POC-106`); minted with `board_next_id.py`, verified free before
+  write, `boardctl validate` OK.
+- Evidence dir `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire3/`.
+- Unverified this fire: the resolved/Jev gate (still unchanged code path; fire 1
+  judged PASS through judge, but the separate `resolve` command was not driven),
+  idle-host latency, mobile clipping (not a finding at this evidence level).
+

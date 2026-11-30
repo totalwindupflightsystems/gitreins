@@ -1132,3 +1132,72 @@ Still un-driven by this tick: resolve/Jev gate, serve UI. Left behind: this
 entry, evidence bundle `gitreins-dogfood-2026-11-30-22-01-19-fire2/`, row
 DF-GITREINS-POC-106. Main repo untouched except this record commit; scratch
 repo kept under /tmp (24h prune, INDEX.md is the durable pointer).
+
+## 2026-11-30 — duplicate delivery 3 — serve/judgment-browser arm walked
+
+Third distinct delivery of the same tick (inbound 17:49:11 host-local, same
+session `ad4c4556-…`). Reconcile-first held: at probe time HEAD was
+`ff467f43`, `github/main` parity `0 0`; two later sibling commits (`443ad297`
+board harvest, `a3fba8bc` wave manifest close) are records-only, so the product
+tree did not change under the browser probe. Install/battery evidence stayed
+fire1's `/home/kara/.hermes/qa/evidence/gitreins/qa-20261130T223027Z` (no
+SKIPPED row earned; no re-battery).
+
+Arm walked (fire1 named `serve UI` un-driven): the real judgment browser
+against the live repo history, not a synthetic fixture. Server command
+`.venv/bin/gitreins serve --repo /home/kara/gitreins --host 127.0.0.1 --port
+18761 --project gitreins` (pid 3748126; `/health` boot 0.470 s; history at
+start 2088 files / 71,182,662 bytes, sha256 `0b5ff5e5…`). The UI worked:
+648-record browse, search (`T-SLUG` correctly absent; `GR-202` found), PASS
+detail with criteria/tier outputs/QA/board panels, evidence load (patch 8,024
+bytes, byte-exact to manifest), and API contract negatives 404/400 as promised.
+No reads were writes: browser probe read-only, server untouched.
+
+The walk exposed four real usability/trust findings, filed as pending board
+rows (minted with `python3 ~/.hermes/scripts/board_next_id.py`, ids re-checked
+free, `boardctl validate` OK):
+
+- `PERF-4` (P3): `serve` rescans the whole history per request; one detail
+  click re-parses all 648 records via `load_usage` (serve.py:958, cProfile
+  1946 opens / 2475 JSON decodes, CPU 0.351s; `/api/stats` does
+  `list_verdicts` + `load_usage` at :988-1003 and re-parses everything twice
+  more). Warm stats sample median 1.558s / max 2.892s in a fresh process under
+  host loadavg 90-100; cold session stats 658ms. This is O(history) on every
+  read, not noise; filed instead of dismissing it as "maybe nothing".
+- `JVIEW-008` (P3): verdict rows and All/PASS/FAIL tabs are pointer-only
+  `div[onclick]`; Tab from the search input never reaches them or any row
+  (14-step traversal cycles `#evlist`/`#qalist`/`#q` only; `.focus()` on a row
+  returns to `body`). Keyboard/AT users cannot open a verdict detail.
+- `JVIEW-009` (P3): GR-202's `Landed commit patch` artifact is the unrelated
+  follow-up docs-sync commit (`ce843ef1`) because the verdict stamped that
+  later commit; the actual fix is the ancestor merge (`3a1ea06f`). The UI/docs
+  label says "the fix as landed" (docs/judgment-viewer.md:116) but the artifact
+  is stamped-commit-only and a real auditor opens the wrong patch.
+- `DF-GITREINS-POC-57-R2` (P3, recurrence of POC-57): header says 648
+  Judgments / 379 Passed / 258 Failed while PASS/FAIL tabs render 374 / 251
+  rows; the 23 resolution records and 11 neutral-resolution records are
+  silently behind the delta, with no UI explanation.
+
+Unfiled on purpose (evidence level not enough): the 320px mobile probe ended
+at `visualViewport.width 406` and `documentElement.scrollWidth 407` while the
+actual 320-wide screenshot showed no list clipping — browser-side viewport
+resize/zoom behavior, not an obvious product clipping defect. Idle-host
+latency was not captured (loadavg 90-100); the CPU/step cost itself is filed
+as PERF-4 instead.
+
+Left behind in-repo:
+- `docs/dogfood/2026-11-30-integration.md` — fire-3 section appended to the
+  fire-1 report (not a new file; one tick, one report).
+- `docs/dogfood/diagnostics-2026-11-30.md` — fire-3 evidence anchors.
+- `skills/gitreins-usage/SKILL.md` — v1.18.0, items 30-33 (serve/perf,
+  keyboard-only controls, stamped-vs-fix evidence, header vs tabs counts).
+- Evidence bundle `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire3/`
+  (browser screenshots/API probes/profiles/counts/copy of the exact patch).
+- Board events: four paired `task_created` events (PERF-4/JVIEW-008/JVIEW-009/
+  DF-GITREINS-POC-57-R2) from `boardctl create`; `boardctl validate` OK.
+
+Not driven / not measured this fire: `resolve`/Jev gate (unchanged code path in
+the tick's product delta), idle-host latency, any external-repo serve case
+(`--repo` on another checkout was not tried). No SKIPPED-install row was owed:
+the battery ran earlier in the tick and the product tree did not change after
+fire 1. No code was modified by this lane.

@@ -1,0 +1,65 @@
+commit ce843ef11404befe2c713d1eb8fdb61e5010b1a7
+Author:     totalwindupflightsystems <totalwindupflightsystems@gmail.com>
+AuthorDate: Mon Nov 30 16:08:39 2026 -0500
+Commit:     totalwindupflightsystems <totalwindupflightsystems@gmail.com>
+CommitDate: Mon Nov 30 16:08:39 2026 -0500
+
+    docs: sync README/CONTRIBUTING test counts to merged-wave collection (4078/141)
+    
+    Post-merge tree gate for wave gitreins-foreman-2026-11-30-20-30-56: each worker
+    counted its own worktree (4065/4073/4068); the combined tree collects 4078 in
+    141 files. check_docs_drift.py green.
+    
+    Co-authored-by: Alexis Okuwa <wojonstech@gmail.com>
+---
+ CONTRIBUTING.md | 4 ++--
+ README.md       | 6 +++---
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index 07d8b2dc..c3129830 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -71,7 +71,7 @@ pip install gitreins
+ pytest tests/ -v
+ ```
+ 
+-All tests must pass before submitting a PR. Currently **4068 tests collected across 141
++All tests must pass before submitting a PR. Currently **4078 tests collected across 141
+ test files** (canonical count: `pytest --collect-only -q`, which is exactly what
+ CI recomputes).
+ 
+@@ -126,7 +126,7 @@ parse is a broken promise, and the checker is what keeps the README's
+ engine/            — Core engine (evaluator, guards, pipeline, LSP, LLM client, task manager, judge, dead_code)
+ gitreins/          — CLI entry point and install script
+ gitreins_mcp/      — MCP stdio server (15 tools)
+-tests/             — pytest test suite (4068 tests collected across 141 files; canonical count in README)
++tests/             — pytest test suite (4078 tests collected across 141 files; canonical count in README)
+ tests/reliability/ — 7 adversarial benchmark projects
+ scripts/           — Repo-level checkers run by CI (docs drift, CLI examples, CLI-reference sync, board ids) + the judgment viewer + the bunker full-CI lane (bunker-full-ci.sh, bunker_identity.py)
+ docs/              — Architecture, component map, evaluator loop, MCP API, CLI reference, dogfood reports
+diff --git a/README.md b/README.md
+index 72daf5ba..bac4b58e 100644
+--- a/README.md
++++ b/README.md
+@@ -11,9 +11,9 @@
+ 
+ GitReins lives inside your git repository as a quality harness. It provides MCP tools for task lifecycle management, an agentic evaluator that judges code completeness against task definitions, and git hooks that ensure nothing bypasses the quality gates.
+ 
+-> ✅ **v0.22.0** — the release that lets a repository opt in to nested-repository subtrees in the working-tree fingerprint. A checkout whose outer index legitimately tracks a git-backed subtree (an application's own project store, a vendored tool) can set `fingerprint.allow_nested_repositories: true` and get an authoritative digest over exactly the paths its index and untracked set define — files under the nested subtree hashed as ordinary content, the nested `.git` directory contributing nothing — instead of the `nested-repository` refusal that made verdict persistence impossible there. The default is unchanged and byte-identical: only a literal YAML `true` opts in, and a malformed config keeps the refusal. 4068 tests collected across 141 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
++> ✅ **v0.22.0** — the release that lets a repository opt in to nested-repository subtrees in the working-tree fingerprint. A checkout whose outer index legitimately tracks a git-backed subtree (an application's own project store, a vendored tool) can set `fingerprint.allow_nested_repositories: true` and get an authoritative digest over exactly the paths its index and untracked set define — files under the nested subtree hashed as ordinary content, the nested `.git` directory contributing nothing — instead of the `nested-repository` refusal that made verdict persistence impossible there. The default is unchanged and byte-identical: only a literal YAML `true` opts in, and a malformed config keeps the refusal. 4078 tests collected across 141 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
+ >
+-> **Previously (v0.18.1)** — the patch that keeps a grading alive and a rules scan honest. Judge jobs now carry the *worker's* pid and a heartbeat, so a job whose worker died is reaped to a terminal `orphaned_worker` error instead of answering "Evaluation already in progress" forever, and a non-UTF-8 byte on a tool's stdout can no longer kill a grading (a cap-hit verdict now names every criterion instead of returning an empty list). `security_review` gains its staged `rules → localize → judge` pipeline and treats one absent optional rules tool as *partial coverage* — named on the lane warning — rather than a missing-tool stage, so a semgrep-only host gets a graded scan. The guard derives `hook_timeout` above `test_timeout` (a budget mismatch used to expire first and report a fail-open PASS), bounds the `go_tests` compile budget, and `push-check` applies the repo's own `.gitleaks.toml` path allowlist so deliberate fixtures stop blocking publication. 4068 tests collected across 141 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
++> **Previously (v0.18.1)** — the patch that keeps a grading alive and a rules scan honest. Judge jobs now carry the *worker's* pid and a heartbeat, so a job whose worker died is reaped to a terminal `orphaned_worker` error instead of answering "Evaluation already in progress" forever, and a non-UTF-8 byte on a tool's stdout can no longer kill a grading (a cap-hit verdict now names every criterion instead of returning an empty list). `security_review` gains its staged `rules → localize → judge` pipeline and treats one absent optional rules tool as *partial coverage* — named on the lane warning — rather than a missing-tool stage, so a semgrep-only host gets a graded scan. The guard derives `hook_timeout` above `test_timeout` (a budget mismatch used to expire first and report a fail-open PASS), bounds the `go_tests` compile budget, and `push-check` applies the repo's own `.gitleaks.toml` path allowlist so deliberate fixtures stop blocking publication. 4078 tests collected across 141 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
+ >
+ > **Previously (v0.18.0)** — the release that makes a commit's own claims checkable. `gitreins fingerprint [--json]` hashes the final Git-visible workspace bytes without mutating the repo or index, so a harness can pin exactly what a run saw; the new `spec_alignment` guard lane sends the staged diff and repo/spec root to Auger's documented checker and reports `pass`/`warn`/`fail` (`block` accepted as an alias) — **off by default**, warn findings never block, and a missing, timed-out or unreachable checker follows an explicit `missing_checker` policy instead of guessing. Evidence integrity got its own tranche: a native ENOSPC verdict is preserved rather than absorbed, the fresh-install artifact identity is derived rather than borrowed from another product, disconnect vacuity fails closed, the secrets lane grades the whole tree under `--full`, and the guard summary carries a DEGRADED marker whenever a lane skips so a green line cannot hide a lane that never ran. CI isolation is fixed too: the INT-CI-22 xdist CWD leak, a shared-subprocess cwd collision and a gitleaks-absent branch are all repaired.
+ >
+@@ -959,7 +959,7 @@ A lane whose own TREE is dirty fails the mirror-image check
+ - **MCP Transport:** stdio (15 tools)
+ - **Config:** YAML in `.gitreins/` directory
+ - **Evaluator Default Model:** DeepSeek V4 Flash (~$0.01/eval)
+-- **Test suite:** 4068 tests collected across 141 test files (collection total; optional-tool skips vary)
++- **Test suite:** 4078 tests collected across 141 test files (collection total; optional-tool skips vary)
+ 
+ ## Architecture & Docs
+ 

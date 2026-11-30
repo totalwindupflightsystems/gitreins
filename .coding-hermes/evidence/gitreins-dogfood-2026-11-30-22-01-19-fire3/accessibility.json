@@ -1,0 +1,40 @@
+{
+  "surface": "GitReins judgment browser, live /home/kara/gitreins at ff467f4355e63f896516964a35ebd87efdf4da7d, 127.0.0.1:18761",
+  "rows_on_page_all": 648,
+  "row_markup": {
+    "tag": "DIV",
+    "class": "row",
+    "tabindex": null,
+    "role": null,
+    "click_binding": "onclick=\"show('2026-06-21','04286782')\"",
+    "outer_html_prefix": "<div class=\"row\" onclick=\"show('2026-06-21','04286782')\"><div class=\"top\"><span class=\"task\">qc-config-priority</span><span class=\"title\">Config loading follows documented priority chain</span><span class=\"badge pass\">PASS</span></div><div class=\"meta\">2026-06-21 · 04286782 · 5 criteria · tier1: PASS</div></div>"
+  },
+  "filter_markup": {
+    "all": "<div class=\"tab active\" data-f=\"all\">All</div>",
+    "pass": "<div class=\"tab\" data-f=\"pass\">PASS</div>",
+    "fail": "<div class=\"tab\" data-f=\"fail\">FAIL</div>"
+  },
+  "search_input": "<input id=\"q\" placeholder=\"search task…\">",
+  "focus_attempt_on_row": {
+    "active_tag": "BODY",
+    "active_class": "",
+    "is_row": false
+  },
+  "tab_traversal_from_search_input_14_steps": [
+    {"tag": "DIV", "id": "evlist", "cls": "panel", "text": "2026-11-30 22:43task_createdDF-GITREINS-", "aria": null},
+    {"tag": "DIV", "id": "qalist", "cls": "panel", "text": "2026-09-17T00:32✅ PASSdogfoodcells 3/3 p", "aria": null},
+    {"tag": "BODY", "id": "", "cls": "", "text": "⚖️ Judgment Browser gitreins · live view", "aria": null},
+    {"tag": "INPUT", "id": "q", "cls": "", "text": "", "aria": null},
+    {"tag": "DIV", "id": "evlist", "cls": "panel", "text": "2026-11-30 22:43task_createdDF-GITREINS-", "aria": null},
+    {"tag": "DIV", "id": "qalist", "cls": "panel", "text": "2026-09-17T00:32✅ PASSdogfoodcells 3/3 p", "aria": null},
+    {"tag": "BODY", "id": "", "cls": "", "text": "⚖️ Judgment Browser gitreins · live view", "aria": null},
+    {"tag": "INPUT", "id": "q", "cls": "", "text": "", "aria": null},
+    {"tag": "DIV", "id": "evlist", "cls": "panel", "text": "2026-11-30 22:43task_createdDF-GITREINS-", "aria": null},
+    {"tag": "DIV", "id": "qalist", "cls": "panel", "text": "2026-09-17T00:32✅ PASSdogfoodcells 3/3 p", "aria": null},
+    {"tag": "BODY", "id": "", "cls": "", "text": "⚖️ Judgment Browser gitreins · live view", "aria": null},
+    {"tag": "INPUT", "id": "q", "cls": "", "text": "", "aria": null},
+    {"tag": "DIV", "id": "evlist", "cls": "panel", "text": "2026-11-30 22:43task_createdDF-GITREINS-", "aria": null},
+    {"tag": "DIV", "id": "qalist", "cls": "panel", "text": "2026-09-17T00:32✅ PASSdogfoodcells 3/3 p", "aria": null}
+  ],
+  "summary": "No verdict row or All/PASS/FAIL control is present in the Tab order; the list rows and tabs accept only pointer clicks, so keyboard-only users cannot open a judgment detail or change the filter."
+}

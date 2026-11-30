@@ -4,7 +4,7 @@ description: >-
   How to use the GitReins quality harness in this repo (and any repo it's
   installed in): task lifecycle, guards, LLM judge, MCP tools, and the known
   pitfalls that will bite you. Load this before committing or creating tasks.
-version: 1.17.0
+version: 1.18.0
 category: software-development
 ---
 
@@ -1161,3 +1161,32 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
     evaluator prints `tier-2 evaluating`, `tier-2 iteration N/…`, `second-pass review`
     and the criteria verdicts; poll `gitreins judge --status <job-id>` from the first
     line if you need to leave it running.
+
+## 2026-11-30 fire-3 addendum — serve/judgment-browser (same tick)
+
+30. **`serve` pays the full history per read.** On a 648-verdict store the detail
+    click and the header stats each re-read and JSON-parse every `verdict.json`
+    (`load_usage`; cProfile 1946 opens / 2475 decodes, CPU 0.35s for one detail;
+    warm `/api/stats` median 1.56s under host load 90-100). Keep `--host
+    127.0.0.1` and prefer short probing sessions until PERF-4 lands; do not
+    leave a public `serve` in a hot path expecting it to scale linearly.
+
+31. **The browser's filter tabs and verdict rows are pointer-only.** They are
+    `div[onclick]`, not tabbable controls: a keyboard user can type in the
+    search box, but cannot switch All/PASS/FAIL or open a detail without a
+    mouse (JVIEW-008). Until fixed, drive the browser programmatically or point
+    keyboard/AT users at `gitreins report --json` for the same data.
+
+32. **`evidence/patch` is the stamped-commit patch, not automatically the fix.**
+    If a verdict was recorded on a later tip (for example docs/count sync after
+    the fix merged), the UI's `Landed commit patch` can show only that follow-up
+    commit while the real fix lives in an earlier ancestor (GR-202). Read the
+    row's product commit, not just `commit.patch`, until JVIEW-009 discloses
+    HEAD-only provenance.
+
+33. **Header counts and tabs mean different record sets.** On one live load the
+    header said 648 Judgments / 379 Passed / 258 Failed, while PASS showed 374
+    and FAIL 251 rows; 23 resolution records sit behind the delta and 11
+    neutral records have no pass/fail outcome. Reconcile with the API's
+    `resolution_records` or the tab counts themselves until
+    DF-GITREINS-POC-57-R2 adds the explanation.

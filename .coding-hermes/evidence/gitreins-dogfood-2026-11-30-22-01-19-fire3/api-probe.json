@@ -1,0 +1,156 @@
+{
+  "stats_cold_session": {
+    "status": 200,
+    "ms": 658.2,
+    "keys": [
+      "board",
+      "failed",
+      "generated",
+      "pass_rate",
+      "passed",
+      "path",
+      "repo",
+      "resolution_records",
+      "total",
+      "usage"
+    ]
+  },
+  "stats_warm": {
+    "samples_ms": [
+      1384.1,
+      741.2,
+      828.6,
+      3105.0,
+      5629.3
+    ],
+    "median_ms": 1384.1,
+    "min_ms": 741.2,
+    "max_ms": 5629.3,
+    "statuses": [
+      200,
+      200,
+      200,
+      200,
+      200
+    ],
+    "byte_sizes": [
+      542,
+      542,
+      542,
+      542,
+      542
+    ]
+  },
+  "verdicts_warm": {
+    "samples_ms": [
+      2036.6,
+      966.1,
+      471.5
+    ],
+    "median_ms": 966.1,
+    "min_ms": 471.5,
+    "max_ms": 2036.6,
+    "statuses": [
+      200,
+      200,
+      200
+    ],
+    "byte_sizes": [
+      167185,
+      167185,
+      167185
+    ]
+  },
+  "verdict_count": 648,
+  "verdict_first": {
+    "date": "2026-06-21",
+    "hash": "04286782",
+    "task_id": "qc-config-priority",
+    "title": "Config loading follows documented priority chain",
+    "passed": true,
+    "n_criteria": 5,
+    "tier1_passed": true
+  },
+  "verdict_last": {
+    "date": "2026-11-30",
+    "hash": "fcfe9ea3",
+    "task_id": "INT-CI-20261129-01",
+    "title": "Sync README/CONTRIBUTING test counts to live collection (4057) - 12th test-count drift, main CI red at 1b5d8323",
+    "passed": false,
+    "n_criteria": 2,
+    "tier1_passed": true,
+    "worktree": "/home/kara/gitreins",
+    "branch": "main",
+    "pass_class": "degraded"
+  },
+  "detail": {
+    "status": 200,
+    "ms": 3078.9,
+    "task_id": "GR-202",
+    "passed": true,
+    "commit": "ce843ef11404befe2c713d1eb8fdb61e5010b1a7",
+    "tier1_passed": true,
+    "tier2_passed": true,
+    "criterion_count": 1,
+    "item_count": 3,
+    "evidence": {
+      "collected_at": "2026-11-30T22:01:55.031904+00:00",
+      "items": [
+        {
+          "name": "patch",
+          "label": "Landed commit patch",
+          "file": "commit.patch",
+          "bytes": 8024,
+          "truncated": false,
+          "source": "git show ce843ef11404"
+        }
+      ],
+      "task_id": "GR-202"
+    },
+    "review_summary": "Docs-only change that updates the collected-test count from 4068 to 4078 consistently across all occurrences visible in the diff (three in README.md, two in CONTRIBUTING.md), preserving the existing phrasing and the unchanged 141-file count, with no code, wiring, or convention changes to evaluate."
+  },
+  "artifact": {
+    "status": 200,
+    "ms": 1.7,
+    "bytes": 8024,
+    "declared_bytes": 8024,
+    "first_line": "commit ce843ef11404befe2c713d1eb8fdb61e5010b1a7",
+    "has_gr202_source_path": false
+  },
+  "negative": {
+    "unknown_verdict": 404,
+    "undeclared_evidence": 404,
+    "traversal_evidence": 404,
+    "short_path": 400
+  },
+  "fresh_process": {
+    "boot_to_health_ms": 908.0,
+    "health": {
+      "status": "ok",
+      "version": "0.22.0",
+      "repo": "gitreins",
+      "path": "/home/kara/gitreins"
+    },
+    "stats_samples_ms": [
+      1469.8,
+      2891.6,
+      1806.9,
+      1309.6,
+      1155.3
+    ],
+    "stats_first_cold_process_ms": 1469.8,
+    "stats_warm_median_ms": 1558.2,
+    "stats_warm_min_ms": 1155.3,
+    "stats_warm_max_ms": 2891.6,
+    "statuses": [
+      200,
+      200,
+      200,
+      200,
+      200
+    ],
+    "terminated_rc": -15,
+    "port_closed_after_teardown": true,
+    "server_stderr_chars": 0
+  }
+}

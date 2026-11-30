@@ -1,0 +1,17 @@
+{
+  "head": "ff467f4355e63f896516964a35ebd87efdf4da7d",
+  "pid": 3748126,
+  "port": 18761,
+  "base": "http://127.0.0.1:18761",
+  "health_boot_seconds": 0.4700196069898084,
+  "health": {
+    "status": "ok",
+    "version": "0.22.0",
+    "repo": "gitreins",
+    "path": "/home/kara/gitreins"
+  },
+  "boot_error": null,
+  "history_file_count": 2088,
+  "history_byte_count_including_usage_qa_config": 71182662,
+  "history_usage_qa_config_sha256": "0b5ff5e554e05c8d0f5298c6934189dc876e854b670f4b7ae75bdf8fb4d3c63f"
+}
