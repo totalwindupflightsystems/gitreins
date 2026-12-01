@@ -1504,3 +1504,25 @@ id 47f4cef4-b812-43b9-ae2f-b162e757d344), verified on disk in
 Sibling note at snapshot time: the foreman wave gitreins-foreman-2026-12-01-03-03-08 was active
 (RELEASE-029 / GR-175 / DF-GITREINS-POC-106 in_progress, worktrees wt/*); none of this entry's
 proofs depend on those rows and no lane state was touched.
+
+## 2026-12-01 - duplicate delivery 3 - records-only receipt (fires 1-2 verified)
+
+Scheduler label: gitreins-dogfood-2026-12-01-03-03-09. Census: 3 turn_context deliveries of this
+exact tick (22:03:20 / 22:33:37 / 22:42:36Z, one session a37c4a9f, models glm-5.3-flash then
+deepseek-flash then gpt-5.6-terra); that makes this fire 3. Prior arms stand down, verified rather
+than trusted at the committed tip HEAD 79085877 == github/main (parity 0 0): fire 1's rows
+DF-GITREINS-RES-1-R2 and DF-GITREINS-RES-3 each appear exactly once in the committed board,
+pending, with their paired task_created events 1794171000000000316/317 in the committed
+events.jsonl; the fire-1 evidence bundle (14 files) is in the committed tree; the product delta
+since ce843ef1 over engine, gitreins, gitreins_mcp, tests, pyproject.toml, action.yml, Makefile
+and setup.cfg is empty, so the install leg stays COVERED by the 2026-11-30 battery (29 rows,
+sha256 c10f6191) - no new battery run and no SKIPPED-install-bunker row owed. Sibling note re-read
+this fire: foreman wave gitreins-foreman-2026-12-01-03-03-08 rows RELEASE-029 / GR-175 /
+DF-GITREINS-POC-106 are still in_progress in wt/* worktrees; none of these proofs depend on
+those rows.
+
+Records-only trace: DuckBrain receipt
+/dogfood/2026-12-01/gitreins-dogfood-2026-12-01-03-03-09-fire3 (namespace coding-hermes,
+id ae4b0c30-13ea-4235-a73c-4c2283eb8657), verified on disk in
+~/duckbrain/namespaces/coding-hermes/event/2026-11/0001.jsonl before this entry was written.
+No code was changed by this lane; no visibility/permission change; foreman not woken.
