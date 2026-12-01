@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-01
+
+### Added
+- **Coverage-honesty block in every verdict (GR-214)** — a verdict now declares,
+  in its own record, what the run did NOT review: criteria that never got an
+  item, files and search lanes the judge never reached, and budget that was
+  spent without grading. A `COMPLETE` result can no longer silently stand in
+  for a complete review.
+- **Verdict provenance and measured guard cost** — every verdict records the
+  gitreins version that graded it (GR-201; older records read as `unknown`),
+  and verdict data carries the tier-1 guard lanes that ran with their
+  wall-clock seconds, so a pass states which guards were behind it and how long
+  they took.
+- **Usage attribution from the verdict's own record (GR-229)** —
+  `serve /api/stats` reads `model`, `tokens` and `cost_usd` from each verdict
+  record's own (nested) fields, with the config default kept only as a named
+  fallback, so usage numbers reflect the model that actually produced the
+  verdict.
+
+### Changed
+- **Second-pass review is honest across rounds (GR-246, GR-247)** — an empty
+  reviewer reply is retried with reduced input instead of surfacing nothing,
+  and a re-review round carries still-open findings that were never observed
+  forward into the new round rather than dropping them.
+- **Degraded verdicts are explicit (GR-232)** — a degraded verdict carries an
+  explicit DEGRADED token and verdict consumers refuse to read it as a pass.
+- **Smart init pins the guard budgets (DF-032)** — smart init writes an
+  explicit `hook_timeout`/`test_timeout` pair, closing the derived-budget
+  inversion on freshly initialized repos.
+- `task complete` prints the job id and per-phase progress lines (DF-034).
+
+### Fixed
+- **Tier-1 gitleaks scans run from the repo root (GR-245)** — the whole-tree
+  gitleaks step now `cd`s into the resolved repo root and scans `--source .`,
+  so repo path allowlist anchors match the scan again.
+- **Verdict supersede stays historical (GR-202)** — superseding a verdict
+  writes a successor run; historical verdict files stay byte-identical.
+- **Static-analysis lane no longer guesses (DF-028, GR-MYPY-001)** — the
+  static_analysis lane never reports "clean" for a tool that did not run; zero
+  matching diffs skip the lane; the console cell names the sibling tool that
+  did not run.
+- **Judge shell-probe self-match neutralized (DF-031)** — pgrep/pkill `-f`
+  wait-probes inside judge shell snippets can no longer match their own
+  command line, including escaped-lead and dollar-anchored patterns.
+- Smaller seams: explicit `command_timeout` is validated like the config-path
+  value (GR-243); `-m/--message` is accepted as a commit-message alias (DF-033);
+  a guard timeout names the `hook_timeout` cause instead of an empty
+  "(skips: )" (SCHED-GAP-17082); `guard --help` and the index-scoped guard
+  header no longer overclaim `--full`/whole-tree mode (README-013).
+- **Flake repairs (INT-FLAKE-10, INT-FLAKE-11)** — the job heartbeat beats
+  durably before the first liveness read and the affected test is driven by a
+  test-owned clock; a partial semgrep rules-stage result is retried once and
+  distinguished from real coverage regressions.
+
 ## [0.22.0] - 2026-11-23
 
 ### Added
@@ -1128,7 +1182,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions CI (lint + test + guard)
 - MIT LICENSE, CONTRIBUTING.md, SECURITY.md
 
-[Unreleased]: https://github.com/totalwindupflightsystems/gitreins/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/totalwindupflightsystems/gitreins/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/totalwindupflightsystems/gitreins/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/totalwindupflightsystems/gitreins/compare/v0.21.0...v0.22.0
 [0.21.1]: https://github.com/totalwindupflightsystems/gitreins/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/totalwindupflightsystems/gitreins/compare/v0.20.0...v0.21.0
