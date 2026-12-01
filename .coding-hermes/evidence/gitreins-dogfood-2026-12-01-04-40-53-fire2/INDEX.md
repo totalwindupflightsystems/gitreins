@@ -26,7 +26,7 @@ correction). Fire 1's product work is committed at `88eec061`; its DuckBrain rec
 ## Tip and product delta
 
 - At receipt-write time: `HEAD == github/main == 50774fa46d3234b91fd91fcafd15d200264e30c3`.
-- At close: `HEAD == github/main == c103d24f9c7c09f3af9d53f89b728de2ee0fb4d1`.
+- At the pre-commit probe: `HEAD == github/main == c103d24f9c7c09f3af9d53f89b728de2ee0fb4d1`.
 - `c103d24f` adds only `.coding-hermes/waves/gitreins-foreman-2026-12-01-03-03-08.json` and
   `.coding-hermes/waves/gitreins-foreman-2026-12-01-05-13-20.json` (+84 lines, board records).
 - `git diff --stat 0c513d01..HEAD -- engine gitreins gitreins_mcp tests pyproject.toml setup.cfg

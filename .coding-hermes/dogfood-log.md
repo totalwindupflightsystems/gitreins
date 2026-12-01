@@ -1764,7 +1764,7 @@ credential minted; no secret material committed.
 Scheduler label: gitreins-dogfood-2026-12-01-04-40-53. Census: 2 distinct inbound timestamps
 in state.db for this exact tick (04:40:58Z and 05:28:31Z, session a3255ce2, api_server); the
 messages table stores each timestamp twice, so the distinct-timestamp count is 2, and
-agent.log carries the 05:28:35Z turn_context. The entry below this one says "Census: 1
+agent.log carries the 05:28:35Z turn_context. The entry above this one says "Census: 1
 turn_context delivery" — true when fire 1 wrote it, superseded by this entry, and left
 unchanged as a records correction. This delivery is fire 2.
 
@@ -1772,8 +1772,8 @@ The MCP consumer arm was NOT re-walked. Fire 1's arm is committed at 88eec061 an
 DuckBrain receipt is /dogfood/2026-12-01/gitreins-dogfood-2026-12-01-04-40-53
 (d440e674-3ef5-4409-b3de-94304ed45dfc). Product delta is empty:
 
-- receipt written at HEAD == github/main == 50774fa4; at close HEAD == github/main ==
-  c103d24f.
+- receipt written at HEAD == github/main == 50774fa4; at the pre-commit probe HEAD ==
+  github/main == c103d24f.
 - c103d24f adds only the two .coding-hermes/waves/gitreins-foreman-*.json manifests (+84);
   git diff --name-only 50774fa4..c103d24f = those two files.
 - git diff --stat 0c513d01..HEAD over engine, gitreins, gitreins_mcp, tests, pyproject.toml,
