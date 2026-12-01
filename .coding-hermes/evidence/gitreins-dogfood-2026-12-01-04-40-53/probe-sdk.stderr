@@ -1,0 +1,42 @@
+WARN: hook_timeout=300s <= test_timeout=1200s in /tmp/dogfood-gitreins-044053/root: the guard would be cut off mid-run and report a fail-open PASS. Raising this run's budget to 1320s — set guards.hook_timeout above guards.test_timeout to fix it at the source.
+gitreins MCP server 0.23.0 — stdio, protocol 2025-11-25 (negotiated per client request), 15 tools, workdir=/tmp/dogfood-gitreins-044053/root
+gitreins MCP server 0.23.0 — stdin closed (EOF), exiting 0
+  + Exception Group Traceback (most recent call last):
+  |   File "/tmp/dogfood-gitreins-044053/probe_sdk.py", line 92, in <module>
+  |     asyncio.run(main())
+  |   File "/home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/asyncio/runners.py", line 44, in run
+  |     return loop.run_until_complete(main)
+  |   File "/home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/asyncio/base_events.py", line 649, in run_until_complete
+  |     return future.result()
+  |   File "/tmp/dogfood-gitreins-044053/probe_sdk.py", line 37, in main
+  |     async with stdio_client(params) as (read, write):
+  |   File "/home/kara/.local/share/uv/python/cpython-3.10-linux-x86_64-gnu/lib/python3.10/contextlib.py", line 217, in __aexit__
+  |     await self.gen.athrow(typ, value, traceback)
+  |   File "/home/kara/gitreins/.venv/lib/python3.10/site-packages/mcp/client/stdio.py", line 201, in stdio_client
+  |     async with anyio.create_task_group() as tg:
+  |   File "/home/kara/gitreins/.venv/lib/python3.10/site-packages/anyio/_backends/_asyncio.py", line 847, in __aexit__
+  |     raise BaseExceptionGroup(
+  | exceptiongroup.ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+  +-+---------------- 1 ----------------
+    | Exception Group Traceback (most recent call last):
+    |   File "/home/kara/gitreins/.venv/lib/python3.10/site-packages/mcp/client/stdio.py", line 205, in stdio_client
+    |     yield read_stream, write_stream
+    |   File "/tmp/dogfood-gitreins-044053/probe_sdk.py", line 38, in main
+    |     async with ClientSession(read, write) as session:
+    |   File "/home/kara/gitreins/.venv/lib/python3.10/site-packages/mcp/client/session.py", line 514, in __aexit__
+    |     result = await self._task_group.__aexit__(exc_type, exc_val, exc_tb)
+    |   File "/home/kara/gitreins/.venv/lib/python3.10/site-packages/anyio/_backends/_asyncio.py", line 847, in __aexit__
+    |     raise BaseExceptionGroup(
+    | exceptiongroup.ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+    +-+---------------- 1 ----------------
+      | Traceback (most recent call last):
+      |   File "/tmp/dogfood-gitreins-044053/probe_sdk.py", line 85, in main
+      |     neg = await session.call_tool("task.start", {})
+      |   File "/home/kara/gitreins/.venv/lib/python3.10/site-packages/mcp/client/session.py", line 1086, in call_tool
+      |     result = await self.send_request(
+      |   File "/home/kara/gitreins/.venv/lib/python3.10/site-packages/mcp/client/session.py", line 586, in send_request
+      |     raw = await self._dispatcher.send_raw_request(method, data.get("params"), opts)
+      |   File "/home/kara/gitreins/.venv/lib/python3.10/site-packages/mcp/shared/jsonrpc_dispatcher.py", line 461, in send_raw_request
+      |     raise MCPError(code=outcome.code, message=outcome.message, data=outcome.data)
+      | mcp.shared.exceptions.MCPError: tool 'task.start' validation failed: missing required argument(s): id
+      +------------------------------------

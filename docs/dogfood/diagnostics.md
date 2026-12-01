@@ -1911,3 +1911,57 @@ hook_timeout WARN on every run (DF-032); `gitreins commit` takes a positional me
 (DF-033); `task complete` prints nothing between tier-1 and the verdict (DF-034).
 Install leg on bunker agent 6b506a4b: fresh-install/lint/upgrade/3932-tests OK;
 ci-act red on HOST disk exhaustion (not product); chaos cells NOT-COLLECTED — battery PARTIAL.
+
+## 2026-12-01 MCP consumer walk — the tier-1 config seam and the ping MUST
+
+Why the same repo can grade tier-1 two different ways through MCP, and why a
+compliant client calls this server dead. Read this BEFORE trusting a judge-
+driven guarded run on a repo with a custom guards block.
+
+**The seam.** A GuardManager grades what its config told it. Three MCP paths —
+`judge.evaluate`, `task.complete`, and `commit` on the server's own default
+workdir — reach tier-1 through a Judge built WITHOUT `guard_config`
+(gitreins_mcp/server.py:187, :581, :1116, :1280; engine/judge.py:114-121 hands
+the default dict straight into GuardManager), so a repo's
+`.gitreins/config.yaml` guards block — pinned test_command, test_timeout,
+static_analysis, allow_skips — never reaches those runs. `guard.run` and
+cross-repo `commit` are the opposite: `_guard_manager_for` (server.py:872-903)
+refuses a config-less repo (GR-GAP-054's false-green lesson) and binds the
+config when it exists. The result on a configured repo: `guard.run` honors the
+operator, judge-driven tier-1 grades engine defaults, and the boot WARN on the
+very same server quotes the DEFAULTS (hook 300 / test 1200 on this repo, whose
+committed config says 1020/900). Error I hit following the docs: none at call
+time — that is why this bug survives: the tool answers, the WARN quotes
+numbers the config does not contain, and only a reader who opens the config
+notices. docs/mcp-api.md:573 says guard config is loaded from the workdir's
+config.yaml unconditionally; the truth is path-dependent. Filed as
+DF-GITREINS-MCP-2.
+
+**The ping MUST.** The dispatch (gitreins_mcp/server.py:1635-1651) answers
+initialize / tools/list / tools/call / notifications/initialized; the generic
+else answers -32601 for ANY other request. `ping` falls into that else. Every
+protocol revision the server advertises (2024-11-05 through 2025-11-25) makes
+ping a base-protocol MUST (`{"jsonrpc":"2.0","id":...,"result":{}}`); the
+official SDK's `session.send_ping()` therefore raises
+`MCPError: Unknown method: ping` against this server. I found it in the five
+minutes a probe spends; a compliance client finds it in production when it
+health-checks a server that went quiet. Not documented anywhere in
+docs/mcp-api.md — unlike the server's own deliberate 2026-07-28 refusal, so a
+reader cannot tell stance from miss. Filed as DF-GITREINS-MCP-1.
+
+**Right way (today, before the fixes land):**
+1. Liveness-probe with `tools/list`, never `ping`.
+2. Config-faithful tier-1 on a custom-configured repo: `guard.run` (config-
+   bound) + CLI `gitreins task complete <id>` for the judge (usage skill
+   pitfall 7 already prefers the CLI judge for slow suites; add the config
+   honesty as the second reason).
+3. Trust the `-32602`/`-32601` error shapes — they match docs/mcp-api.md:546
+   exactly (POC-92 contract re-verified this walk through BOTH clients).
+
+Probes this walk ran (exact frames + latencies in
+`.coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53/`): initialize,
+initialized, tools/list (15/15 dot-named tools — DF-GITREINS-POC-106 verified
+against live behavior), task.create with FAILIF/PROOF criteria, task.start,
+task.list, task.get, negative missing-arg, negative unknown tool, ping,
+unknown method — through a raw NDJSON client AND the official SDK client, on a
+fresh `git archive HEAD` scratch extraction. No code changed.

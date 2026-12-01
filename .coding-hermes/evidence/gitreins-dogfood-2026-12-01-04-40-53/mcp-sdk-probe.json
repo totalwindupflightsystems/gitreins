@@ -1,0 +1,42 @@
+{
+  "timings_ms": {
+    "initialize": 527.25,
+    "task.create": 26.56,
+    "task.start": 19.12
+  },
+  "checks": {
+    "sdk_ping_ok": false,
+    "sdk_ping_error": "MCPError: Unknown method: ping",
+    "task_create_ok": true,
+    "task_list_contains": true
+  },
+  "server_info": {
+    "name": "gitreins",
+    "version": "0.23.0"
+  },
+  "negotiated_protocol": "2025-11-25",
+  "live_tool_names": [
+    "configure",
+    "repo.init",
+    "task.create",
+    "task.start",
+    "task.complete",
+    "task.list",
+    "task.get",
+    "task.delete",
+    "commit",
+    "guard.run",
+    "judge.evaluate",
+    "judge.status",
+    "quality.status",
+    "propagate",
+    "context.resolve"
+  ],
+  "live_tool_count": 15,
+  "task_create_text": "{\n  \"id\": \"dogfood-sdk-1\",\n  \"title\": \"Dogfood SDK task\",\n  \"criteria\": [\n    \"A scratch marker file exists with the agreed content. FAILIF: /tmp/dogfood-gitreins-044053/evidence does not exist. PROOF: test -d /tmp/dogfood-gitreins-044053/evidence\"\n  ],\n  \"status\": \"pending\",\n  \"created_at\": \"2026-1",
+  "task_start_text": "{\n  \"id\": \"dogfood-sdk-1\",\n  \"title\": \"Dogfood SDK task\",\n  \"criteria\": [\n    \"A scratch marker file exists with the agreed content. FAILIF: /tmp/dogfood-gitreins-044053/evidence does not exist. PROOF",
+  "neg_sdk_call": {
+    "isError": null,
+    "raised": "mcp.shared.exceptions.MCPError: tool 'task.start' validation failed: missing required argument(s): id"
+  }
+}

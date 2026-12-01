@@ -1687,3 +1687,73 @@ No code was changed by this lane; no visibility or permission change; no credent
 secret material committed; foreman not woken. Sibling note: the untracked
 .coding-hermes/waves/gitreins-foreman-2026-12-01-03-03-08.json residue belongs to the active foreman
 wave and was left untouched; none of this entry's proofs depend on it.
+## 2026-12-01 - MCP consumer arm walked (two MCP findings)
+
+Scheduler label: gitreins-dogfood-2026-12-01-04-40-53. Census: 1 turn_context delivery of this
+exact tick (2026-11-30 23:41:00 EST, session a3255ce2) - this is fire 1; no prior entry carries
+the label. The tick's own scheduler row reads running with all telemetry zero, so the re-fire
+risk the last two entries documented still applies to THIS label.
+
+Promise tested: "a repository can adopt the task lifecycle, tier-1 guards and the agentic
+evaluator entirely through MCP tools (repo.init -> guard.run -> judge, docs/mcp-api.md,
+POC-77), and a primary agent connects via the documented dot-named tools". Walked the way an
+integrator would, on a fresh git archive HEAD 0c513d01 scratch extraction (never the live
+checkout; sibling foreman judged RELEASE-029 in the live tree while this fire ran): a raw
+newline-delimited JSON-RPC client for the exact-frame transcript AND the official `mcp` python
+SDK client (ClientSession over stdio) for the SDK contract. Evidence:
+.coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53/ (INDEX.md, commands.txt, both
+probe scripts ruff-formatted + disclosed as formatted post-run, cold/warm outputs, stderr).
+
+What held: 15/15 dot-named tools from skills/gitreins-usage/SKILL.md v1.21.0 live at HEAD -
+the DF-GITREINS-POC-106 docs fix is verified against behavior, not prose; serverInfo
+"gitreins 0.23.0" == CLI --version == pyproject version == banner protocol 2025-11-25; the
+error contract matches docs/mcp-api.md:546 exactly (missing arg -> -32602 "tool 'task.start'
+validation failed: missing required argument(s): id"; unknown tool/method -> -32601); the
+task workflow create(start criteria with FAILIF+PROOF) -> start -> list -> get is identical
+through both clients.
+
+Findings (filed as board rows, events 1794171000000000320/321):
+
+1. DF-GITREINS-MCP-1 (P2, MCP spec MUST): ping is refused with -32601 "Unknown method: ping"
+   on every revision the server advertises - the dispatch implements only initialize /
+   tools/list / tools/call / notifications/initialized and an else-all at server.py:1637-1651.
+   The official SDK's session.send_ping() raises MCPError: Unknown method: ping. Ping is a
+   base-protocol MUST on all four revisions ("The receiver MUST respond promptly with an
+   empty response"), and the refusal is found nowhere in docs/mcp-api.md. Compliance clients
+   using ping for keepalive/health read this server as dead. Not a slip-through: no verdict
+   in 2026-11/2026-12 history mentions ping or mcp (grep clean).
+2. DF-GITREINS-MCP-2 (P2, guard-config divergence): judge.evaluate / task.complete /
+   default-workdir commit build Judge WITHOUT the repo's guards block (server.py:187/581/
+   1116/1280, guard_config defaulting to {}), while guard.run and cross-repo commit are
+   config-bound (_guard_manager_for, server.py:872-903) - live symptom on this very walk:
+   boot WARN on this repo (committed config hook_timeout 1020 / test_timeout 900) quoted
+   "hook_timeout=300s <= test_timeout=1200s", built-in defaults. Contradicts
+   docs/mcp-api.md:573 ("guard config is loaded from <workdir>/.gitreins/config.yaml",
+   unconditional). Probe was stderr-only; no guarded commit or judge tier-1 was driven by
+   this lane (no LLM; the scratch repo's pinned test_command would run the repo suite).
+
+Install leg: COVERED by fire 5's battery of the prior label (evidence.jsonl committed at tip,
+29 rows, sha256 cea4327bb410256adb15c5e59ebd75fd6c2120a0a06315c846534372214053f6 re-verified
+against the committed file this fire; closing/collect cells OK, WARN disclosed in its ledger).
+Product delta d8404673..tip over the named product paths is exactly tests/test_usage_docs.py
+(+138, test-only docs-parity suite) - install surface (pyproject/Makefile/action.yml) byte-
+identical; no new battery run, no SKIPPED-install-bunker row owed.
+
+Perf (Step 2b, headline op = server boot to first tools.list + task round-trips): boot-to-ack
+676ms cold / 291ms warm; initialize 0.18-0.24ms, tools.list 0.31ms, task.create 10-27ms,
+task.start 5-19ms (official SDK initialize 527ms). Nothing a user would notice; no PERF row
+filed - nothing slows a real integration down at real volumes. Judge/tier-1 wall time is a
+remote-bound LLM + full-suite question covered by fire 1 of the prior label.
+
+Verdict: PROMISING-BUT-ROUGH for the MCP surface specifically (the CLI product stands on its
+own; time-to-first-success minutes, friction 2 significant + ping). The task workflow is
+shippable; the guarded-run paths' config honesty is the blocker the foreman should fix first.
+Wake check: the foreman lane is LIVE (judge process visible in /proc through this fire, wave
+rows still in_progress) - no wake required, cooldowns untouched per the 2026-09-09 fleet law.
+
+Records-only trace: DuckBrain receipt
+/dogfood/2026-12-01/gitreins-dogfood-2026-12-01-04-40-53 (namespace coding-hermes, id
+d440e674-3ef5-4409-b3de-94304ed45dfc), verified on disk in
+~/duckbrain/namespaces/coding-hermes/event/2026-12/ (id and key one match each) before this
+entry was written. No code was changed by this lane; no visibility or permission change; no
+credential minted; no secret material committed.

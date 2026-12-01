@@ -1,0 +1,32 @@
+# Commands — gitreins MCP consumer walk (tick gitreins-dogfood-2026-12-01-04-40-53)
+
+# Snapshot consumed (frozen at this HEAD):
+git -C /home/kara/gitreins rev-parse HEAD            # 0c513d01 at walk start; receipts landed at 316e1f34 during closeout
+# (product paths byte-identical d8404673..tip except tests/test_usage_docs.py +138 — see INDEX)
+
+# Fresh scratch copy (consumer-style: an integrator's own checkout, outside the repo):
+mkdir -p /tmp/dogfood-gitreins-044053/root
+git -C /home/kara/gitreins archive -o /tmp/dogfood-gitreins-044053/head.tar HEAD
+tar -xf /tmp/dogfood-gitreins-044053/head.tar -C /tmp/dogfood-gitreins-044053/root
+git -C /tmp/dogfood-gitreins-044053/root init -q
+git -C /tmp/dogfood-gitreins-044053/root add -A
+git -C /tmp/dogfood-gitreins-044053/root -c user.email=dogfood@scratch.local -c user.name=dogfood commit -q -m 'scratch consumer base' --no-verify
+
+# Arm 1 — raw newline-delimited JSON-RPC client (exact-frame transcript, cold then warm):
+/home/kara/gitreins/.venv/bin/python probe_raw.py /tmp/dogfood-gitreins-044053/root /tmp/dogfood-gitreins-044053/evidence /home/kara/gitreins/.venv/bin/python
+#   outputs: mcp-raw-probe-cold.json (full frames + latencies, cold), probe-raw-warm.stdout.json (summary, warm)
+#   PYTHONPATH binding: probe_raw.py sets env["PYTHONPATH"]=<scratch root> and cwd=<scratch root>,
+#   so every import resolves to the scratch copy, never the live checkout.
+
+# Arm 2 — OFFICIAL SDK client (mcp python package, mcp.client.stdio.ClientSession):
+/home/kara/gitreins/.venv/bin/python probe_sdk.py /tmp/dogfood-gitreins-044053/root /tmp/dogfood-gitreins-044053/evidence /home/kara/gitreins/.venv/bin/python 2>probe-sdk.stderr
+
+# Version / release identity cross-check:
+/home/kara/gitreins/.venv/bin/gitreins --version          # "gitreins 0.23.0"
+grep '^version' /home/kara/gitreins/pyproject.toml        # version = "0.23.0"
+# server banner (probe-sdk.stderr): "gitreins MCP server 0.23.0 — stdio, protocol 2025-11-25 ... 15 tools"
+
+# Install-leg coverage decision:
+git fetch github
+git diff --stat d8404673..HEAD -- engine gitreins gitreins_mcp gitreins.egg-info tests pyproject.toml action.yml Makefile setup.cfg
+#   -> tests/test_usage_docs.py | 138 +++++  (test-only; install surface unchanged)

@@ -1,0 +1,31 @@
+{
+  "live_tool_count": 15,
+  "boots": 290.96,
+  "advertised_missing": [],
+  "not_advertised_live": [],
+  "task_create_ok": true,
+  "task_list_contains": true,
+  "task_get_in_progress": true,
+  "neg_missing_args_code": -32602,
+  "neg_unknown_tool_code": -32601,
+  "ping_answered": false,
+  "neg_unknown_method_code": -32601,
+  "server_info": {
+    "name": "gitreins",
+    "version": "0.23.0"
+  },
+  "timings": {
+    "boot_to_ack": 290.96,
+    "initialize": 0.24,
+    "tools.list": 0.31,
+    "task.create": 13.14,
+    "task.start": 4.86,
+    "task.list": 1.91,
+    "task.get": 1.9,
+    "neg.task.create.missing-args": 0.23,
+    "neg.unknown.tool": 0.15,
+    "ping": 0.05,
+    "neg.unknown.method": 0.08
+  },
+  "failures": []
+}

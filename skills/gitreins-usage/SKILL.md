@@ -1317,3 +1317,26 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
     cut set a dead proxy with no bypass; the harness row QA-GITREINS-18 covers
     the cut, this is the consumer-side workaround).
 
+
+## MCP consumer notes (2026-12-01 dogfood walk, tick gitreins-dogfood-2026-12-01-04-40-53)
+
+Verified against HEAD 0c513d01 with both the official `mcp` python SDK client
+and a raw newline-delimited JSON-RPC client (evidence:
+`.coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53/`):
+
+- All dot-named tool names above are live (15/15); DF-GITREINS-POC-106
+  verified against behavior. serverInfo/CLI/pyproject all read 0.23.0.
+- **Health-check the server with `tools/list`, never `ping`** — the server
+  answers -32601 "Unknown method: ping" on every advertised revision until
+  DF-GITREINS-MCP-1 lands (`session.send_ping()` raises MCPError).
+- **Do not expect repo guard config under judge-driven tier-1** — until
+  DF-GITREINS-MCP-2 lands, `judge.evaluate` / `task.complete` / default-
+  workdir `commit` run guards with built-in defaults (300s hook / 1200s test,
+  engine-wide test_command); only `guard.run` and cross-repo `commit` read
+  the repo's `.gitreins/config.yaml` guards block. For a config-faithful
+  guarded run: `guard.run` + CLI `gitreins task complete <id>`.
+- Error shapes you can code against (re-verified both clients): missing
+  required argument -> JSON-RPC `-32602` "tool '<name>' validation failed:
+  missing required argument(s): <args>"; unknown tool/method -> `-32601`.
+- Boot is fast and not your bottleneck: 0.3-0.7s to banner, tools/list
+  ~0.3ms, task calls 1-27ms.

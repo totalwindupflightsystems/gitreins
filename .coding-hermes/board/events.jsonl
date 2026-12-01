@@ -1478,3 +1478,5 @@
 {"id":1794171000000000317,"timestamp":"2026-12-01 03:27:07.261808","event_type":"task_created","task_id":"DF-GITREINS-RES-3","actor":"foreman","detail":"{\"id\":\"DF-GITREINS-RES-3\",\"status\":\"pending\"}","tick_number":null}
 {"id":1794171000000000318,"timestamp":"2026-12-01 04:44:32.423982","event_type":"task_created","task_id":"INT-FLAKE-13","actor":"foreman","detail":"{\"id\":\"INT-FLAKE-13\",\"status\":\"pending\"}","tick_number":null}
 {"id":1794171000000000319,"timestamp":"2026-12-01 04:44:33.008807","event_type":"task_created","task_id":"QA-GITREINS-18","actor":"foreman","detail":"{\"id\":\"QA-GITREINS-18\",\"status\":\"pending\"}","tick_number":null}
+{"id":1794171000000000320,"timestamp":"2026-12-01 05:17:11.09559","event_type":"task_created","task_id":"DF-GITREINS-MCP-1","actor":"foreman","detail":"{\"id\":\"DF-GITREINS-MCP-1\",\"status\":\"pending\"}","tick_number":null}
+{"id":1794171000000000321,"timestamp":"2026-12-01 05:17:11.218007","event_type":"task_created","task_id":"DF-GITREINS-MCP-2","actor":"foreman","detail":"{\"id\":\"DF-GITREINS-MCP-2\",\"status\":\"pending\"}","tick_number":null}
