@@ -1,0 +1,47 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-01-10-02-51",
+  "created_at_utc": "2026-12-01T15:05:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "903b967a",
+  "recovers": "gitreins-foreman-2026-12-01-08-31-40",
+  "recovery_summary": "Original wave had 4 rows dispatched; 7 worker session.create attempts per row died at the gateway state.db writer mutex (load 19-40) except DOC-27, which was implemented FOREMAN-DIRECT (docs-only, bc615e49, merged + CI green; its judge still running at this tick's start — closeout handled by this tick). The 3 remaining rows have zero-commit branches (workers never started); branches/worktrees/briefs retained, ff-merged to 903b967a, re-dispatched here.",
+  "wave_budget": 12,
+  "wave_size_citation": "size=3 < budget=12: this is a RECOVERY tick — the 3 recovered rows are the wave; each serial merge re-runs the 4080-suite in the canonical repo while the recovered DOC-27 judge is still live there (sequential-per-repo rule) and host load was 13.5 with 2 sibling judges; remaining ready rows share engine/judge seams with the dispatched rows or are cross-repo (OBS-GITREINS-4).",
+  "worker_model": "glm-5.3-flash",
+  "worker_provider": "ollama-cloud",
+  "provider_disclosure": "Authoritative provider opencode-go-2 re-probed this tick: probe session a47c15ab in state.db shows model=glm-5.3-flash billing_provider=ollama-cloud (base_url https://ollama.com/v1/) — opencode-go-2 still serves via silent fallback, not natively. Lane switch per the actual-unavailability carve-out documented in tick 08-31-40; ollama-cloud serves the AUTHORIZED model glm-5.3-flash natively.",
+  "rows": [
+    {
+      "id": "DF-GITREINS-MCP-1",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-MCP-1",
+      "branch": "wt/DF-GITREINS-MCP-1",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-01-08-31-40/brief-DF-GITREINS-MCP-1.md",
+      "lifecycle": "in_progress",
+      "seat": "glm-5.3-flash@ollama-cloud",
+      "recovered_from": "gitreins-foreman-2026-12-01-08-31-40 (0 prior commits)"
+    },
+    {
+      "id": "GR-197",
+      "worktree": "/home/kara/worktrees/gitreins-GR-197",
+      "branch": "wt/GR-197",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-01-08-31-40/brief-GR-197.md",
+      "lifecycle": "in_progress",
+      "seat": "glm-5.3-flash@ollama-cloud",
+      "recovered_from": "gitreins-foreman-2026-12-01-08-31-40 (0 prior commits)"
+    },
+    {
+      "id": "DF-GITREINS-RES-1-R2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-1-R2",
+      "branch": "wt/DF-GITREINS-RES-1-R2",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-01-08-31-40/brief-DF-GITREINS-RES-1-R2.md",
+      "lifecycle": "in_progress",
+      "seat": "glm-5.3-flash@ollama-cloud",
+      "recovered_from": "gitreins-foreman-2026-12-01-08-31-40 (0 prior commits; row also retried twice in tick 05-13-20)"
+    }
+  ],
+  "judge_closeout": {
+    "task": "DOC-27",
+    "state": "product bc615e49 landed in main (CI green, acceptance greps measured by tick 08-31-40); tier-2 judge running in background (PID 1527389, 44+ min at recovery start); row kept PENDING until a committed verdict exists under .gitreins/history/<date>/<run>/?task_id=DOC-27, then boardctl complete --commit-hash <graded sha> --evidence-run-id <bare hex dir>, then gitreins task complete DOC-27"
+  }
+}
