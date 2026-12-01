@@ -1,0 +1,382 @@
+[
+ {
+  "name": "A-root",
+  "argv": [
+   "/home/kara/gitreins/.venv/bin/gitreins",
+   "serve",
+   "--repo",
+   "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "18771",
+   "--project",
+   "operator"
+  ],
+  "cwd": "/home/kara/gitreins",
+  "port": 18771,
+  "pid": 1141232,
+  "stdout_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/A-root.stdout.log",
+  "stderr_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/A-root.stderr.log",
+  "boot_s": 0.853,
+  "health": [
+   200,
+   "{\"status\": \"ok\", \"version\": \"0.22.0\", \"repo\": \"operator-ext\", \"path\": \"/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext\"}",
+   0.004637956619262695
+  ],
+  "exited_early": null,
+  "stats": {
+   "status": 200,
+   "cold_s": 0.3,
+   "total": 137,
+   "passed": 83,
+   "failed": 54,
+   "repo": "operator-ext",
+   "path": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext",
+   "resolution_records": 0,
+   "board": {
+    "configured": true,
+    "path": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext/.coding-hermes/board",
+    "message": ""
+   },
+   "warm_s": [
+    0.248,
+    0.265,
+    0.29
+   ]
+  },
+  "verdicts": {
+   "status": 200,
+   "s": 0.05,
+   "count": 137,
+   "task_ids_sample": [
+    "OPERATOR-018-NOFALLBACK",
+    "OPERATOR-020",
+    "OPERATOR-021",
+    "OPERATOR-022",
+    "OPERATOR-023",
+    "OPERATOR-024"
+   ],
+   "first": {
+    "date": "2026-11-20",
+    "hash": "24aca8ea",
+    "task_id": "OPERATOR-5",
+    "title": "Additional drivers claude-code, codex, opencode via Tier-2 CLI ladder (board row OPERATOR-5; criteria narrowed 2026-11-20 after token-cap 1c21fea5/d0345b7f)",
+    "passed": true,
+    "n_criteria": 6,
+    "tier1_passed": true,
+    "worktree": "/home/kara/operator-wt-OPERATOR-5b",
+    "branch": "wt/OPERATOR-5b",
+    "pass_class": "judged"
+   },
+   "last": null
+  },
+  "detail": {
+   "path": "/api/verdicts/2026-11-30/None",
+   "status": 404,
+   "s": 0.004,
+   "bytes": 22,
+   "task_id": null
+  },
+  "detail_evidence": {
+   "status": 404,
+   "s": 0.002,
+   "bytes": 22,
+   "head": "{\"error\": \"not found\"}"
+  },
+  "tasks": {
+   "status": 200,
+   "count": 88,
+   "s": 0.039
+  },
+  "html": {
+   "status": 200,
+   "bytes": 14185,
+   "s": 0.005,
+   "title_has_operator": false
+  },
+  "exit_code": -15,
+  "port_open_after_stop": false,
+  "stdout_text": "",
+  "stderr_text": ""
+ },
+ {
+  "name": "B-inside",
+  "argv": [
+   "/home/kara/gitreins/.venv/bin/gitreins",
+   "serve",
+   "--repo",
+   "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext/cmd",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "18772"
+  ],
+  "cwd": "/home/kara/gitreins",
+  "port": 18772,
+  "pid": 1141925,
+  "stdout_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/B-inside.stdout.log",
+  "stderr_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/B-inside.stderr.log",
+  "boot_s": 0.567,
+  "health": [
+   200,
+   "{\"status\": \"ok\", \"version\": \"0.22.0\", \"repo\": \"operator-ext\", \"path\": \"/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext\"}",
+   0.0042192935943603516
+  ],
+  "exited_early": null,
+  "stats": {
+   "status": 200,
+   "cold_s": 0.149,
+   "total": 137,
+   "passed": 83,
+   "failed": 54,
+   "repo": "operator-ext",
+   "path": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext",
+   "resolution_records": 0,
+   "board": {
+    "configured": true,
+    "path": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext/.coding-hermes/board",
+    "message": ""
+   },
+   "warm_s": [
+    0.172,
+    0.292,
+    0.253
+   ]
+  },
+  "verdicts": {
+   "status": 200,
+   "s": 0.083,
+   "count": 137,
+   "task_ids_sample": [
+    "OPERATOR-018-NOFALLBACK",
+    "OPERATOR-020",
+    "OPERATOR-021",
+    "OPERATOR-022",
+    "OPERATOR-023",
+    "OPERATOR-024"
+   ],
+   "first": {
+    "date": "2026-11-20",
+    "hash": "24aca8ea",
+    "task_id": "OPERATOR-5",
+    "title": "Additional drivers claude-code, codex, opencode via Tier-2 CLI ladder (board row OPERATOR-5; criteria narrowed 2026-11-20 after token-cap 1c21fea5/d0345b7f)",
+    "passed": true,
+    "n_criteria": 6,
+    "tier1_passed": true,
+    "worktree": "/home/kara/operator-wt-OPERATOR-5b",
+    "branch": "wt/OPERATOR-5b",
+    "pass_class": "judged"
+   },
+   "last": null
+  },
+  "tasks": {
+   "status": 200,
+   "count": 88,
+   "s": 0.058
+  },
+  "html": {
+   "status": 200,
+   "bytes": 14185,
+   "s": 0.004,
+   "title_has_operator": false
+  },
+  "exit_code": -15,
+  "port_open_after_stop": false,
+  "stdout_text": "",
+  "stderr_text": ""
+ },
+ {
+  "name": "C-plain",
+  "argv": [
+   "/home/kara/gitreins/.venv/bin/gitreins",
+   "serve",
+   "--repo",
+   "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/plain-history",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "18773"
+  ],
+  "cwd": "/home/kara/gitreins",
+  "port": 18773,
+  "pid": 1142641,
+  "stdout_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/C-plain.stdout.log",
+  "stderr_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/C-plain.stderr.log",
+  "boot_s": 0.574,
+  "health": [
+   200,
+   "{\"status\": \"ok\", \"version\": \"0.22.0\", \"repo\": \"plain-history\", \"path\": \"/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/plain-history\"}",
+   0.0016589164733886719
+  ],
+  "exited_early": null,
+  "stats": {
+   "status": 200,
+   "cold_s": 0.323,
+   "total": 137,
+   "passed": 83,
+   "failed": 54,
+   "repo": "plain-history",
+   "path": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/plain-history",
+   "resolution_records": 0,
+   "board": {
+    "configured": false,
+    "path": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/plain-history/.coding-hermes/board",
+    "message": "fleet board not configured; run in a fleet-managed checkout or create .coding-hermes/board/"
+   },
+   "warm_s": [
+    0.39,
+    0.243,
+    0.155
+   ]
+  },
+  "verdicts": {
+   "status": 200,
+   "s": 0.055,
+   "count": 137,
+   "task_ids_sample": [
+    "OPERATOR-018-NOFALLBACK",
+    "OPERATOR-020",
+    "OPERATOR-021",
+    "OPERATOR-022",
+    "OPERATOR-023",
+    "OPERATOR-024"
+   ],
+   "first": {
+    "date": "2026-11-20",
+    "hash": "24aca8ea",
+    "task_id": "OPERATOR-5",
+    "title": "Additional drivers claude-code, codex, opencode via Tier-2 CLI ladder (board row OPERATOR-5; criteria narrowed 2026-11-20 after token-cap 1c21fea5/d0345b7f)",
+    "passed": true,
+    "n_criteria": 6,
+    "tier1_passed": true,
+    "worktree": "/home/kara/operator-wt-OPERATOR-5b",
+    "branch": "wt/OPERATOR-5b",
+    "pass_class": "judged"
+   },
+   "last": null
+  },
+  "tasks": {
+   "status": 200,
+   "count": 0,
+   "s": 0.014
+  },
+  "html": {
+   "status": 200,
+   "bytes": 14185,
+   "s": 0.003,
+   "title_has_operator": false
+  },
+  "exit_code": -15,
+  "port_open_after_stop": false,
+  "stdout_text": "",
+  "stderr_text": ""
+ },
+ {
+  "name": "D-missing",
+  "argv": [
+   "/home/kara/gitreins/.venv/bin/gitreins",
+   "serve",
+   "--repo",
+   "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/does-not-exist",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "18774"
+  ],
+  "cwd": "/home/kara/gitreins",
+  "port": 18774,
+  "pid": 1143439,
+  "stdout_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/D-missing.stdout.log",
+  "stderr_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/D-missing.stderr.log",
+  "boot_s": 0.52,
+  "health": null,
+  "exited_early": 2,
+  "bound": false,
+  "exit_code": 2,
+  "port_open_after_stop": false,
+  "stdout_text": "",
+  "stderr_text": "error: --repo is not a directory: /home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/does-not-exist"
+ },
+ {
+  "name": "E-default",
+  "argv": [
+   "/home/kara/gitreins/.venv/bin/gitreins",
+   "serve",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "18775"
+  ],
+  "cwd": "/home/kara/gitreins",
+  "port": 18775,
+  "pid": 1143779,
+  "stdout_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/E-default.stdout.log",
+  "stderr_log": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/fire6-evidence/E-default.stderr.log",
+  "boot_s": 0.828,
+  "health": [
+   200,
+   "{\"status\": \"ok\", \"version\": \"0.22.0\", \"repo\": \"gitreins\", \"path\": \"/home/kara/gitreins\"}",
+   0.005838871002197266
+  ],
+  "exited_early": null,
+  "stats": {
+   "status": 200,
+   "cold_s": 1.492,
+   "total": 652,
+   "passed": 382,
+   "failed": 259,
+   "repo": "gitreins",
+   "path": "/home/kara/gitreins",
+   "resolution_records": 27,
+   "board": {
+    "configured": true,
+    "path": "/home/kara/gitreins/.coding-hermes/board",
+    "message": ""
+   },
+   "warm_s": [
+    1.591,
+    0.571,
+    0.516
+   ]
+  },
+  "verdicts": {
+   "status": 200,
+   "s": 0.154,
+   "count": 652,
+   "task_ids_sample": [
+    "DF-001-fix",
+    "DF-003",
+    "DF-006",
+    "DF-007",
+    "DF-008",
+    "DF-009"
+   ],
+   "first": {
+    "date": "2026-06-21",
+    "hash": "04286782",
+    "task_id": "qc-config-priority",
+    "title": "Config loading follows documented priority chain",
+    "passed": true,
+    "n_criteria": 5,
+    "tier1_passed": true
+   },
+   "last": null
+  },
+  "tasks": {
+   "status": 200,
+   "count": 713,
+   "s": 0.226
+  },
+  "html": {
+   "status": 200,
+   "bytes": 14185,
+   "s": 0.008,
+   "title_has_operator": false
+  },
+  "exit_code": -15,
+  "port_open_after_stop": false,
+  "stdout_text": "",
+  "stderr_text": ""
+ }
+]

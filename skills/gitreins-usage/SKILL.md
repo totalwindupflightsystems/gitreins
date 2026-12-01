@@ -1230,3 +1230,38 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
     scripting, treat questions naming excluded paths as out-of-scope for the
     gate until the row adds a `named_excluded_paths` disclosure.
 
+## 2026-11-30 fire-6 addendum — `serve --repo` and the record census (same tick)
+
+39. **`gitreins serve --repo <dir>` is the supported way to browse another
+    checkout, and it really repoints the data source — not just the UI.**
+    Verified on 0.22.0 from a cwd whose own history holds 652 records, against
+    a 139-record clone: total came back 137 (the clone's), `/api/tasks` came
+    back the clone's board, and the control run without `--repo` still showed
+    652. Accepted shapes: the work-tree root, any path *inside* it (normalised
+    to the root), and a plain non-git directory that merely holds
+    `.gitreins/history` (that last one renders with
+    `stats.board.configured:false` + a "fleet board not configured" message and
+    `/api/tasks` 200 `[]` — expected, not a bug). `--repo <missing>` exits 2
+    before binding (`error: --repo is not a directory: …`), and `--port 0`
+    prints the port it actually bound.
+
+40. **Do not trust the viewer's total as a record count for records you care
+    about (JVIEW-010).** `serve` only lists history directories whose *name* is
+    4-16 lowercase hex chars (`serve.py:82`, scan `:415-431`, detail `:447`).
+    A lane that preserves a run by renaming its directory — e.g.
+    `3402865f-token-cap-partial`, `29dedd97-canonical` — silently drops that
+    record: it never appears in the list, and `/api/verdicts/<date>/<hash>`
+    404s it because the URL segment hits the same regex. Measured rate on this
+    host: 102 records hidden across 55 of 271 checkouts (45,771 on disk vs
+    45,669 served). When the count matters, reconcile before quoting:
+    `find <repo>/.gitreins/history -name verdict.json | wc -l` vs
+    `curl -s localhost:<port>/api/stats | jq .total` — a gap means records
+    exist that no URL can reach; open them on disk instead.
+
+41. **Evidence 404s usually mean an empty manifest, not a broken route.** Every
+    artifact named in a verdict's `declared[]` serves 200 with its byte count;
+    records whose manifest is `declared: []` only have `summary.md` and
+    `verdict.json` on disk, so `commit.patch` / `worktree.patch` legitimately
+    404. Check `declared` first, and do not read a traversal-shaped path's 400
+    as evidence of a routing fault — that is the guard working.
+

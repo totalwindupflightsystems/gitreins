@@ -1,0 +1,43 @@
+Exact commands behind this evidence bundle (fire 6 of tick
+gitreins-dogfood-2026-11-30-22-01-19).  Binary: /home/kara/gitreins/.venv/bin/gitreins
+(0.22.0 == repo == github/main 15206954).  Scratch root:
+/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6.  Host loadavg during the
+run: 48-57 on 16 cpus (noted, not a defect).
+
+# --- build an EXTERNAL checkout that carries a real verdict corpus -----------
+# operator has 139 verdict records under .gitreins/history (tracked in that repo)
+git clone --shared /home/kara/operator <scratch>/operator-ext
+# the clone's tracked history == the source's: same relative record list, same
+# sha256 for the first five verdict.json files, HEAD c2516401, tree clean.
+mkdir -p <scratch>/plain-history/.gitreins
+cp -a <scratch>/operator-ext/.gitreins/history <scratch>/plain-history/.gitreins/history
+
+# --- the documented "Browsing another project" contract ---------------------
+python3 <scratch>/probe_serve_external.py     # cases A-E, summary below
+python3 <scratch>/probe_reconcile.py          # 139-on-disk vs 137-served, detail/evidence
+python3 <scratch>/probe_evidence_route.py     # every DECLARED artifact must serve 200
+python3 <scratch>/census_hash_dirs.py         # population: 271 checkouts on this host
+
+# banner / --port 0 promise (the Popen captures lost it: stdout is block-buffered
+# when piped and the teardown SIGTERMs before a flush, so the banner was re-captured
+# with PYTHONUNBUFFERED=1)
+env PYTHONUNBUFFERED=1 timeout 6 /home/kara/gitreins/.venv/bin/gitreins serve \
+    --repo <scratch>/operator-ext --port 0
+
+# --- source repo untouched --------------------------------------------------
+find /home/kara/operator/.gitreins -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum
+# before: 80a900d84f5d8861fd8da78093bed56e4de4c88b45ccdba83ff21d18cc1fb308
+# after : 80a900d84f5d8861fd8da78093bed56e4de4c88b45ccdba83ff21d18cc1fb308
+
+# --- case summary (serve-external-summary.json is the machine copy) ---------
+# A --repo <root of external checkout>, cwd=/home/kara/gitreins (652-record repo):
+#   boot 0.853s, stats 200 total=137 passed=83 failed=54 resolution=0,
+#   repo=operator-ext, /api/tasks 88 rows, stats cold 0.300s warm 0.248/0.265/0.290
+# B --repo <path INSIDE it> (<ext>/cmd): normalised to the work-tree root,
+#   repo=operator-ext path=<ext>, total=137 (same corpus)
+# C --repo <plain non-git dir with .gitreins/history>: works, total=137,
+#   board.configured=false + message, /api/tasks 0 rows (documented shape)
+# D --repo <missing path>: exit 2, stderr "error: --repo is not a directory: <path>",
+#   port never bound
+# E control: no --repo, cwd=/home/kara/gitreins: total=652 passed=382 failed=259
+#   resolution=27, cold 1.492s warm 1.591/0.571/0.516  -> --repo isolates, no cwd leak

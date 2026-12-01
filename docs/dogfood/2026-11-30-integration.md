@@ -279,3 +279,75 @@ Evidence: `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire5/`
 (abstain cold/warm/granularity captures, `--json` verdict, config block, both
 MCP transcripts).
 
+## Fire 6 — `serve --repo` on another checkout, and the record census (same tick, 2026-11-30)
+
+The one documented serve surface fire 3 left un-driven: "Browsing another
+project" (`docs/judgment-viewer.md:22-71`). Driven against a real second
+checkout rather than a fixture — `/home/kara/operator` (139 verdict records,
+tracked `.gitreins/history`, HEAD `c2516401`), cloned with `--shared` into
+scratch so the source repo is never written. Every server below was launched
+from cwd `/home/kara/gitreins`, whose own history holds 652 records: any cwd
+leakage would have shown as the wrong total.
+
+**The contract holds, all four shapes.**
+
+| case | invocation | result |
+|---|---|---|
+| A root | `--repo <operator-ext>` | total **137** (83 pass / 54 fail), `/api/tasks` 88 rows, boot 0.853 s, stats 0.300 s cold / 0.248-0.290 s warm |
+| B path inside | `--repo <operator-ext>/engine` | identical 137, `repo` normalised to the work-tree root |
+| C plain non-git dir | `.gitreins/history` in a bare directory | browsable, 137 rows, `stats.board.configured:false` + `fleet board not configured` message, `/api/tasks` 200 `[]`, 139 usage judgements all unattributed |
+| D missing path | `--repo <does-not-exist>` | exit **2**, `error: --repo is not a directory: …`, `/health` never answered |
+| E control | no `--repo` (cwd gitreins) | total **652** / 382 pass / 259 fail / resolution 27, tasks 713, cold 1.492 s |
+
+`--port 0` also prints the real port it bound (`http://127.0.0.1:39527/`).
+The evidence route served every *declared* artifact 200 with plausible sizes
+(`patch` 35050 B, `worktree` 26620 B on `2026-11-30/ea239421`; 100219 B on the
+GR-214 record), `declared: []` records correctly expose only
+`summary.md`/`verdict.json`, and a traversal-shaped path returns 400. Negatives
+behave: `<date>/badhash` → 404 `{"error": "not found"}`, malformed route → 400.
+
+**What a real user cannot see (JVIEW-010, P3).** The corpus holds **139**
+verdict records; `/api/stats` reports **137** — and nothing anywhere says two
+were dropped. No `skipped` field on the stats object, no console line at boot,
+no UI text; the two records are also unaddressable by URL
+(`/api/verdicts/<date>/<hash>` → 404) because the name rule that filters the
+list also validates the detail route. Mechanism:
+`gitreins/serve.py:82 _HASH_RE = ^[a-f0-9]{4,16}$` gates the day scan
+(`_load_day_verdicts`, :415-431, `continue`s past non-hex names) and gates
+`load_verdict` (:447). The two hidden records are ordinary product-shaped
+verdicts — `2026-11-22/3402865f-token-cap-partial` (task `OPERATOR-046`,
+`passed:false`, ships `commit.patch` + `worktree.patch`) and
+`2026-11-28/29dedd97-canonical` (task `OPERATOR-026`, `passed:false`) — both
+`superseded_by: null`, so this is not supersession being hidden; it is a lane
+renaming a directory to preserve it, and the viewer reading the rename as
+"not a verdict".
+
+**Blast radius, measured.** Applying the viewer's own rule to every checkout on
+this host: 271 projects, **45,771** records on disk, **45,669** served, **102
+hidden across 55 projects** (gitreins 655/652, duckbrain 500/491, task-router
+365/358, musterflow 163/157, crier 661/658, hermes-dagger 802/801, warpfs
+458/454, terminal-jail 430/426, chimera-v2 449/448, operator 139/137). Skipping
+non-matching entries is *documented* (`judgment-viewer.md:210`, "never
+guessed"), and that is the right call; the defect is that the skip is silent
+and the count is presented as complete. Fix direction: an additive
+`skipped_records {count, names[]}` on `/api/stats` plus one visible line, or
+accept `<hash>-<slug>` as an addressable name — either way `total + skipped`
+must reconcile with disk.
+
+Judged **not** worth a row: external-browse latency (0.25-0.39 s stats on a
+15 MB corpus at loadavg ~50 — nothing a user feels; the O(history) rescan cost
+is already owned by fire 3's `PERF-4`), the plain-dir `configured:false` block
+(correct and self-explaining), and the 400/404 negatives (correct).
+
+Evidence: `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire6/`
+(`INDEX.md`, `serve-external-summary.json`, `A-root`..`E-default` stats,
+`reconcile-verdicts.json`, `hash-dir-census.json`, `evidence-route-probe.json`,
+`banner-port0.txt`, `commands.txt`).
+
+Install leg: not owed this fire — the product tree is byte-identical to fire 1's
+tested tree (`git diff --stat 9d9862db..HEAD` touches only `.coding-hermes/`,
+`docs/dogfood/`, `skills/`, `.gitreins/`), so fire 1's bunker battery
+(`~/.hermes/qa/evidence/gitreins/qa-20261130T223027Z`) still stands, and no
+SKIPPED-install row is filed.
+
+

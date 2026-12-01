@@ -1,0 +1,30 @@
+{
+ "total": 137,
+ "passed": 83,
+ "failed": 54,
+ "pass_rate": 61,
+ "resolution_records": 0,
+ "usage": {
+  "judgements": 98,
+  "verdicts": 137,
+  "unattributed": 39,
+  "tokens_in": 36103878,
+  "tokens_out": 651678,
+  "cache_read": 0,
+  "cache_write": 0,
+  "cost_usd": null,
+  "priced": 0,
+  "unpriced": 98,
+  "model": "deepseek-v4-flash",
+  "model_source": "config-default",
+  "prices_configured": false
+ },
+ "board": {
+  "configured": true,
+  "path": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext/.coding-hermes/board",
+  "message": ""
+ },
+ "repo": "operator-ext",
+ "path": "/home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext",
+ "generated": "2026-12-01 00:12 UTC"
+}

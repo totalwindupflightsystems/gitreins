@@ -1333,3 +1333,82 @@ Not driven: idle-host latency (loadavg 39-45 all night — the number stays unme
 external-repo serve case, the stderr-banner protocol question as a row. No code modified; no
 visibility/permission change; foreman not woken (row lands on an active board, cooldowns
 untouched per the 2026-09-09 fleet law).
+
+## 2026-11-30 — duplicate delivery 6 — `serve --repo` on another checkout + the record census (JVIEW-010)
+
+Census: 6 turn_context dispatches (17:01 / 17:33 / 17:49 / 18:38 / 18:54 / 19:07Z) of tick
+`gitreins-dogfood-2026-11-30-22-01-19`, all session ad4c4556 — this delivery is fire 6. Park
+re-checked at start: `gitreins-dogfood` enabled=true, cooldown_pin_s 259200 (API, 2026-11-16),
+disabled_at/by empty. Remote parity `HEAD...github/main` = `0 0` at `15206954`; product delta
+`9d9862db..HEAD` touches 48 files, all under `.coding-hermes/`, `docs/dogfood/`, `skills/`,
+`.gitreins/` — product tree byte-identical to fire 1's tested tree, so fire 1's bunker battery
+(`/home/kara/.hermes/qa/evidence/gitreins/qa-20261130T223027Z`) still stands and no SKIPPED-install
+row is owed. Prior-tick status reads `failed` for an infra reason (gateway POST 502, exec fallback
+disabled) while 8 commits / 3081 files landed — noted, not treated as a lane fault.
+
+Arm walked — the clause fire 5 left explicitly un-driven: the documented "Browsing another
+project" contract (`docs/judgment-viewer.md:22-71`). Real second checkout, not a fixture:
+`/home/kara/operator` (139 verdict.json records, tracked history, HEAD `c2516401`), cloned with
+`git clone --shared` into scratch (`~/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext`)
+so the source repo is never written; source `.gitreins` tree sha256 `80a900d8…` identical before
+and after. Every server launched from cwd `/home/kara/gitreins` (652 records) so cwd leakage
+would show as the wrong total — it never did:
+
+- A `--repo <clone root>` → total 137 (83 pass / 54 fail), `/api/tasks` 88 rows, boot 0.853 s,
+  stats 0.300 s cold / 0.248-0.290 s warm.
+- B `--repo <clone>/engine` → identical 137, `repo` normalised to the work-tree root.
+- C `--repo <plain non-git dir with .gitreins/history>` → browsable, 137 rows,
+  `stats.board.configured:false` + "fleet board not configured" message, `/api/tasks` 200 `[]`,
+  139 usage judgements all unattributed. Expected, filed nothing.
+- D `--repo <missing>` → exit 2, `error: --repo is not a directory: …`, `/health` never bound.
+- E control (no `--repo`) → 652 / 382 pass / 259 fail / resolution 27, tasks 713, cold 1.492 s.
+- `--port 0` prints the port it bound (`http://127.0.0.1:39527/`).
+- Evidence route: every artifact in a verdict's `declared[]` served 200 with matching bytes
+  (patch 35050 B + worktree 26620 B on `2026-11-30/ea239421`; 100219 B on GR-214); records with
+  `declared: []` hold only summary.md + verdict.json; traversal path → 400. No finding.
+
+Finding — JVIEW-010 (P3, minted via `board_next_id.py … JVIEW` → JVIEW-010, `grep -c` = 0 before
+filing, `boardctl create` + `validate` OK, row status pending): the record census is silent.
+Operator's history holds 139 verdict.json records; `/api/stats` reports 137, with no skipped field,
+no console line and no UI text — and the two missing records are unaddressable by URL
+(`/api/verdicts/<date>/<hash>` → 404). Mechanism: `gitreins/serve.py:82 _HASH_RE =
+^[a-f0-9]{4,16}$`; `_load_day_verdicts` (:415-431) `continue`s past any non-hex directory name
+(:423) and `load_verdict` (:447) applies the same regex to the URL segment, so one name rule both
+hides the row and 404s its detail. The two hidden records are full product-shaped verdicts —
+`2026-11-22/3402865f-token-cap-partial` (OPERATOR-046, passed:false, ships commit.patch +
+worktree.patch) and `2026-11-28/29dedd97-canonical` (OPERATOR-026, passed:false) — both
+`superseded_by: null`, so this is a lane renaming a directory to preserve it, read back as "not a
+verdict". Skipping non-matching entries is documented (`judgment-viewer.md:210`); the silence is
+the defect. Blast radius measured by applying the viewer's rule to every checkout on this host:
+271 projects, 45,771 records on disk, 45,669 served, 102 hidden across 55 projects (gitreins
+655/652, duckbrain 500/491, task-router 365/358, crier 661/658, hermes-dagger 802/801, operator
+139/137). Distinct from DF-GITREINS-POC-57-R2 (header vs tabs over the SAME records). Not a
+slip-through: no verdict ever graded a record census.
+
+Judged not worth a row: external-browse latency (0.25-0.39 s stats, 15 MB corpus, loadavg ~50 —
+nothing a user feels; O(history) rescan already owned by fire 3's PERF-4), the plain-dir
+`configured:false` block (correct, self-explaining), and the 400/404 negatives (correct).
+
+Rig notes (not product): my first detail probe used a nonexistent `id` key (real row keys are
+branch/date/hash/n_criteria/pass_class/passed/task_id/tier1_passed/title/worktree) and produced a
+false 404 — fixed before any finding was written; the reconcile probe raced its own bind once and
+was patched to tolerate connection errors.
+
+Board decay: the 7 rows from fires 1-5 re-censused — each pending exactly once, no drift. All
+servers stopped (SIGTERM, ports closed); host loadavg 48-57 on 16 cpus throughout.
+
+Left behind in-repo:
+- Evidence bundle `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire6/`
+  (INDEX.md, commands.txt, A-root..E-default stats, serve-external-summary.json,
+  reconcile-verdicts.json, hash-dir-census.json, evidence-route-probe.json, banner-port0.txt,
+  server stdout/stderr logs).
+- Board row JVIEW-010 (+ its task_created event); `boardctl validate` → RESULT: OK (pre-existing
+  warnings only).
+- `docs/dogfood/2026-11-30-integration.md` fire-6 section;
+  `docs/dogfood/diagnostics-2026-11-30.md` fire-6 anchors; `skills/gitreins-usage/SKILL.md`
+  items 39-41 (`--repo` shapes, record-census trap, evidence-404 = empty manifest).
+- DuckBrain record `/dogfood/2026-11-30/gitreins-dogfood-2026-11-30-22-01-19-fire6`, namespace
+  `coding-hermes`, verified on disk before this entry was written.
+
+No code modified; no visibility/permission change; foreman not woken (row lands on an active
+board, cooldowns untouched per the 2026-09-09 fleet law).

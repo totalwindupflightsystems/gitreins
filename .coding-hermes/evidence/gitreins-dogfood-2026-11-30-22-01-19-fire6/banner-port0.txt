@@ -1,0 +1,4 @@
+GitReins judgment browser: http://127.0.0.1:39527/
+repo: /home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext  (Ctrl-C to stop)
+scheduler project: (none - pass --project <name> to show ticks)
+board: /home/kara/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext/.coding-hermes/board

@@ -1,0 +1,30 @@
+{
+ "total": 652,
+ "passed": 382,
+ "failed": 259,
+ "pass_rate": 60,
+ "resolution_records": 27,
+ "usage": {
+  "judgements": 528,
+  "verdicts": 652,
+  "unattributed": 124,
+  "tokens_in": 409471615,
+  "tokens_out": 3123152,
+  "cache_read": 0,
+  "cache_write": 0,
+  "cost_usd": 0.014495,
+  "priced": 27,
+  "unpriced": 501,
+  "model": "",
+  "model_source": "mixed",
+  "prices_configured": false
+ },
+ "board": {
+  "configured": true,
+  "path": "/home/kara/gitreins/.coding-hermes/board",
+  "message": ""
+ },
+ "repo": "gitreins",
+ "path": "/home/kara/gitreins",
+ "generated": "2026-12-01 00:12 UTC"
+}

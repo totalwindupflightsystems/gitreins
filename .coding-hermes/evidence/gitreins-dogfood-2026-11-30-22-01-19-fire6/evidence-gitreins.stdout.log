@@ -1,0 +1,4 @@
+GitReins judgment browser: http://127.0.0.1:18792/
+repo: /home/kara/gitreins  (Ctrl-C to stop)
+scheduler project: (none - pass --project <name> to show ticks)
+board: /home/kara/gitreins/.coding-hermes/board

@@ -1,0 +1,237 @@
+{
+ "operator-ext": [
+  {
+   "record": "2026-11-30/ea239421",
+   "task_id": "OPERATOR-067",
+   "declared": [
+    "patch",
+    "worktree"
+   ],
+   "served": [
+    {
+     "name": "patch",
+     "status": 200,
+     "bytes": 35050
+    },
+    {
+     "name": "worktree",
+     "status": 200,
+     "bytes": 26620
+    }
+   ],
+   "dir_files": [
+    "commit.patch",
+    "summary.md",
+    "verdict.json",
+    "worktree.patch"
+   ],
+   "detail_s": 0.107
+  },
+  {
+   "record": "2026-11-30/edc3d22b",
+   "task_id": "OPERATOR-058",
+   "declared": [
+    "patch",
+    "worktree"
+   ],
+   "served": [
+    {
+     "name": "patch",
+     "status": 200,
+     "bytes": 32439
+    },
+    {
+     "name": "worktree",
+     "status": 200,
+     "bytes": 2433
+    }
+   ],
+   "dir_files": [
+    "commit.patch",
+    "summary.md",
+    "verdict.json",
+    "worktree.patch"
+   ],
+   "detail_s": 0.146
+  },
+  {
+   "record": "2026-11-30/f35f6207",
+   "task_id": "OPERATOR-071",
+   "declared": [],
+   "served": [],
+   "dir_files": [
+    "summary.md",
+    "verdict.json"
+   ],
+   "detail_s": 0.098
+  },
+  {
+   "record": "2026-11-30/f4958870",
+   "task_id": "OPERATOR-068-0228",
+   "declared": [],
+   "served": [],
+   "dir_files": [
+    "summary.md",
+    "verdict.json"
+   ],
+   "detail_s": 0.109
+  },
+  {
+   "record": "2026-11-30/f6871e42",
+   "task_id": "OPERATOR-073",
+   "declared": [
+    "patch",
+    "worktree"
+   ],
+   "served": [
+    {
+     "name": "patch",
+     "status": 200,
+     "bytes": 4286
+    },
+    {
+     "name": "worktree",
+     "status": 200,
+     "bytes": 2665
+    }
+   ],
+   "dir_files": [
+    "commit.patch",
+    "summary.md",
+    "verdict.json",
+    "worktree.patch"
+   ],
+   "detail_s": 0.103
+  },
+  {
+   "record": "2026-11-30/fbb494d8",
+   "task_id": "OPERATOR-071",
+   "declared": [],
+   "served": [],
+   "dir_files": [
+    "summary.md",
+    "verdict.json"
+   ],
+   "detail_s": 0.101
+  },
+  {
+   "traversal_probe": 400,
+   "body": "{\"error\": \"use /api/verdicts/<date>/<hash>\"}"
+  }
+ ],
+ "gitreins": [
+  {
+   "record": "2026-11-30/aabb62ed",
+   "task_id": "GR-214",
+   "declared": [
+    "patch"
+   ],
+   "served": [
+    {
+     "name": "patch",
+     "status": 200,
+     "bytes": 100219
+    }
+   ],
+   "dir_files": [
+    "commit.patch",
+    "summary.md",
+    "verdict.json"
+   ],
+   "detail_s": 0.265
+  },
+  {
+   "record": "2026-11-30/c48fff3b",
+   "task_id": "resolution",
+   "declared": [],
+   "served": [],
+   "dir_files": [
+    "summary.md",
+    "verdict.json"
+   ],
+   "detail_s": 0.419
+  },
+  {
+   "record": "2026-11-30/e248fa27",
+   "task_id": "resolution",
+   "declared": [],
+   "served": [],
+   "dir_files": [
+    "summary.md",
+    "verdict.json"
+   ],
+   "detail_s": 0.271
+  },
+  {
+   "record": "2026-11-30/e8210886",
+   "task_id": "INT-CI-20261129-01",
+   "declared": [
+    "patch"
+   ],
+   "served": [
+    {
+     "name": "patch",
+     "status": 200,
+     "bytes": 8568
+    }
+   ],
+   "dir_files": [
+    "commit.patch",
+    "summary.md",
+    "verdict.json"
+   ],
+   "detail_s": 0.289
+  },
+  {
+   "record": "2026-11-30/f8c039d7",
+   "task_id": "INT-CI-20261129-01",
+   "declared": [
+    "patch",
+    "worktree"
+   ],
+   "served": [
+    {
+     "name": "patch",
+     "status": 200,
+     "bytes": 8568
+    },
+    {
+     "name": "worktree",
+     "status": 200,
+     "bytes": 17673
+    }
+   ],
+   "dir_files": [
+    "commit.patch",
+    "summary.md",
+    "verdict.json",
+    "worktree.patch"
+   ],
+   "detail_s": 0.301
+  },
+  {
+   "record": "2026-11-30/fcfe9ea3",
+   "task_id": "INT-CI-20261129-01",
+   "declared": [
+    "patch"
+   ],
+   "served": [
+    {
+     "name": "patch",
+     "status": 200,
+     "bytes": 8568
+    }
+   ],
+   "dir_files": [
+    "commit.patch",
+    "summary.md",
+    "verdict.json"
+   ],
+   "detail_s": 0.308
+  },
+  {
+   "traversal_probe": 400,
+   "body": "{\"error\": \"use /api/verdicts/<date>/<hash>\"}"
+  }
+ ]
+}

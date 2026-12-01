@@ -188,4 +188,41 @@ at this evidence level. Idle-host latency samples were not captured.
   `docs/onboarding.md:170` and `docs/mcp-api.md:494`; the cited
   `jev-resolution-gate.md §9` exists (line 190, POC-35 fixed).
 
+## Fire 6 anchors (2026-11-30, same tick)
+
+- Why two of operator's 139 records never render: `gitreins/serve.py:82`
+  `_HASH_RE = ^[a-f0-9]{4,16}$`; `serve.py:415-431 _load_day_verdicts`
+  `continue`s past any day subdirectory whose name fails it (`:423`), and
+  `serve.py:447 load_verdict` applies the same regex to the URL segment, so the
+  same rule both hides the row and 404s its detail. Contrast
+  `docs/judgment-viewer.md:210` "Unparseable or non-matching entries are
+  skipped, never guessed" — the skip is documented, the silence is not.
+- Census arithmetic (evidence `reconcile-verdicts.json`): disk
+  `find <repo>/.gitreins/history -name verdict.json` = 139; served
+  `curl /api/stats | .total` = 137 = `passed 83 + failed 54`; the two missing
+  are `2026-11-22/3402865f-token-cap-partial` and
+  `2026-11-28/29dedd97-canonical`, both `"superseded_by": null`,
+  `passed: false`, full verdict shape. Served-but-not-on-disk = `[]`.
+- Fleet census (`hash-dir-census.json`): 271 checkouts scanned, 45,771
+  `verdict.json` on disk vs 45,669 served by the regex rule, 102 hidden in 55
+  projects. Per-project samples: gitreins 655/652/3, duckbrain 500/491/9,
+  task-router 365/358/7, musterflow 163/157/6, operator 139/137/2.
+- `--repo` contract raw captures: `A-root.stats.json` (137),
+  `B-inside.stats.json` (137, path normalised), `C-plain.stats.json` (137,
+  `board.configured:false`), `D-missing.{stdout,stderr}` (exit 2, no bind),
+  `E-default.stats.json` (652 — proves no cwd leakage into A/B/C),
+  `banner-port0.txt` (`--port 0` → `http://127.0.0.1:39527/`).
+- Evidence-route control (`evidence-route-probe.json`): every artifact listed
+  in a verdict's `declared[]` served 200 with matching byte counts; records
+  with `declared: []` hold only `summary.md` + `verdict.json`; traversal path
+  → 400 `{"error": "use /api/verdicts/<date>/<hash>/<artifact>"}`. No finding.
+- Perf sanity, not filed: `/api/stats` 0.300 s cold / 0.248-0.290 s warm on the
+  139-record clone, boot 0.853 s, at loadavg 48-57 on 16 cpus. Fire 3's PERF-4
+  already owns the full-history rescan cost.
+- Source-repo immutability: `/home/kara/operator/.gitreins` tree sha256
+  `80a900d8…` before and after; the corpus came from
+  `git clone --shared /home/kara/operator` in
+  `~/.hermes/cache/scratch/gitreins-dogfood-fire6/operator-ext`
+  (139 records, 15 MB, 5/5 sampled verdicts byte-identical).
+
 
