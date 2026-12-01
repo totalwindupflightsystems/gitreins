@@ -672,13 +672,30 @@ class Judge:
             # 76 of 297 stored passes carried zero per-criterion items, so a
             # COMPLETE with no evidence is not a pass here (and the missing
             # criteria are named in the summary a reader sees).
-            from engine.gate import check_coverage, ungraded_note, verdict_is_passing
+            from engine.gate import (
+                check_coverage,
+                tier2_provider_fault,
+                ungraded_arms_infra_only,
+                ungraded_note,
+                verdict_is_passing,
+            )
 
             coverage = check_coverage(tier2, task.criteria)
             note = ungraded_note(coverage)
             if note:
                 tier2.summary = f"{tier2.summary}\n{note}".strip()
             result.passed = verdict_is_passing(tier2, task.criteria)
+            if not result.passed and ungraded_arms_infra_only(
+                tier2, coverage, tier2_provider_fault(tier2)
+            ):
+                # DF-CRIER-529: an ungraded arm caused by the LLM provider
+                # failing to serve the run (429/503) is infrastructure, not a
+                # verdict about the code — the legacy path gets the same
+                # relief the pipeline path does. The arm stays named in the
+                # summary note above, and the criteria ride the result so the
+                # gate's pass-class scan still degrades this record.
+                result.passed = True
+                result.ungraded_criteria = list(coverage.ungraded)
             result.verdict = tier2
             # REVIEW-GITREINS-030: the legacy path has no pipeline stages, so
             # the client identity rides on the result itself — persisted as a
@@ -1011,6 +1028,10 @@ class JudgeResult:
         self.review_scope: str | None = None
         self.scope_excludes: list[str] = []
         self.quality_snapshot = tier1.extra.get("quality_snapshot") if tier1 else None
+        # DF-CRIER-529: criteria the legacy-path infra relief judged no grade
+        # for (the provider 429/503 class) — set only when the relief fires;
+        # empty so pass_class's ungraded-arms scan reads every other shape.
+        self.ungraded_criteria: list[str] = []
 
     def _degraded_lane_reasons(self) -> list[str]:
         """``gate=reason`` for every gate that did no work this run.

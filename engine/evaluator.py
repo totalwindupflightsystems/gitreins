@@ -791,8 +791,11 @@ def _parse_not_reviewed(data: dict[str, Any]) -> NotReviewed | None:
 # DF-GITREINS-POC-14: the summary prefix the evaluator writes when it cannot
 # reach the provider at all. A verdict carrying it judged NOTHING — the work
 # was never read — so `task complete` matches this marker to print the
-# recovery path instead of leaving a bare FAIL behind.
-LLM_FAILURE_SUMMARY_PREFIX = "Evaluator error: LLM call failed:"
+# recovery path instead of leaving a bare FAIL behind. Canonical definition
+# lives in engine.gate (DF-CRIER-529: the gate keys on the same marker to
+# classify infra-caused ungraded arms); re-exported here so every existing
+# importer (engine.judge, gitreins.cli, tests) keeps its import path.
+from engine.gate import LLM_FAILURE_SUMMARY_PREFIX  # noqa: E402,F401
 
 # GR-198: the JSON-only nudge appended to the grading conversation when the
 # first verdict reply cannot be parsed. The retry is bounded to exactly ONE

@@ -302,6 +302,13 @@ class StageResult:
     # is read, not only inside ``steps[].data``. Absent (never an empty list)
     # when coverage is complete, keeping the historical shape byte-identical.
     ungraded_criteria: list[str] = field(default_factory=list)
+    # DF-CRIER-529: the machine-readable arm table, folded from the step data
+    # onto the stage dict the same way — one entry per task criterion with a
+    # graded / failed / ungraded / not_verifiable status (its ungraded cause
+    # distinguishing a provider 429/503 fault from a judge omission). Absent
+    # (never an empty list) when every criterion was graded, keeping the
+    # historical shape byte-identical.
+    coverage_arms: list[dict[str, Any]] = field(default_factory=list)
     # GR-235: the fix-verification stage's per-finding dispositions, folded
     # from the step data onto the stage dict the same way — a reader of
     # ``stages.fix_verification`` in verdict.json must not have to walk
@@ -349,6 +356,11 @@ class StageResult:
             # a reader of ``stages.tier2`` must not have to walk
             # ``steps[].data`` to learn WHY a verdict failed.
             d["ungraded_criteria"] = list(self.ungraded_criteria)
+        if self.coverage_arms:
+            # DF-CRIER-529: the arm table rides flat beside the named gap, so
+            # ``stages.tier2`` answers "which arm, and was it infrastructure?"
+            # without walking ``steps[].data``.
+            d["coverage_arms"] = [dict(arm) for arm in self.coverage_arms if isinstance(arm, dict)]
         if self.tier2_outcome:
             # TRBL-135 (AC2): flat like the folds above — the timeout is
             # named where ``stages.tier2`` is read, not only inside the step.
@@ -454,6 +466,26 @@ def _fold_step_ungraded_criteria(stage: StageResult) -> None:
             folded = [str(c) for c in ungraded]
     if folded:
         stage.ungraded_criteria = folded
+
+
+def _fold_step_coverage_arms(stage: StageResult) -> None:
+    """Lift one ai_eval step's ``coverage_arms`` onto the STAGE result.
+
+    DF-CRIER-529: the machine-readable arm table (graded / failed / ungraded /
+    not_verifiable, with the ungraded cause) lives at ``stages.<id>``
+    in verdict.json exactly where the GR-196 ``ungraded_criteria`` fold puts
+    the named gap — a foreman answers "which arm is it" without walking
+    ``steps[].data``. Nothing is folded when no step carried an ungraded arm,
+    so a fully graded stage serializes byte-identically.
+    """
+    folded: list[dict[str, Any]] = []
+    for step in stage.steps:
+        data = step.data if isinstance(step.data, dict) else {}
+        arms = data.get("coverage_arms")
+        if isinstance(arms, list) and arms:
+            folded = [dict(arm) for arm in arms if isinstance(arm, dict)]
+    if folded:
+        stage.coverage_arms = folded
 
 
 # ── GR-235: the fix-verification stage ──────────────────────────────────────
@@ -1449,6 +1481,7 @@ class Pipeline:
         result.summary = self._summarize_stage(result)
         _fold_step_provenance(result)
         _fold_step_ungraded_criteria(result)
+        _fold_step_coverage_arms(result)
         _fold_step_dispositions(result)
         _fold_step_tier2_outcome(result)
         _fold_step_context_stats(result)
@@ -1492,6 +1525,7 @@ class Pipeline:
         result.summary = step_result.output or step_result.error
         _fold_step_provenance(result)
         _fold_step_ungraded_criteria(result)
+        _fold_step_coverage_arms(result)
         _fold_step_dispositions(result)
         _fold_step_tier2_outcome(result)
         _fold_step_context_stats(result)
@@ -1867,12 +1901,16 @@ class Pipeline:
             # are named in the step output a reader sees.
             from engine.gate import (
                 check_coverage,
+                coverage_arms,
+                tier2_provider_fault,
+                ungraded_arms_infra_only,
                 ungraded_note,
                 verdict_is_passing,
                 verdict_outcome,
             )
 
             coverage = check_coverage(verdict, task.get("criteria"))
+            provider_fault = tier2_provider_fault(verdict)
             passed = verdict_is_passing(verdict, task.get("criteria"))
             if passed and verdict_outcome(verdict) == "INCOMPLETE":
                 # GR-233: four PASS items with complete task-criterion coverage
@@ -1883,6 +1921,17 @@ class Pipeline:
                 verdict.summary = (
                     f"All {len(coverage.graded)} task criteria were graded and passed."
                 )
+            if not passed and ungraded_arms_infra_only(verdict, coverage, provider_fault):
+                # DF-CRIER-529: the provider could not serve a grade (429/503
+                # mid-run), every grade the run DID make passed, and nothing
+                # graded a miss — the ungraded arms are infrastructure, not a
+                # verdict about the code. A fully satisfied task must not read
+                # overall FAIL while the lane is degraded. The arm stays
+                # VISIBLE and NAMED: the coverage note below, the
+                # ``ungraded_criteria`` fold and the ``coverage_arms`` status
+                # table all persist it; only the verdict classification
+                # changes (``pass_class`` degrades via the gate).
+                passed = True
 
             from engine.evaluator import item_glyph
 
@@ -1933,6 +1982,17 @@ class Pipeline:
                     # failed step. Absent when coverage is complete, keeping the
                     # historical shape for a fully graded verdict.
                     **({"ungraded_criteria": list(coverage.ungraded)} if coverage.ungraded else {}),
+                    # DF-CRIER-529: the machine-readable arm table one entry per
+                    # task criterion (graded / failed / ungraded / not_verifiable;
+                    # ungraded entries carry a cause distinguishing a provider
+                    # 429/503 fault from a judge omission). Present only when an
+                    # arm went ungraded, so fully graded verdicts keep the
+                    # historical byte-identical shape.
+                    **(
+                        {"coverage_arms": coverage_arms(coverage, provider_fault)}
+                        if coverage.ungraded
+                        else {}
+                    ),
                     # REVIEW-GITREINS-030: persisted with the verdict so judge
                     # provenance is attributable in verdict.json; absent (not
                     # null) when the client carries no identity fields.

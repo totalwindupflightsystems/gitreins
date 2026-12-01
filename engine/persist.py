@@ -1291,6 +1291,17 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
     if isinstance(_ungraded, list) and _ungraded:
         verdict_data["ungraded_criteria"] = list(_ungraded)
 
+    # DF-CRIER-529: the machine-readable arm table rides the top level the
+    # same way the GR-196 fold does — every task criterion with a
+    # graded / failed / ungraded / not_verifiable status, its ungraded cause
+    # naming infrastructure (the judge's provider 429/503) versus a judge
+    # omission. Sourced from the same stage dict (one source of truth), and
+    # absent — never an empty list — when nothing was ungraded, keeping the
+    # pre-change serialized shape byte-identical for fully graded verdicts.
+    _arms = _tier2_stage.get("coverage_arms") if isinstance(_tier2_stage, dict) else None
+    if isinstance(_arms, list) and _arms:
+        verdict_data["coverage_arms"] = [dict(arm) for arm in _arms if isinstance(arm, dict)]
+
     # GR-195: the judge's execution transcript — the in-run tool record the
     # AgenticEvaluator kept (GR-179), converted and capped by
     # ``tool_calls_transcript`` — persists under the tier2 stage so a judged

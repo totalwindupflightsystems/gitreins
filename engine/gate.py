@@ -60,6 +60,29 @@ STATUS_NOT_VERIFIABLE = "NOT_VERIFIABLE"
 #: criteria ("c1" vs "c10") match by exact text only.
 _PREFIX_MIN_CHARS = 10
 
+#: DF-CRIER-529: the summary marker the evaluator writes when the LLM provider
+#: itself could not serve the run (429/503 after retries, transport outage,
+#: refused credential). Canonical definition lives here so the gate can key on
+#: it without importing the evaluator; engine.evaluator re-exports the same
+#: name and gitreins.cli matches it as a substring inside ``result.summary``.
+LLM_FAILURE_SUMMARY_PREFIX = "Evaluator error: LLM call failed:"
+
+#: DF-CRIER-529: machine-readable statuses for the coverage-arm table. One arm
+#: per task criterion: ``graded`` = the item grading it exists and passed,
+#: ``failed`` = the grade exists and is a miss (including NOT_VERIFIABLE, which
+#: also carries its own ``not_verifiable`` status), ``ungraded`` = no grade
+#: could be produced (judge omission or provider 429/503).
+ARM_STATUS_GRADED = "graded"
+ARM_STATUS_UNGRADED = "ungraded"
+ARM_STATUS_FAILED = "failed"
+ARM_STATUS_NOT_VERIFIABLE = "not_verifiable"
+
+#: DF-CRIER-529: WHY a criterion went ungraded. ``provider_fault`` = the tier-2
+#: run ended on the evaluator's LLM-failure summary marker (infrastructure);
+#: ``not_graded`` = the judge simply never graded it — a genuine coverage gap.
+ARM_CAUSE_PROVIDER_FAULT = "provider_fault"
+ARM_CAUSE_NOT_GRADED = "not_graded"
+
 #: Env var carrying the owner's tier-1-only merge waiver token. Takes
 #: precedence over ``gate.tier2_waiver`` in ``.gitreins/config.yaml``. Never
 #: read from a commit message: the author controls that text.
@@ -227,18 +250,31 @@ def pass_class(source: object) -> str:
     summary text) also classifies ``degraded`` whenever it would otherwise
     read ``judged`` — a partial run is not a judged pass, whatever the Tier 2
     artifacts say. Same precedence rules as GR-240.
+
+    DF-CRIER-529: a record whose tier-2 coverage left task criteria ungraded
+    (the ``ungraded_criteria`` / ``coverage_arms`` folds) joins the same
+    ``degraded`` class — grades without full coverage are a partial judged
+    pass, never a clean one.
     """
     explicit = _field(source, "pass_class", None)
     if explicit == PASS_CLASS_JUDGED:
         if not has_tier2_artifact(source):
             return PASS_CLASS_UNVERIFIED
-        if _reviewer_never_reported(source) or _graded_stage_skipped(source):
+        if (
+            _reviewer_never_reported(source)
+            or _graded_stage_skipped(source)
+            or _ungraded_coverage_arms(source)
+        ):
             return PASS_CLASS_DEGRADED
         return PASS_CLASS_JUDGED
     if explicit in (PASS_CLASS_TIER1_ONLY, PASS_CLASS_UNVERIFIED):
         return str(explicit)
     if has_tier2_artifact(source):
-        if _reviewer_never_reported(source) or _graded_stage_skipped(source):
+        if (
+            _reviewer_never_reported(source)
+            or _graded_stage_skipped(source)
+            or _ungraded_coverage_arms(source)
+        ):
             return PASS_CLASS_DEGRADED
         return PASS_CLASS_JUDGED
     return PASS_CLASS_TIER1_ONLY
@@ -501,6 +537,104 @@ def ungraded_note(coverage: Coverage) -> str:
     if coverage.complete:
         return ""
     return f"Coverage FAILED — {coverage.reason}"
+
+
+# ── DF-CRIER-529: machine-readable coverage arms ────────────────────────────
+
+
+def tier2_provider_fault(verdict: object) -> bool:
+    """True when the tier-2 run ended on an infrastructure fault.
+
+    The evaluator writes ``LLM_FAILURE_SUMMARY_PREFIX`` into the verdict
+    summary for every exit where the provider itself could not serve the call
+    (429/503 after retries, transport outage, refused credential) — the same
+    marker ``gitreins`` ``task complete`` already matches. Substring match, so
+    a partial verdict that inherits the marker still reads as a fault.
+    """
+    summary = str(_field(verdict, "summary", "") or "")
+    return LLM_FAILURE_SUMMARY_PREFIX in summary
+
+
+def coverage_arms(coverage: Coverage, provider_fault: bool = False) -> list[dict[str, Any]]:
+    """One arm dict per task criterion, with a machine-readable status.
+
+    Built only for records whose coverage is short (a caller passes nothing
+    when ``coverage.complete``): the graded/failed arms name each criterion the
+    tier-2 run DID settle, so an ungraded arm never has to be read against
+    guesswork about what the run actually graded. Ungraded arms carry a
+    ``cause`` distinguishing an infrastructure fault from a judge omission.
+    """
+    arms: list[dict[str, Any]] = []
+    for criterion in coverage.criteria:
+        if criterion in coverage.ungraded:
+            arms.append(
+                {
+                    "criterion": criterion,
+                    "status": ARM_STATUS_UNGRADED,
+                    "cause": ARM_CAUSE_PROVIDER_FAULT if provider_fault else ARM_CAUSE_NOT_GRADED,
+                }
+            )
+        elif criterion in coverage.not_verifiable:
+            arms.append({"criterion": criterion, "status": ARM_STATUS_NOT_VERIFIABLE})
+        elif criterion in coverage.failing:
+            arms.append({"criterion": criterion, "status": ARM_STATUS_FAILED})
+        else:
+            arms.append({"criterion": criterion, "status": ARM_STATUS_GRADED})
+    return arms
+
+
+def ungraded_arms_infra_only(verdict: object, coverage: Coverage, provider_fault: bool) -> bool:
+    """The DF-CRIER-529 exception: every miss is an infra-caused ungraded arm.
+
+    True when the provider fault marker is on the run, at least one coverage
+    arm went ungraded, and NOTHING was graded a miss (no FAIL, no
+    NOT_VERIFIABLE, no item below PASS). Only this class flips the overall
+    verdict from FAIL to pass — a genuinely failed grade still forces FAIL,
+    and a coverage gap without the fault marker stays a fail too.
+    """
+    if not provider_fault or coverage.failing or coverage.not_verifiable:
+        return False
+    return bool(coverage.ungraded) and all(
+        _status_of(item) == "PASS" for item in verdict_items(verdict)
+    )
+
+
+def _ungraded_coverage_arms(source: object) -> list[str]:
+    """Criteria a record's tier-2 coverage never graded (GR-232-style scan).
+
+    Reads the same tolerant record shapes ``pass_class`` reads: the record and
+    its pipeline result are checked for the top-level ``ungraded_criteria`` /
+    ``coverage_arms`` folds (DF-CRIER-529) and every stage dict under
+    ``stages`` for the stage-level folds. Empty when the tier-2 evidence
+    settled every criterion.
+    """
+    for candidate in (source, _field(source, "pipeline_result", None)):
+        if candidate is None:
+            continue
+        ungraded = _field(candidate, "ungraded_criteria", None)
+        if isinstance(ungraded, (list, tuple)) and ungraded:
+            return [str(c) for c in ungraded]
+        arms = _field(candidate, "coverage_arms", None)
+        if isinstance(arms, (list, tuple)):
+            return [
+                str(arm.get("criterion", ""))
+                for arm in arms
+                if isinstance(arm, Mapping) and arm.get("status") == ARM_STATUS_UNGRADED
+            ]
+        stages = _field(candidate, "stages", None)
+        if isinstance(stages, Mapping):
+            for stage in stages.values():
+                stage_ungraded = _field(stage, "ungraded_criteria", None)
+                if isinstance(stage_ungraded, (list, tuple)) and stage_ungraded:
+                    return [str(c) for c in stage_ungraded]
+                stage_arms = _field(stage, "coverage_arms", None)
+                if isinstance(stage_arms, (list, tuple)):
+                    return [
+                        str(arm.get("criterion", ""))
+                        for arm in stage_arms
+                        if isinstance(arm, Mapping) and arm.get("status") == ARM_STATUS_UNGRADED
+                    ]
+    return []
 
 
 # ── GR-178: merge recommendation ────────────────────────────────────────────
