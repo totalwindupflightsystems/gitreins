@@ -119,6 +119,33 @@ every verdict:
 A tier1-only close therefore reports `pass_class=tier1-only` in the verdict
 record and in every machine-readable status dict.
 
+### The owner Tier-2 waiver: `GITREINS_TIER2_WAIVER` / `gate.tier2_waiver`
+
+A `tier1-only` record can be merged past a judge gate only by the repository
+owner — the author cannot mint the waiver. `engine/gate.py::configured_waiver`
+reads the token from the `GITREINS_TIER2_WAIVER` environment variable first,
+then from `gate.tier2_waiver` under `.gitreins/config.yaml`. **The environment
+variable wins over the config key** when both are set; an empty or
+whitespace-only value counts as unset. The waiver is deliberately not read from
+the commit message, a trailer, or the verdict — all three are
+author-controlled, and the point of the waiver is that the author cannot mint
+it.
+
+The verdict never stores the token. When a waiver is present at run time the
+verdict records only its SHA-256 digest as `tier2_waiver_digest`
+(`engine/persist.py` writes it via `engine/gate.py::waiver_digest`), so a
+reader who holds the token can hash it and confirm the waiver that was
+consumed, while the repository never carries the secret itself.
+
+The limit is the whole point: the waiver satisfies a judge-gated merge for a
+`tier1-only` record and nothing else. It is **never a judged PASS** —
+`pass_class` stays `tier1-only` in the verdict and in every machine-readable
+status dict, and the gate keys on `pass_class`, never on the waiver value.
+`engine/gate.py::waiver_satisfied` requires both halves: a verdict that records
+a digest AND a token currently configured for that workdir. A newly configured
+token does not retroactively waive an older verdict, and removing the token
+stops satisfying one it once matched.
+
 ### Async quality producers are accounted for (TRBL-135)
 
 A judge configured with `quality.*` can detach the repo's producer
