@@ -1,0 +1,20 @@
+# Commands used for the duplicate-fire receipt (read-only except records)
+
+date -u +%Y-%m-%dT%H:%M:%SZ
+git -C /home/kara/gitreins fetch --quiet github main
+git -C /home/kara/gitreins status --porcelain
+git -C /home/kara/gitreins rev-parse HEAD
+git -C /home/kara/gitreins rev-parse github/main
+git -C /home/kara/gitreins log -3 --oneline --decorate
+git -C /home/kara/gitreins show --stat --oneline --summary HEAD
+git -C /home/kara/gitreins diff --stat 0c513d01..HEAD -- engine gitreins gitreins_mcp tests pyproject.toml setup.cfg Makefile action.yml .github
+git -C /home/kara/gitreins diff --name-only 50774fa4..HEAD
+sqlite3 -readonly /home/kara/.hermes/scheduler.db "select name,enabled,cooldown_pin_s,disabled_at,disabled_by from projects where name='gitreins-dogfood';"
+sqlite3 -readonly /home/kara/.hermes/state.db "select rowid,datetime(timestamp,'unixepoch'),role,substr(replace(content,char(10),' '),1,120) from messages where role='user' and content like '%gitreins-dogfood-2026-12-01-04-40-53%' order by timestamp;"
+grep 'gitreins-dogfood-2026-12-01-04-40-53' /home/kara/.hermes/logs/agent.log
+jq -r 'select(.id=="DF-GITREINS-MCP-1" or .id=="DF-GITREINS-MCP-2") | [.id,.status,.worker_status,(.worktree//"null"),(.branch//"null"),.created_at] | @tsv' /home/kara/gitreins/.coding-hermes/board/tasks.jsonl
+jq -s '{rows:length,duplicate_ids:([.[].id]|group_by(.)|map(select(length>1)|.[0]))}' /home/kara/gitreins/.coding-hermes/board/tasks.jsonl
+grep 'DF-GITREINS-MCP-1' /home/kara/gitreins/.coding-hermes/board/events.jsonl
+grep 'DF-GITREINS-MCP-2' /home/kara/gitreins/.coding-hermes/board/events.jsonl
+sha256sum /home/kara/gitreins/.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/evidence.jsonl
+wc -l /home/kara/gitreins/.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/evidence.jsonl

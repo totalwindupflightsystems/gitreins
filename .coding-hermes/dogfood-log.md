@@ -1757,3 +1757,57 @@ d440e674-3ef5-4409-b3de-94304ed45dfc), verified on disk in
 ~/duckbrain/namespaces/coding-hermes/event/2026-12/ (id and key one match each) before this
 entry was written. No code was changed by this lane; no visibility or permission change; no
 credential minted; no secret material committed.
+
+<!-- dogfood-entry-marker: gitreins-dogfood-2026-12-01-04-40-53-dupe2-20261201T0553Z -->
+## 2026-12-01 - duplicate delivery 2 - records-only receipt (fire 1 verified)
+
+Scheduler label: gitreins-dogfood-2026-12-01-04-40-53. Census: 2 distinct inbound timestamps
+in state.db for this exact tick (04:40:58Z and 05:28:31Z, session a3255ce2, api_server); the
+messages table stores each timestamp twice, so the distinct-timestamp count is 2, and
+agent.log carries the 05:28:35Z turn_context. The entry below this one says "Census: 1
+turn_context delivery" — true when fire 1 wrote it, superseded by this entry, and left
+unchanged as a records correction. This delivery is fire 2.
+
+The MCP consumer arm was NOT re-walked. Fire 1's arm is committed at 88eec061 and its
+DuckBrain receipt is /dogfood/2026-12-01/gitreins-dogfood-2026-12-01-04-40-53
+(d440e674-3ef5-4409-b3de-94304ed45dfc). Product delta is empty:
+
+- receipt written at HEAD == github/main == 50774fa4; at close HEAD == github/main ==
+  c103d24f.
+- c103d24f adds only the two .coding-hermes/waves/gitreins-foreman-*.json manifests (+84);
+  git diff --name-only 50774fa4..c103d24f = those two files.
+- git diff --stat 0c513d01..HEAD over engine, gitreins, gitreins_mcp, tests, pyproject.toml,
+  setup.cfg, Makefile, action.yml and .github is empty.
+- working tree: only untracked .vfs/; no tracked changes.
+
+Re-proven at c103d24f, not inherited: DF-GITREINS-MCP-1 and DF-GITREINS-MCP-2 each appear
+exactly once in the committed board, still pending with worker_status pending, worktree null
+and branch null, created 2026-12-01T05:17:11Z; their paired task_created events are
+1794171000000000320/321. Board is 720 rows with 0 duplicate task ids. The source anchors stand
+on the unchanged tree: server.py:1647-1651 has no ping branch; :872-903 loads the repo guard
+config for guard.run but :1116/:1280 construct Judge without it; docs/mcp-api.md:545 is the
+-32601 row and :573-575 is the unconditional guard-config sentence DF-GITREINS-MCP-2
+contradicts.
+
+Install leg: COVERED, not silently skipped. The fire-5 battery ledger remains intact at
+.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/evidence.jsonl
+(29 rows, sha256 cea4327bb410256adb15c5e59ebd75fd6c2120a0a06315c846534372214053f6; fresh-install,
+lint, serial tests and upgrade OK). The install surface is byte-identical from the battery tree
+d8404673 to this tip, so no fresh battery ran and no SKIPPED-install-bunker row is owed.
+
+Perf (Step 2b): not re-measured on a byte-identical product tree. Fire 1's numbers still
+describe the code: boot-to-ack 676 ms cold / 291 ms warm; tools.list 0.31 ms; task.create
+10-27 ms; task.start 5-19 ms. Nothing user-noticeable; no PERF row, and filing one would
+devalue the real rows.
+
+Verdict: PROMISING-BUT-ROUGH for the MCP surface, unchanged. Zero rows filed, zero closed,
+zero dispatched, WAVE_BUDGET 2 unused. Foreman not woken (wave gitreins-foreman-2026-12-01-05-13-20
+was live); cooldowns untouched.
+
+Records-only trace before this entry: DuckBrain receipt
+/dogfood/2026-12-01/gitreins-dogfood-2026-12-01-04-40-53-fire2 (namespace coding-hermes,
+id e33e42e3-d8b9-42a5-846d-9976b6aeba7a), verified by exact-key recall and on disk in
+~/duckbrain/namespaces/coding-hermes/event/2026-12/current.jsonl. New evidence bundle:
+.coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53-fire2/ (INDEX.md, commands.txt).
+No code was changed by this lane; no visibility or permission change; no credential minted; no
+secret material committed.
