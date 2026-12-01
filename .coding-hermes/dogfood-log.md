@@ -1872,3 +1872,72 @@ coding-hermes, id 85c4bf5d-702a-441d-a3f2-19963f088fec), written before this ent
 on disk in ~/duckbrain/namespaces/coding-hermes/event/2026-12/current.jsonl (key and id one
 match each). No code was changed by this lane; no visibility or permission change; no credential
 minted; no secret material committed.
+
+<!-- dogfood-entry-marker: dupe4-20261201T0622Z -->
+## 2026-12-01 - duplicate delivery 4 - records-only receipt (fires 1-3 verified)
+
+Scheduler label: gitreins-dogfood-2026-12-01-04-40-53. Dispatch census (`agent.turn_context`,
+history=0, platform=api_server, session a3255ce2-5260-4c29-ac62-e5fafbe5d6c0 for all four):
+2026-11-30 23:41:00, 2026-12-01 00:28:35, 01:02:45, 01:14:15 host-local (-05) = 4 distinct
+deliveries; this delivery is fire 4 (the 01:14:15 turn). Fires 1-3's entries said 1, 2 and 3 —
+each true at its own tip, left unchanged.
+
+Parity/delta, measured before any product contact: `git fetch github main`; HEAD == github/main
+== 70c25759 (`git rev-list --left-right --count HEAD...github/main` = `0 0`). The SHIPPING
+surface is unchanged since fire 1's walked tree: `git diff --stat 50774fa4..HEAD -- engine
+gitreins gitreins_mcp pyproject.toml setup.cfg Makefile action.yml .github` prints nothing, and
+the full range touches only record paths (.coding-hermes/dogfood-log.md, fire-2's evidence
+INDEX/commands, two .coding-hermes/waves manifests).
+
+Records correction (fires 2 and 3): their sentence "install surface byte-identical from the
+battery tree d8404673" is true for the shipping surface but NOT over the full allowlist —
+`git diff --stat d8404673..HEAD -- ... tests ...` reports tests/test_usage_docs.py +138, added by
+0c513d01 (docs: fix gitreins-usage skill ... DF-GITREINS-POC-106). A test-only addition changes
+neither the installable package nor installability, so the install-coverage conclusion stands;
+the earlier phrasing over-claimed its range.
+
+Board re-proven at the remote tip (not inherited): `git show github/main:.coding-hermes/board/tasks.jsonl`
+= 720 rows, 720 distinct ids, 0 duplicate task ids. DF-GITREINS-MCP-1 and DF-GITREINS-MCP-2 each
+appear once: status pending, worker_status pending, worktree null, branch null, created
+2026-12-01T05:17:11Z; paired `task_created` events 1794171000000000320 / 1794171000000000321 are
+in the committed events blob.
+
+AC-pin decay check on the pending rows this tick filed: the shipping tree is byte-identical to
+the tree they were filed against and the anchors re-read at this tip still hold —
+`grep -n ping gitreins_mcp/server.py` yields no protocol-ping branch (only `typing`/`skipping`
+substrings; the generic `-32601 Unknown method` else stands); `grep -n ping docs/mcp-api.md`
+yields only the two "LLM not configured — skipping evaluation" notes and no ping method, so
+MCP-1's "undocumented" clause holds — a bare `grep -c ping` counts "skipping" and would read as
+a contradiction; `Judge(` is still constructed without the repo guards block at
+server.py:187/581/1116/1280 while `_guard_manager_for` (:872-903) loads it for guard.run;
+`.gitreins/config.yaml` still sets hook_timeout 1020 over test_timeout 900.
+
+Install leg: COVERED, not silently skipped. The fire-5 battery ledger remains tracked at
+.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/evidence.jsonl
+(29 rows; sha256 of the working copy and of `git show github/main:<path>` both
+cea4327bb410256adb15c5e59ebd75fd6c2120a0a06315c846534372214053f6). The shipping surface is
+byte-identical since the battery tree, so no fresh battery ran and no SKIPPED-install-bunker row
+is owed.
+
+Perf (Step 2b): not re-measured on an unchanged shipping tree. Fire 1's numbers still describe
+the code: boot-to-ack 676 ms cold / 291 ms warm, tools.list 0.31 ms, task.create 10-27 ms,
+task.start 5-19 ms — nothing a user would notice, so no PERF row.
+
+Liveness/residue: two long-lived `gitreins_mcp/server.py` stdio servers (pid 1989361/1992461,
+~10.8 h, /home/kara/gitreins/.venv) plus four `gitreins judge` CLI runs from sibling lane
+worktrees; no `gitreins serve` listener. Scheduler row gitreins-dogfood: Enabled=true,
+disabled_at empty at delivery.
+
+Working tree: a sibling foreman's UNCOMMITTED board edits (tick 05-13-20 — DF-GITREINS-RES-1-R2
+worker_status dispatched -> pending with a dispatch-failure note, INT-FLAKE-13 -> foreman-direct,
+RELEASE-029 foreman_note/updated_at) plus untracked .vfs/. Left unstaged; this commit stages only
+its own record paths.
+
+Verdict: PROMISING-BUT-ROUGH for the MCP surface, unchanged. Zero rows filed, zero closed, zero
+dispatched, WAVE_BUDGET 2 unused. Foreman not woken; cooldowns untouched.
+
+DuckBrain receipt: /dogfood/2026-12-01/gitreins-dogfood-2026-12-01-04-40-53-fire4 (namespace
+coding-hermes, id 3054fa22-c8ef-4792-9889-59e0bce93469), written before this entry and verified
+on disk. Evidence bundle: .coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53-fire4/.
+No code was changed by this lane; no visibility or permission change; no credential minted; no
+secret material committed.
