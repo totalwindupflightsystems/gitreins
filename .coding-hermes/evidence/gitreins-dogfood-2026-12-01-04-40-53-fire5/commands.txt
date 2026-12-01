@@ -1,0 +1,52 @@
+# fire 5 — exact commands and their results (run 2026-12-01 ~06:27-06:31Z)
+
+# dispatch census (agent.turn_context, history=0)
+grep -h -a 'agent.turn_context' ~/.hermes/logs/agent.log* 2>/dev/null \
+  | grep -a 'gitreins-dogfood-2026-12-01-04-40-53'
+#  TS=2026-11-30 23:41:00 SESSION=a3255ce2-5260-4c29-ac62-e5fafbe5d6c0 MODEL=glm-5.3-flash PROVIDER=custom
+#  TS=2026-12-01 00:28:35 SESSION=a3255ce2-... MODEL=deepseek-flash PROVIDER=custom
+#  TS=2026-12-01 01:02:45 SESSION=a3255ce2-... MODEL=glm-5.3-flash PROVIDER=custom
+#  TS=2026-12-01 01:14:15 SESSION=a3255ce2-... MODEL=deepseek-flash PROVIDER=custom
+#  TS=2026-12-01 01:23:20 SESSION=a3255ce2-... MODEL=<this delivery> PROVIDER=custom
+#  COUNT: 5 distinct dispatch timestamps (all same session)
+
+# parity
+git fetch github main -q
+git rev-parse HEAD github/main          # both f6ddbef725cb448cb9deb4b46eeff2113bd09140
+git rev-list --left-right --count HEAD...github/main   # 0\t0
+
+# product delta (shipping surface, including tests and MCP docs)
+git diff --stat 0c513d01..HEAD -- engine gitreins gitreins_mcp tests docs/mcp-api.md pyproject.toml setup.cfg Makefile action.yml .github
+git diff --stat 50774fa4..HEAD -- engine gitreins gitreins_mcp tests docs/mcp-api.md pyproject.toml setup.cfg Makefile action.yml .github
+# both empty
+
+# board at the remote tip
+git show github/main:.coding-hermes/board/tasks.jsonl > /home/kara/.hermes/cache/scratch/fire5-tasks.jsonl
+wc -l < /home/kara/.hermes/cache/scratch/fire5-tasks.jsonl   # 720
+jq -s '[.[].id | select(. != null)] | length as $n | [$n, (group_by(.) | map(select(length>1)) | length)]' /home/kara/.hermes/cache/scratch/fire5-tasks.jsonl
+jq -c 'select(.id|tostring|test("DF-GITREINS-MCP")) | {id,status,worker_status,worktree,branch,created_at}' /home/kara/.hermes/cache/scratch/fire5-tasks.jsonl
+git show github/main:.coding-hermes/board/events.jsonl | jq -c 'select((.task_id // "")|test("DF-GITREINS-MCP")) | {id,event_type,task_id,ts:(.timestamp // .ts // null)}'
+
+# anchors
+grep -n ping gitreins_mcp/server.py
+grep -n ping docs/mcp-api.md
+grep -n 'Judge(' gitreins_mcp/server.py
+grep -n '_guard_manager_for' gitreins_mcp/server.py
+grep -n 'guard config is loaded' docs/mcp-api.md
+grep -n 'guard_config' engine/judge.py
+grep -n 'SUPPORTED_PROTOCOL_VERSIONS' gitreins_mcp/server.py
+grep -nE 'hook_timeout|test_timeout' .gitreins/config.yaml
+
+# install ledger integrity
+f=.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/evidence.jsonl
+wc -l < $f; sha256sum $f; git show github/main:$f | sha256sum
+
+# scheduler row + liveness
+curl -s http://127.0.0.1:9090/api/v1/projects/gitreins-dogfood
+# enabled=true, disabled_at="", latest_tick.status=failed (00:31:15-05:00)
+
+# working tree
+git status --porcelain
+#  M .coding-hermes/board/events.jsonl   (sibling foreman ticks)
+#  M .coding-hermes/board/tasks.jsonl    (sibling foreman ticks)
+# ?? .vfs/                              (pre-existing untracked)

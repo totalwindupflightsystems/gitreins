@@ -1955,3 +1955,68 @@ marked failed while this session kept running to completion — a scheduler/infr
 gitreins finding. It agrees with the sibling foreman's tick-05-13-20 board note (gateway ws
 session.create wedged from ~00:50Z, gateway at 112% CPU, api_server and cron surfaces unaffected).
 Total deliveries under this tick label: 4, all in session a3255ce2.
+<!-- dogfood-entry-marker: dupe5-20261201T0629Z -->
+## 2026-12-01 - duplicate delivery 5 - records-only receipt (fires 1-4 verified)
+
+Scheduler label: gitreins-dogfood-2026-12-01-04-40-53. Dispatch census (`agent.turn_context`,
+history=0, platform=api_server, session a3255ce2-5260-4c29-ac62-e5fafbe5d6c0 for all five):
+2026-11-30 23:41:00, 2026-12-01 00:28:35, 01:02:45, 01:14:15, 01:23:20 host-local (-05) = 5
+distinct deliveries; this delivery is fire 5 (the 01:23:20 turn). Fires 1-4's entries said 1, 2,
+3 and 4 — each true at its own tip, left unchanged.
+
+Parity/delta, measured before any product contact: `git fetch github main`; HEAD == github/main
+== f6ddbef7 (`git rev-list --left-right --count HEAD...github/main` = `0 0`). The shipping
+surface is unchanged since fire 1's walked tree: `git diff --stat 0c513d01..HEAD -- engine
+gitreins gitreins_mcp tests docs/mcp-api.md pyproject.toml setup.cfg Makefile action.yml .github`
+prints nothing, and the same diff from the findings' filing tree 50774fa4..HEAD prints nothing.
+An unchanged tree re-driven measures the host, not the product — the real-use walk, tier-2 and
+the perf leg are NOT re-measured, no PERF rows are filed, and fire 1's Step-2b numbers
+(676 ms cold / 291 ms warm boot-to-ack, tools.list 0.31 ms, task.create 10-27 ms, task.start
+5-19 ms) still describe this code.
+
+Board re-proven at the remote tip (not inherited): `git show github/main:.coding-hermes/board/tasks.jsonl`
+= 720 rows, 720 distinct ids, 0 duplicate ids; status split complete 647 / pending 51 /
+blocked 17 / in_progress 3 / review 2. DF-GITREINS-MCP-1 and DF-GITREINS-MCP-2 each appear
+exactly once: status pending, worker_status pending, worktree null, branch null, created
+2026-12-01T05:17:11Z; their paired `task_created` events 1794171000000000320 / 1794171000000000321
+are in the committed events blob.
+
+AC-pin decay check on the pending rows this tick filed: both anchors still hold at this tip.
+`grep -n ping gitreins_mcp/server.py` yields only `typing` (19) and `skipping` (767) — no protocol
+ping branch; `grep -n ping docs/mcp-api.md` yields only the two "LLM not configured — skipping
+evaluation" notes, so the "undocumented" clause holds; `Judge(` is still constructed without the
+repo guards block at server.py:187/581/1116/1280 while `_guard_manager_for` (:872, used :847/:948)
+loads it for guard.run; docs/mcp-api.md:573-575 still states unconditionally that guard config is
+loaded from `<workdir>/.gitreins/config.yaml`; engine/judge.py:116 still passes `self.guard_config`
+straight into GuardManager; `.gitreins/config.yaml` still sets hook_timeout 1020 (line 29) over
+test_timeout 900 (line 23).
+
+Install leg: COVERED, not silently skipped. The fire-5 battery ledger remains tracked at
+.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/evidence.jsonl
+(29 rows; sha256 of the working copy and of `git show github/main:<path>` both
+cea4327bb410256adb15c5e59ebd75fd6c2120a0a06315c846534372214053f6). The shipping surface is
+byte-identical since the battery tree, so no fresh battery ran and no SKIPPED-install-bunker row
+is owed.
+
+Perf (Step 2b): not re-measured on an unchanged shipping tree; see the fire-1 numbers above.
+Nothing user-noticeable, so no PERF row.
+
+Dispatch plane / liveness: the scheduler's own tick row for this label is status `failed`,
+spawned 2026-11-30T23:40:53-05:00, completed 2026-12-01T00:31:15-05:00 with error `gateway HTTP
+502 and exec fallback disabled: gateway POST: HTTP 502: timed out`. Deliveries 2-5 arrived after
+that close while this session kept running — a scheduler/gateway re-dispatch fact already recorded
+in fire 4's addendum, not a gitreins finding. Project row gitreins-dogfood: Enabled=true,
+disabled_at empty at delivery. Working tree: sibling foreman tick 05-13-20 carries UNCOMMITTED
+board edits (GR-175 / DF-GITREINS-POC-106 complete, INT-FLAKE-13 foreman-direct,
+DF-GITREINS-RES-1-R2 back to pending with a dispatch-failure note) plus untracked `.vfs/`; left
+exactly as found, this commit stages only this lane's log and evidence paths.
+
+Verdict: PROMISING-BUT-ROUGH for the MCP surface, unchanged. Zero rows filed, zero closed, zero
+dispatched, WAVE_BUDGET 2 unused. Foreman not woken; cooldowns untouched.
+
+DuckBrain receipt: /dogfood/2026-12-01/gitreins-dogfood-2026-12-01-04-40-53-fire5 (namespace
+coding-hermes, id 64f64770-e181-4ebb-9faa-fcbe95642640), written before this entry and verified
+by exact-key recall and an on-disk grep in ~/duckbrain/namespaces/coding-hermes/event/2026-12/current.jsonl.
+New evidence bundle: .coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53-fire5/
+(INDEX.md, commands.txt). No code was changed by this lane; no visibility or permission change;
+no credential minted; no secret material committed.
