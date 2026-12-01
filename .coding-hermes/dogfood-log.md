@@ -1811,3 +1811,64 @@ id e33e42e3-d8b9-42a5-846d-9976b6aeba7a), verified by exact-key recall and on di
 .coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53-fire2/ (INDEX.md, commands.txt).
 No code was changed by this lane; no visibility or permission change; no credential minted; no
 secret material committed.
+
+<!-- dogfood-entry-marker: gitreins-dogfood-2026-12-01-04-40-53-dupe3-20261201T0612Z -->
+## 2026-12-01 - duplicate delivery 3 - records-only receipt (fires 1-2 verified)
+
+Scheduler label: gitreins-dogfood-2026-12-01-04-40-53. Dispatch census (`agent.turn_context`,
+history=0, platform=api_server, session a3255ce2-5260-4c29-ac62-e5fafbe5d6c0 for all three):
+2026-11-30 23:41:00, 2026-12-01 00:28:35, 2026-12-01 01:02:45 host-local (-05); this delivery is
+fire 3 (the 01:02:45 turn). Fire 1's entry said 1 and fire 2's said 2 — both true at their own
+tips; this entry supersedes the count and leaves both unchanged. The messages table stores a
+dispatch twice (fire 2's finding), so the distinct-timestamp count, not the row count, is the
+census.
+
+Parity/delta proof, measured before any product contact: `git fetch github main`; HEAD ==
+github/main == 34752123 (`git rev-list --left-right --count HEAD...github/main` = `0 0`). Product
+delta is empty: `git diff --stat 0c513d01..HEAD -- engine gitreins gitreins_mcp tests
+pyproject.toml setup.cfg Makefile action.yml .github` prints nothing, and `git diff --stat
+863fa7b0..github/main` over the same allowlist is empty too; 34752123 touches only
+`.coding-hermes/dogfood-log.md` and fire-2's `INDEX.md` (record-only). An unchanged tree re-driven
+measures the host, not the product — the real-use walk, tier-2 and the perf leg (warm/cold) are
+NOT re-measured, no PERF rows are filed, and fire 1's Step-2b numbers (676 ms cold / 291 ms warm
+boot-to-ack, tools.list 0.31 ms, task.create 10-27 ms, task.start 5-19 ms) still describe this
+code.
+
+Board re-proven at the remote tip (not inherited): `git show github/main:.coding-hermes/board/tasks.jsonl`
+= 720 rows, 0 duplicate task ids. DF-GITREINS-MCP-1 and DF-GITREINS-MCP-2 each appear exactly
+once, status pending, worker_status pending, worktree null, branch null, created
+2026-12-01T05:17:11Z; their paired `task_created` events 1794171000000000320/321 are in the
+committed events blob. Source anchors stand on this tree: `grep -n ping gitreins_mcp/server.py`
+has no ping method branch and the generic `-32601 Unknown method` else is at :1636-1655;
+`docs/mcp-api.md` mentions ping nowhere; `Judge(self.llm, workdir)` at server.py:187, :581,
+:1116, :1280 still bypasses the repo guards block that `_guard_manager_for` (:872-903) loads for
+guard.run; engine/judge.py:114-121 passes guard_config straight through; `.gitreins/config.yaml`
+still sets hook_timeout 1020 over test_timeout 900, so the misquoting boot WARN remains
+reproducible by construction.
+
+Working tree at this delivery: `.vfs/` untracked plus a sibling foreman's UNCOMMITTED board row
+edits (INT-FLAKE-13 -> worker_status foreman-direct; DF-GITREINS-RES-1-R2 -> pending with a
+foreman_note; tick 05-13-20). Left unstaged — not this lane's write; the records commit below
+stages only its own path.
+
+Install leg: COVERED, not silently skipped. The fire-5 battery ledger remains tracked at
+.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/evidence.jsonl
+(29 rows, sha256 cea4327bb410256adb15c5e59ebd75fd6c2120a0a06315c846534372214053f6 — recomputed
+from the committed blob and equal). The install surface is byte-identical from the battery tree
+d8404673 to this tip under the product allowlist, so no fresh battery ran and no SKIPPED-install-
+bunker row is owed.
+
+Residue/liveness: `ps` at this delivery shows 10 concurrent gitreins CLI processes from sibling
+lane worktrees (gitreins-DF-GITREINS-POC-106, gitreins-GR-175, gitreins-INT-FLAKE-13) — real
+concurrent foreman use of the harness, none keyed to this tick; no `gitreins serve` listener.
+Scheduler project row gitreins-dogfood: Enabled=true, disabled_at empty (re-checked at delivery,
+page 1 of /api/v1/projects).
+
+Verdict: PROMISING-BUT-ROUGH for the MCP surface, unchanged. Zero rows filed, zero closed, zero
+dispatched, WAVE_BUDGET 2 unused. Foreman not woken; cooldowns untouched.
+
+DuckBrain receipt: /dogfood/2026-12-01/gitreins-dogfood-2026-12-01-04-40-53-fire3 (namespace
+coding-hermes, id 85c4bf5d-702a-441d-a3f2-19963f088fec), written before this entry and verified
+on disk in ~/duckbrain/namespaces/coding-hermes/event/2026-12/current.jsonl (key and id one
+match each). No code was changed by this lane; no visibility or permission change; no credential
+minted; no secret material committed.
