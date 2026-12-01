@@ -1526,3 +1526,49 @@ Records-only trace: DuckBrain receipt
 id ae4b0c30-13ea-4235-a73c-4c2283eb8657), verified on disk in
 ~/duckbrain/namespaces/coding-hermes/event/2026-11/0001.jsonl before this entry was written.
 No code was changed by this lane; no visibility/permission change; foreman not woken.
+
+## 2026-12-01 - duplicate delivery 4 - records-only receipt (fires 1-3 verified)
+
+Scheduler label: gitreins-dogfood-2026-12-01-03-03-09. Census: 4 turn_context deliveries of this
+exact tick (22:03:20 / 22:33:37 / 22:42:36 / 22:50:25 EST, inbound family 0 as usual on scheduler
+lanes); that makes this fire 4, my own stamp 2026-11-30 22:50:25 EST (03:50:25Z). Fire 1 completed
+the tick's only fresh product arm (the preflight walk) with no open clause, so this delivery is a
+provenance check, verified rather than trusted at the committed tip HEAD fdc25add == github/main
+(parity 0 0):
+
+- Fire-1 rows DF-GITREINS-RES-1-R2 and DF-GITREINS-RES-3 each appear exactly once in the committed
+  board, still pending with no worktree/branch assignment, paired task_created events
+  1794171000000000316/317 present in the committed events.jsonl (board 716 rows, no duplicate task
+  ids; the 6 duplicate event ids the census flags are pre-existing benign legacy incl. id-less rows).
+- AC pins re-derived at the tip, not inherited: persist.py:1514 carries the "band": verdict.verdict
+  dict literal, persist.py:1568 is persist_resolution(), preflight.py:253/:257 are the
+  demotion_reason assignment and the policy record construction inside decide(); the manifest
+  population claim re-counts exactly (11 entries, 6 build/lib = 55%); both rows' cited evidence
+  files (preflight-record-1c136339.json, manifest-files.txt) exist in the committed bundle.
+- The fire-1 evidence bundle (14 files) is in the committed tree.
+- Product delta since ce843ef1 over engine, gitreins, gitreins_mcp, tests, pyproject.toml,
+  action.yml, Makefile and setup.cfg is empty, so the install leg stays COVERED by the 2026-11-30
+  battery (29 rows, sha256 c10f6191) - no new battery run and no SKIPPED-install-bunker row owed.
+  Perf likewise covered by fire 1 (headline op 0.60-11.12 s, remote-bound Jev round-trip); nothing
+  re-measured on an unchanged tree, no PERF row owed.
+
+Re-fire engine named from the scheduler tick row: status=running, spawned_at
+2026-11-30T22:03:09-05:00, completed_at empty, and telemetry all zeros (tokens_in/out 0,
+cost_usd 0, worker_count 0) about 50 minutes later with four delivered fires - the close path
+never received a completion signal (labelled inference: the close path is not observable from
+inside the lane). Park check at delivery: gitreins-dogfood enabled=true, disabled_at/by empty;
+family census across both projects pages (732/732 rows seen; page size clamped to 500) shows
+every gitreins product lane enabled - the disabled gitreins-rs-* rows are the separate Rust
+product (disabled_by=api) and were not touched.
+
+Sibling note re-read this fire: foreman wave gitreins-foreman-2026-12-01-03-03-08 rows
+RELEASE-029 / GR-175 / DF-GITREINS-POC-106 are still in_progress in their wt/* worktrees with
+live workers and a judge visible in /proc; none of these proofs depend on those rows and no lane
+state was touched.
+
+Records-only trace: DuckBrain receipt
+/dogfood/2026-12-01/gitreins-dogfood-2026-12-01-03-03-09-fire4 (namespace coding-hermes,
+id b7ee7adb-bb2a-4e1a-850b-7cc8c3a650e7), verified on disk in
+~/duckbrain/namespaces/coding-hermes/event/2026-11/0001.jsonl (id and key one match each; the
+current.jsonl snapshot view lags by design) before this entry was written. No code was changed by
+this lane; no visibility/permission change; foreman not woken.
