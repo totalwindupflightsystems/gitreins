@@ -1572,3 +1572,89 @@ id b7ee7adb-bb2a-4e1a-850b-7cc8c3a650e7), verified on disk in
 ~/duckbrain/namespaces/coding-hermes/event/2026-11/0001.jsonl (id and key one match each; the
 current.jsonl snapshot view lags by design) before this entry was written. No code was changed by
 this lane; no visibility/permission change; foreman not woken.
+
+## 2026-12-01 - duplicate delivery 5 - install leg RE-RUN (fresh battery, two findings)
+
+Scheduler label: gitreins-dogfood-2026-12-01-03-03-09. Census: 5 turn_context deliveries of this
+exact tick (22:03:20 / 22:33:37 / 22:42:36 / 22:50:25 / 23:08:25Z, one session a37c4a9f), so this
+is fire 5. Fires 1-4 are committed records-only receipts (c7f1ed0d, 79085877, fdc25add, d8f39598);
+this fire does NOT repeat them - it overturns their install-coverage premise.
+
+WHY THE INSTALL LEG WAS RE-RUN: fires 1-4 cited "delta since ce843ef1 empty" and left the install
+leg COVERED by the 2026-11-30 battery. That premise was false at this tip. `git diff --stat
+ce843ef1..HEAD` over engine, gitreins, gitreins_mcp, tests, pyproject.toml, action.yml, Makefile,
+setup.cfg showed 454 insertions / 2 deletions (engine/judge.py +138, engine/persist.py +21,
+pyproject.toml, tests/test_judge.py +244, tests/test_judge_tier2_grading.py +51). An inherited
+coverage claim on a changed product surface is a silent pass, so a new battery was launched.
+
+BATTERY: `bunker-qa.sh launch /home/kara/gitreins` on bunker-las-03, agent 051e918d, launched
+2026-12-01T04:18:56Z, script_bytes 209351, identity origin-remote -> gitreins, TTL 4h. Collected
+to completion: 29 evidence rows, EVIDENCE-SHA256
+cea4327bb410256adb15c5e59ebd75fd6c2120a0a06315c846534372214053f6, authority
+`~/.hermes/qa/evidence/gitreins/qa-20261201T043549Z`, in-repo copy
+`.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/` (29 rows plus
+`evidence.jsonl.logs/qa-logs-3304338/`), with the cell table and checksums in that bundle's
+`INDEX.md`; the user-facing install report is `docs/dogfood/2026-12-01-install-fire5.md` and the
+reproduction trail is the fire 5 section of `docs/dogfood/diagnostics-2026-12-01.md`. The collect
+leg kept adopting a dead collector
+(`COLLECT-ADOPT reason=recent tick-death-orphan`); final collect reported `COLLECTED agent=051e918d
+rows=25`, `EVIDENCE-ROWS=29`, "QA collect complete".
+
+Battery tallies: 18 OK, 1 PASS, 2 FAIL, 1 UNVERIFIED, 2 SKIPPED, 4 N/A, 1 WARN. GREEN cells that
+matter to a real install: target-binding at d8404673; launch; six toolchain cells (go 1.27.4,
+python venv+pytest, gcc/g++, make 4.4.1, jq, compose/buildx, node v22.23.4); fresh-install
+gitreins 0.23.0; lint ruff rc=0; serial `pytest -x -q` rc=0; upgrade 0.21.0 -> HEAD clean;
+chaos-resource PASS (3G cap effective: ulimit -v CAP_EFFECTIVE=3145728KB in subshell and child);
+chaos-errorpath OK (`gitreins guard` rc=1 naming missing `.gitreins/config.yaml` -> `gitreins init`).
+RED: ci-pass FAIL (native rc=2, act rc=1; the act leg is separately owned by QA-GITREINS-3) and
+chaos-disconnect FAIL (suite rc=2). WARN: evidence-outside-repo. SKIPPED: docker-deploy and
+chaos-shutdown because the controller is the live Hermes host. N/A: docker_build, compose_config,
+ui-probe, chaos-corruption. The install leg is not a silent pass: it executed fresh-install, lint,
+tests and upgrade, and its two reds are filed.
+
+FINDING 1 - INT-FLAKE-13 (pending, P2): MCP async verdict-ordering test flakes under xdist because
+its module-global persist spy sees a stray background job.
+`tests/test_mcp_verdict_persistence.py::TestMcpAsyncVerdictPersistence::test_verdict_lands_before_the_job_reads_complete`
+failed at :283 with `AssertionError: assert 'complete' == 'running'` under `[gw3]`, while the serial
+`tests` cell is green. The spy at :274-279 records every `persist_evaluation` call and reads
+`load_job(job_id)["status"]`; the same worker log shows a leftover background job from
+`tests/test_mcp_server.py::TestJudgeAsyncPersistence::test_concurrent_judge_evaluate_same_task_single_flight`
+still persisting a `_FakeJudgeResult` after its test ended (native.log lines 39-67). That stray
+persist reads the current test's job after it has completed and overwrites the observation. The
+production ordering is correct: `gitreins_mcp/server.py:1294` persists, `:1300` calls `_finish` with
+status complete. Current-tip control: `.venv/bin/python -m pytest tests/test_mcp_verdict_persistence.py
+tests/test_task_complete_progress.py -q` -> 20 passed in 6.44s. The row asks for isolation, not a
+product change; it forbids weakening the invariant assert.
+
+FINDING 2 - QA-GITREINS-18 (pending, P2): the chaos-disconnect cut proxies loopback through a dead
+proxy. `bunker-qa.sh:4596` sets HTTP_PROXY/HTTPS_PROXY/ALL_PROXY to `http://127.0.0.1:9` with no
+`NO_PROXY`/`no_proxy`. `tests/test_task_complete_progress.py` starts a local mock lane at
+`127.0.0.1:0`; `requests` in `engine/llm.py` honors the proxy env, so the CLI call is sent to port 9
+and fails with `ProxyError('Unable to connect to proxy', ...)` after three retries. The suite exits
+2: 1 failed / 3763 passed / 38 skipped in 100.85s. The cut must sever external egress while
+preserving loopback (`NO_PROXY=localhost,127.0.0.1,::1`, or a netns that keeps `lo`). This is a
+harness row, not a product verdict; `ci-pass`/`ci-act` remain under QA-GITREINS-3.
+
+TIP VERIFICATION: HEAD 0c513d01 == github/main (parity 0 0), so the record and board commit can be
+pushed normally. Product delta since the battery tree d8404673 is only `tests/test_usage_docs.py`
+(+138, added by the docs commit); product code is byte-identical. The added test was rerun at the
+tip: `.venv/bin/python -m pytest tests/test_usage_docs.py -q` -> 6 passed in 1.40s. Board after
+filing: 718 rows, `boardctl validate` -> RESULT: OK (616 warnings, all legacy rows), both new rows
+`pending` and once each; paired task_created events 1794171000000000318/319 in events.jsonl.
+
+PERFORMANCE (Step 2b): no finding. Fire 1 already measured the documented CLI arms at 0.58-11.12s
+and the Jev round-trip is remote-bound; this fire did not re-measure an unchanged product tree, and
+nothing here is slow enough that a user would feel it. No PERF row was filed because a win nobody
+can feel is not a finding, and filing one would devalue the real rows.
+
+The tick close path is still `failed` with tokens/cost/worker_count all zero, about 63 minutes after
+spawn with five delivered fires; labelled inference: the completion signal never reached the close
+path, not observable from inside the lane. Park check: gitreins-dogfood enabled, no
+disabled_at/disabled_by; no disabled project touched.
+
+Records-only trace before this entry: DuckBrain receipt
+/dogfood/2026-12-01/gitreins-dogfood-2026-12-01-03-03-09-fire5 (namespace coding-hermes,
+id 474406cc-3f03-4b7b-a100-51055b0b12e3), verified on disk in
+~/duckbrain/namespaces/coding-hermes/event/2026-11/0001.jsonl (key and id one match each) and by
+recall before this entry was written. No code was changed by this lane; no visibility/permission
+change; no credential minted; no secret material committed; foreman not woken.

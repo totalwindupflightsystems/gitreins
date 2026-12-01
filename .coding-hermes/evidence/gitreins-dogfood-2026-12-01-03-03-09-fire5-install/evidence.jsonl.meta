@@ -1,0 +1,11 @@
+agent=051e918d
+server=bunker-las-03
+evidence=/home/kara/gitreins/.coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire5-install/evidence.jsonl
+launched=2026-12-01T04:18:56Z
+keep=0
+project=gitreins
+phase=launched
+target=gitreins
+runner=
+identity_source=origin-remote
+repo=/home/kara/gitreins

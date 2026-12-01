@@ -1,4 +1,4 @@
-# Diagnostics — gitreins dogfood 2026-12-01 (fire 1, tick gitreins-dogfood-2026-12-01-03-03-09)
+# Diagnostics — gitreins dogfood 2026-12-01 (fires 1 and 5, tick gitreins-dogfood-2026-12-01-03-03-09)
 
 How this arm was built and what can go wrong when the next person repeats it.
 
@@ -48,3 +48,29 @@ One move+reset+add+commit compound was returned BLOCKED and none of it executed
 - The A2 remote verdict cost a full 11k-token bundle to answer a one-file question that
   `gitreins fingerprints`-level context would have settled; that is the documented 11.8k bundle
   cost, not a defect of this run.
+
+## Fire 5 — install-leg re-run (duplicate delivery 5)
+
+Coverage is a proof about a TREE, not a memory about a repo. Fires 1-4 wrote "delta since ce843ef1
+empty" and left the install leg COVERED by the 2026-11-30 battery. At fire 5 that was false:
+`git diff --stat ce843ef1..HEAD` over the product paths showed 454 insertions / 2 deletions
+(`engine/judge.py`, `engine/persist.py`, `pyproject.toml`, `tests/test_judge*.py`). Re-derive the
+coverage predicate at the tip before citing an old battery; an inherited claim on a changed product
+surface is exactly the silent pass the lane forbids.
+
+The re-run used `bunker-qa.sh launch /home/kara/gitreins` on `bunker-las-03` (probed ONLINE, 0/8
+agents, `/tmp` 10%), agent `051e918d`, identity `origin-remote` -> `gitreins`, 29 rows, sha256
+`cea4327bb410256adb15c5e59ebd75fd6c2120a0a06315c846534372214053f6`. Fresh install, lint, serial
+tests, upgrade, resource cap and error path were green; the two reds are `INT-FLAKE-13` (xdist
+cross-test interference in the MCP verdict-persistence spy) and `QA-GITREINS-18` (the disconnect cut
+proxies loopback to a dead `127.0.0.1:9`). Read the raw logs, not just the ledger status: the exact
+assertion and proxy error are in `native.log` and `disc.log`.
+
+Battery-tree vs tip: the battery graded `d8404673`; HEAD at collection was `0c513d01`, with only
+`tests/test_usage_docs.py` (+138) added. Product code was byte-identical, and the added test passed
+locally (6 passed in 1.40s). Record that delta when claiming the battery covers the tip.
+
+Rig note: every collect adopted a dead collector (`COLLECT-ADOPT reason=recent tick-death-orphan`;
+final `new_tick_pid=1840439`) but still merged to 29 rows. Re-run collect until `EVIDENCE-ROWS=29`
+and "QA collect complete"; do not treat the adoption line as a failure by itself. `bunker status
+--all` exits 2 because `hermes-fleet-01` has a 62-hex `cert_pin`; probe the chosen server directly.

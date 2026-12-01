@@ -1,0 +1,210 @@
+NETWORK_CUT_APPLIED
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [  1%]
+.................................................................sssssss [  3%]
+......s.ss.............................................................. [  5%]
+...................................................s.................... [  7%]
+.......................................s.....s.......................... [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+..........ssss.......................................................... [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+.........................................................s..........s... [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+....................................................ss.s................ [ 56%]
+...........................s............................................ [ 58%]
+..........s....................................................s........ [ 59%]
+.....s.................................................................. [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+..........s.........................................s................... [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+...sssssssss..............s............................................. [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 91%]
+...................................................F......
+=================================== FAILURES ===================================
+_ TestTaskCompleteProgress.test_complete_prints_job_id_and_phase_lines_before_verdict _
+[gw1] linux -- Python 3.13.5 /home/bunker-051e918d/tools/venv/bin/python3
+
+self = <tests.test_task_complete_progress.TestTaskCompleteProgress object at 0x7fabebc35d10>
+tmp_workdir = '/tmp/pytest-of-bunker-051e918d/pytest-4/popen-gw1/test_complete_prints_job_id_an0/repo'
+mock_lane = {'base_url': 'http://127.0.0.1:38619/v1', 'set_verdict': <function mock_lane.<locals>.<lambda> at 0x7fabe8da0400>}
+
+    def test_complete_prints_job_id_and_phase_lines_before_verdict(
+        self, tmp_workdir: str, mock_lane: dict
+    ) -> None:
+        _create_started_task(tmp_workdir)
+        result = run_cli(
+            "task", "complete", "prog-1", cwd=tmp_workdir, extra_env=_lane_env(mock_lane)
+        )
+    
+>       assert result.returncode == 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+E       AssertionError: stdout:
+E         Completed: prog-1 → complete
+E         Control root: /tmp/pytest-of-bunker-051e918d/pytest-4/popen-gw1/test_complete_prints_job_id_an0/repo
+E         Scan scope:   /tmp/pytest-of-bunker-051e918d/pytest-4/popen-gw1/test_complete_prints_job_id_an0/repo
+E         
+E         Evaluating...
+E         Evaluator job: job-e826ad2197384e38be43d7c151272ee0
+E           poll:    gitreins judge --status job-e826ad2197384e38be43d7c151272ee0
+E         Judge Result: prog-1
+E         Stage tier1: PASS (DEGRADED - skipped checks)
+E           WARNING: coverage is secrets-only — lint, tests did not run (no language detected in /tmp/pytest-of-bunker-051e918d/pytest-4/popen-gw1/test_complete_prints_job_id_an0/repo); run `gitreins guard` for the full gate
+E             ✓ secrets: secrets: scanners=builtin cross-check only (gitleaks not on PATH)
+E         
+E         Stage tier2: FAIL
+E           INCOMPLETE
+E           ✗ Coverage FAILED — ungraded: c1
+E         Evaluator error: LLM call failed: LLM request failed after 3 attempts (provider=openai model=mock-eval-lane url=http://127.0.0.1:38619/v1/chat/completions key=<GITREINS_LLM_API_KEY>) — last error: HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+E         
+E         Stage fix_verification: PASS
+E           fix_verification: 0 finding(s) verified
+E         
+E         Review scope: repo-read (whole worktree; criteria source: task)
+E         
+E         Overall: FAIL ✗ [DEGRADED — skipped: tier1(lint/tests)=no language detected in /tmp/pytest-of-bunker-051e918d/pytest-4/popen-gw1/test_complete_prints_job_id_an0/repo]
+E         
+E         Pass class: degraded — a graded gate did no work this run (allow_skips) or the second-pass reviewer never reported, so this is not a judged pass. Re-run the judge with those gates available.
+E           📋 Verdict saved: 6b271f9e
+E         
+E         stderr:
+E         WARN: hook_timeout=300s <= test_timeout=1200s in /tmp/pytest-of-bunker-051e918d/pytest-4/popen-gw1/test_complete_prints_job_id_an0/repo: the guard would be cut off mid-run and report a fail-open PASS. Raising this run's budget to 1320s — set guards.hook_timeout above guards.test_timeout to fix it at the source.
+E         evaluator: tier-1 guard ok
+E         evaluator: tier-2 evaluating
+E         evaluator: tier-2 iteration 1/100
+E         evaluator: second-pass review
+E         
+E         Tier 2 judged nothing — the FAIL above is an infrastructure error, not a verdict on the work.
+E           resolved: provider=openai model=mock-eval-lane url=http://127.0.0.1:38619/v1/chat/completions key=<GITREINS_LLM_API_KEY>
+E           fix the credential/endpoint (GITREINS_LLM_API_KEY, GITREINS_LLM_BASE_URL, GITREINS_LLM_MODEL), then re-run:
+E             gitreins task complete prog-1 --force
+E           or grade Tier 1 alone:  gitreins task complete prog-1 --skip-tier2
+E           see docs/onboarding.md (T5)
+E         
+E       assert 1 == 0
+E        +  where 1 = <tests.test_cli._InProcessResult object at 0x7fabe8e56ac0>.returncode
+
+tests/test_task_complete_progress.py:129: AssertionError
+----------------------------- Captured stderr call -----------------------------
+WARNING:gitreins.evaluator:jev pre-screen unavailable (empty-bundle) — tier-2 judge runs at full authority
+WARNING:gitreins.llm:Network error (attempt 1/3): HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+WARNING:gitreins.llm:Network error (attempt 2/3): HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+WARNING:gitreins.llm:Network error (attempt 3/3): HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+ERROR:gitreins.evaluator:LLM call failed on iteration 0: LLM request failed after 3 attempts (provider=openai model=mock-eval-lane url=http://127.0.0.1:38619/v1/chat/completions key=<GITREINS_LLM_API_KEY>) — last error: HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+------------------------------ Captured log call -------------------------------
+WARNING  gitreins.evaluator:evaluator.py:1965 jev pre-screen unavailable (empty-bundle) — tier-2 judge runs at full authority
+WARNING  gitreins.llm:llm.py:287 Network error (attempt 1/3): HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+WARNING  gitreins.llm:llm.py:287 Network error (attempt 2/3): HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+WARNING  gitreins.llm:llm.py:287 Network error (attempt 3/3): HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+ERROR    gitreins.evaluator:evaluator.py:2186 LLM call failed on iteration 0: LLM request failed after 3 attempts (provider=openai model=mock-eval-lane url=http://127.0.0.1:38619/v1/chat/completions key=<GITREINS_LLM_API_KEY>) — last error: HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: http://127.0.0.1:38619/v1/chat/completions (Caused by ProxyError('Unable to connect to proxy', NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")))
+=============================== warnings summary ===============================
+tests/reliability/dead-tests/test_arithmetic.py::test_subtract_no_assertion
+  /home/bunker-051e918d/tools/venv/lib/python3.13/site-packages/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/reliability/dead-tests/test_arithmetic.py::test_subtract_no_assertion returned <class 'int'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/reliability/dead-tests/test_strings.py::test_reverse_against_wrong_value
+  /home/bunker-051e918d/tools/venv/lib/python3.13/site-packages/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/reliability/dead-tests/test_strings.py::test_reverse_against_wrong_value returned <class 'bool'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/test_cli.py: 20 warnings
+tests/test_evidence_contract.py: 1 warning
+tests/test_fingerprint.py: 1 warning
+tests/test_llm_lane_validation.py: 1 warning
+tests/test_mcp_verdict_persistence.py: 17 warnings
+tests/test_persist.py: 32 warnings
+tests/test_review_state.py: 3 warnings
+tests/test_task_complete_progress.py: 2 warnings
+  /home/bunker-051e918d/qa-gitreins/engine/persist.py:287: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    verdict_data["evaluated_at"] = _as_utc(evaluated_at or datetime.utcnow()).isoformat()
+
+tests/test_cli.py: 20 warnings
+tests/test_cli_preflight.py: 11 warnings
+tests/test_cli_resolve.py: 4 warnings
+tests/test_evidence_contract.py: 1 warning
+tests/test_fingerprint.py: 1 warning
+tests/test_gr202_supersede_immutability.py: 10 warnings
+tests/test_llm_lane_validation.py: 1 warning
+tests/test_mcp_server.py: 6 warnings
+tests/test_mcp_verdict_persistence.py: 17 warnings
+tests/test_persist.py: 39 warnings
+tests/test_preflight.py: 8 warnings
+tests/test_review_state.py: 3 warnings
+tests/test_task_complete_progress.py: 2 warnings
+  /home/bunker-051e918d/qa-gitreins/engine/persist.py:298: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    date_str = datetime.utcnow().strftime("%Y-%m-%d")
+
+tests/test_cli_preflight.py: 11 warnings
+tests/test_cli_resolve.py: 4 warnings
+tests/test_mcp_server.py: 6 warnings
+tests/test_persist.py: 8 warnings
+tests/test_preflight.py: 8 warnings
+  /home/bunker-051e918d/qa-gitreins/engine/persist.py:1625: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    stamp = datetime.utcnow()
+
+tests/test_loadgen.py::test_cpu_set_parsing_and_restoration
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=3354238) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+tests/test_loadgen.py::test_clean_run_reports_no_survivors
+tests/test_loadgen.py::test_clean_run_reports_no_survivors
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=3354244) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+tests/test_loadgen.py::test_shared_host_is_refused_unless_allowlisted
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=3354235) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_two_processes_complete_different_tasks
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_two_processes_complete_different_tasks
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_many_processes_stress
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_many_processes_stress
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_many_processes_stress
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_many_processes_stress
+tests/test_task_manager_concurrency.py::TestConcurrentCreateVsComplete::test_concurrent_create_and_complete_preserves_both_tasks
+tests/test_task_manager_concurrency.py::TestConcurrentCreateVsComplete::test_concurrent_create_and_complete_preserves_both_tasks
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=3354241) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_task_complete_progress.py::TestTaskCompleteProgress::test_complete_prints_job_id_and_phase_lines_before_verdict
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!! xdist.dsession.Interrupted: stopping after 1 failures !!!!!!!!!!!!!
+1 failed, 3763 passed, 38 skipped, 251 warnings in 100.85s (0:01:40)

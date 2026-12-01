@@ -4,7 +4,7 @@ description: >-
   How to use the GitReins quality harness in this repo (and any repo it's
   installed in): task lifecycle, guards, LLM judge, MCP tools, and the known
   pitfalls that will bite you. Load this before committing or creating tasks.
-version: 1.20.0
+version: 1.21.0
 category: software-development
 ---
 
@@ -1305,4 +1305,15 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
     size. POC-84's worse failure (0.87-0.89 RESOLVED on false premises) did NOT
     reproduce on 0.22, but design briefs on tiny repos should expect the
     review band, not the dispatch band, for junk premises.
+
+45. **A loopback LLM endpoint inherits `HTTP(S)_PROXY` — set `NO_PROXY` for
+    local servers.** `engine/llm.py` calls `requests`, which honors proxy env
+    vars even for `127.0.0.1`. On a machine with `HTTP_PROXY`/`HTTPS_PROXY`
+    exported, a local OpenAI-compatible lane (LM Studio, a mock, `127.0.0.1:…`)
+    can fail with `ProxyError('Unable to connect to proxy', ... port=9)` after
+    three retries instead of reaching the server. Export
+    `NO_PROXY=localhost,127.0.0.1,::1` and `no_proxy` to the same value for the
+    process that runs `gitreins` (observed 2026-12-01 when the disconnect test
+    cut set a dead proxy with no bypass; the harness row QA-GITREINS-18 covers
+    the cut, this is the consumer-side workaround).
 

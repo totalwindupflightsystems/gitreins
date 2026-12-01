@@ -1,0 +1,170 @@
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [  1%]
+.................................................................ssssss. [  3%]
+s......sss.............................................................. [  5%]
+...................................................s.................... [  7%]
+.....................................s.......s.......................... [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+..........ssss.......................................................... [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+........................................................s.......s....... [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+....................................................ss.s................ [ 56%]
+.............................s.......................................... [ 58%]
+...........s..................................................s......... [ 59%]
+.....s.................................................................. [ 61%]
+.F..--- Logging error ---
+Traceback (most recent call last):
+  File "/home/bunker-051e918d/qa-gitreins/engine/persist.py", line 1464, in persist_evaluation
+    verdict_data = build_verdict_data(workdir, task, result)
+  File "/home/bunker-051e918d/qa-gitreins/engine/persist.py", line 1198, in build_verdict_data
+    verdict_obj = result.verdict
+                  ^^^^^^^^^^^^^^
+AttributeError: '_FakeJudgeResult' object has no attribute 'verdict'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/usr/lib/python3.13/logging/__init__.py", line 1154, in emit
+    stream.write(msg + self.terminator)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: I/O operation on closed file.
+Call stack:
+  File "/usr/lib/python3.13/threading.py", line 1014, in _bootstrap
+    self._bootstrap_inner()
+  File "/usr/lib/python3.13/threading.py", line 1043, in _bootstrap_inner
+    self.run()
+  File "/usr/lib/python3.13/threading.py", line 994, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/bunker-051e918d/qa-gitreins/gitreins_mcp/server.py", line 1294, in _run_job
+    persist_evaluation(
+  File "/home/bunker-051e918d/qa-gitreins/engine/persist.py", line 1484, in persist_evaluation
+    logger.warning("Failed to persist verdict for %s (non-fatal): %s", workdir, exc)
+Message: 'Failed to persist verdict for %s (non-fatal): %s'
+Arguments: ('/tmp/pytest-of-bunker-051e918d/pytest-3/popen-gw3/test_concurrent_judge_evaluate0/repo', AttributeError("'_FakeJudgeResult' object has no attribute 'verdict'"))
+....
+=================================== FAILURES ===================================
+_ TestMcpAsyncVerdictPersistence.test_verdict_lands_before_the_job_reads_complete _
+[gw3] linux -- Python 3.13.5 /home/bunker-051e918d/tools/venv/bin/python3
+
+self = <tests.test_mcp_verdict_persistence.TestMcpAsyncVerdictPersistence object at 0x7fdf80ba6350>
+mcp_server = <gitreins_mcp.server.GitReinsMCPServer object at 0x7fdf7a900730>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fdf7bedbaf0>
+
+    def test_verdict_lands_before_the_job_reads_complete(
+        self, mcp_server: GitReinsMCPServer, monkeypatch: pytest.MonkeyPatch
+    ) -> object:
+        """Invariant: a job that reads terminal `complete` has its verdict on disk.
+    
+        The spy samples the job store at the exact moment persistence runs, so
+        an implementation that finished the job first and persisted afterwards
+        fails here even though the verdict eventually exists.
+        """
+        _stub_judge_evaluate(monkeypatch)
+        _create_task(mcp_server, "mcp-ordering")
+        real_persist = engine.persist.persist_evaluation
+        observed = {}
+    
+        def _spy(workdir: str, task: object, result: object, **kwargs: object) -> object:
+            observed["job_status_at_persist"] = load_job(job_id)["status"]
+            observed["verdict_files_at_persist"] = len(_verdict_files(workdir))
+            return real_persist(workdir, task, result, **kwargs)
+    
+        monkeypatch.setattr(engine.persist, "persist_evaluation", _spy)
+        job_id = _mcp_call(mcp_server, "task.complete", {"id": "mcp-ordering"})["job_id"]
+        assert _poll_status(mcp_server, job_id)["status"] == "complete"
+    
+>       assert observed["job_status_at_persist"] == "running"
+E       AssertionError: assert 'complete' == 'running'
+E         
+E         - running
+E         + complete
+
+tests/test_mcp_verdict_persistence.py:283: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+WARN: hook_timeout=300s <= test_timeout=1200s in /tmp/pytest-of-bunker-051e918d/pytest-3/popen-gw3/test_verdict_lands_before_the_0/repo: the guard would be cut off mid-run and report a fail-open PASS. Raising this run's budget to 1320s — set guards.hook_timeout above guards.test_timeout to fix it at the source.
+----------------------------- Captured stderr call -----------------------------
+WARN: hook_timeout=300s <= test_timeout=1200s in /tmp/pytest-of-bunker-051e918d/pytest-3/popen-gw3/test_verdict_lands_before_the_0/repo: the guard would be cut off mid-run and report a fail-open PASS. Raising this run's budget to 1320s — set guards.hook_timeout above guards.test_timeout to fix it at the source.
+--------------------------- Captured stderr teardown ---------------------------
+WARNING:gitreins.persist:Failed to persist verdict for /tmp/pytest-of-bunker-051e918d/pytest-3/popen-gw3/test_task_complete_rerun_reuse0/repo (non-fatal): '_FakeJudgeResult' object has no attribute 'verdict'
+=============================== warnings summary ===============================
+tests/reliability/dead-tests/test_arithmetic.py::test_subtract_no_assertion
+  /home/bunker-051e918d/tools/venv/lib/python3.13/site-packages/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/reliability/dead-tests/test_arithmetic.py::test_subtract_no_assertion returned <class 'int'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/reliability/dead-tests/test_strings.py::test_reverse_against_wrong_value
+  /home/bunker-051e918d/tools/venv/lib/python3.13/site-packages/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/reliability/dead-tests/test_strings.py::test_reverse_against_wrong_value returned <class 'bool'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/test_cli.py: 20 warnings
+tests/test_evidence_contract.py: 1 warning
+tests/test_fingerprint.py: 1 warning
+tests/test_llm_lane_validation.py: 1 warning
+tests/test_mcp_verdict_persistence.py: 3 warnings
+  /home/bunker-051e918d/qa-gitreins/engine/persist.py:287: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    verdict_data["evaluated_at"] = _as_utc(evaluated_at or datetime.utcnow()).isoformat()
+
+tests/test_cli.py: 20 warnings
+tests/test_cli_preflight.py: 11 warnings
+tests/test_cli_resolve.py: 4 warnings
+tests/test_evidence_contract.py: 1 warning
+tests/test_fingerprint.py: 1 warning
+tests/test_gr202_supersede_immutability.py: 10 warnings
+tests/test_llm_lane_validation.py: 1 warning
+tests/test_mcp_server.py: 6 warnings
+tests/test_mcp_verdict_persistence.py: 3 warnings
+  /home/bunker-051e918d/qa-gitreins/engine/persist.py:298: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    date_str = datetime.utcnow().strftime("%Y-%m-%d")
+
+tests/test_cli_preflight.py: 11 warnings
+tests/test_cli_resolve.py: 4 warnings
+tests/test_mcp_server.py: 6 warnings
+  /home/bunker-051e918d/qa-gitreins/engine/persist.py:1625: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    stamp = datetime.utcnow()
+
+tests/test_loadgen.py::test_shared_host_is_refused_unless_allowlisted
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=3337163) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+tests/test_loadgen.py::test_cpu_set_parsing_and_restoration
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=3337166) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+tests/test_loadgen.py::test_clean_run_reports_no_survivors
+tests/test_loadgen.py::test_clean_run_reports_no_survivors
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=3337169) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_mcp_verdict_persistence.py::TestMcpAsyncVerdictPersistence::test_verdict_lands_before_the_job_reads_complete
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!! xdist.dsession.Interrupted: stopping after 1 failures !!!!!!!!!!!!!
+1 failed, 2501 passed, 26 skipped, 110 warnings in 90.58s (0:01:30)
