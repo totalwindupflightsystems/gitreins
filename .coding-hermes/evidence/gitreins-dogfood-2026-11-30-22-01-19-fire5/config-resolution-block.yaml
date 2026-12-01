@@ -1,0 +1,9 @@
+resolution:
+  enabled:
+    cli: false
+    mcp: true
+    predispatch: false
+    judge_prescreen: false
+  model: typesafe/jev-1.13
+  tokens_max: 28000
+  bands:

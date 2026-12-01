@@ -1,0 +1,12 @@
+{
+ "wall_s": 0.85,
+ "verdict": {
+  "verdict": "RESOLVED",
+  "probability": 0.98,
+  "missing_kind": "none",
+  "evidence_quality": 2
+ },
+ "manifest_files": [
+  "mcp_resolve_probe.py"
+ ]
+}

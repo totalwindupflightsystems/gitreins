@@ -1,0 +1,4 @@
+Question: Where is the retry backoff constant defined?
+Verdict:  ABSTAIN
+Reason:   surface-disabled — resolution.enabled.cli is false (or absent) in /tmp/dogfood-gitreins-abstain-20261130T235811Z/.gitreins/config.yaml
+Fix:      set resolution.enabled.<surface>: true in .gitreins/config.yaml to enable it — the surfaces are switched on independently, so a repo whose config enables only `cli` (for `gitreins resolve`) still abstains on `predispatch`; `gitreins preflight --surface cli` runs the check on a surface the repo already enabled (see docs/jev-resolution-gate.md §9)

@@ -229,3 +229,53 @@ Evidence: `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire4/`
 (three resolve JSON verdicts, three `/usr/bin/time -v` captures, cProfile
 text).
 
+## Fire 5 — disabled-surface abstain + MCP resolve (same tick, 2026-11-30)
+
+Arms fire 4 left un-driven, walked on a fresh scratch repo (pipx 0.22.0 ==
+repo == remote tip; `gitreins init` ships all four resolution surfaces
+false):
+
+1. **Abstain path is exact and fast.** `gitreins resolve` on a surface-shipped
+   config fails closed with exit 1 in 0.62 s cold / 0.33 s warm: Verdict
+   ABSTAIN, reason names the exact key and the config's absolute path, and the
+   Fix line carries the enable key, the per-surface independence warning, a
+   runnable `gitreins preflight` example, and the docs pointer — which cites
+   `docs/jev-resolution-gate.md §9`, and that section exists (line 190). The
+   09-23 POC-35 "nonexistent §9" defect is fixed in 0.22. `--json` mirrors the
+   contract as `abstain_reason` / `abstain_detail` / `abstain_action`.
+2. **Per-surface granularity holds.** With only `mcp: true`, the cli surface
+   still abstains (exit 1, 0.42 s) — surfaces switch independently.
+3. **MCP `context.resolve` works end-to-end.** stdio JSON-RPC: initialize
+   echoed 2025-06-18, 15 tools, real remote verdict from
+   typesafe/jev-1.13-20260917 in 0.99 s.
+
+**Finding DF-GITREINS-RES-2 (P2): question-named egress exclusions are
+silent.** Asked the scratch repo "Is the resolution gate enabled for the mcp
+surface in .gitreins/config.yaml" — a file that exists with the answer in it —
+and got UNRESOLVED 0.18 `missing_kind=none` with a manifest citing an
+unrelated file (the caller's probe script, which merely quotes the path) and
+no disclosure that the named file was never eligible. Mechanism:
+`engine/resolution.py:497 _EXCLUDED_DIR_PARTS` includes `.gitreins`;
+`is_excluded_path` (:502) hard-drops it before trace/assembly. Correct secrets
+posture, honest fail-closed verdict — but silent about the named miss.
+Control pair pins it: a question naming a NON-excluded file resolves RESOLVED
+0.98 with exactly that file in the manifest. Config on/off questions — every
+onboarding question names this file — systematically answer UNRESOLVED with
+plausible-but-unrelated evidence. Fix direction: when the question text names
+a path `is_excluded_path` (or `egress_exclude`) excludes, surface it
+(`named_excluded_paths` on the verdict object / `missing_kind=egress-excluded`
+/ a clip_disclosure-class console line), on both CLI and MCP.
+
+Unfiled observation: the mcp-server stderr banner claims "protocol
+2025-11-25 (negotiated per client request)" while the initialize response
+echoed this client's 2025-06-18 — response contract correct, banner
+decoration disagrees.
+
+Perf: abstain sub-second (nothing to file); MCP resolve 0.99 s tonight at
+loadavg ~39 vs fire 4's 12.7-15.4 s CLI resolve yesterday — same remote-bound
+mechanism, variance is remote-side, confirming no local hot path.
+
+Evidence: `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire5/`
+(abstain cold/warm/granularity captures, `--json` verdict, config block, both
+MCP transcripts).
+

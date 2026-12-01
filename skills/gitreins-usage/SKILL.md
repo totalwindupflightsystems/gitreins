@@ -4,7 +4,7 @@ description: >-
   How to use the GitReins quality harness in this repo (and any repo it's
   installed in): task lifecycle, guards, LLM judge, MCP tools, and the known
   pitfalls that will bite you. Load this before committing or creating tasks.
-version: 1.18.0
+version: 1.19.0
 category: software-development
 ---
 
@@ -1203,3 +1203,30 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
     manifest; bands are exit-coded (0 = RESOLVED/REVIEW, 1 = UNRESOLVED and
     ABSTAIN), so a cron can branch on exit alone and still re-read
     `abstain_reason` from the JSON when it fails.
+
+## 2026-11-30 fire-5 addendum — surface-disabled abstain and the named-path exclusion trap (same tick)
+
+36. **A disabled surface fails closed with a complete, actionable message —
+    trust it and just enable.** `gitreins resolve` on the init-default config
+    (all four `resolution.enabled.*` false) exits 1 in ~0.3-0.6 s with the
+    reason naming the exact key and config path, plus a Fix line with the
+    enable snippet, a runnable `gitreins preflight` example, and the
+    `jev-resolution-gate.md §9` pointer (that section exists). `--json` gives
+    the same as `abstain_reason` / `abstain_detail` / `abstain_action`. There
+    is no need to read source to get unblocked — unlike 0.15 (POC-35).
+
+37. **Surfaces are independent: enabling `mcp` does NOT open `cli`.** With
+    only `resolution.enabled.mcp: true`, `gitreins resolve` still abstains
+    with surface-disabled. Enable exactly the surface your client uses.
+
+38. **A resolve question that NAMES an excluded path answers UNRESOLVED
+    without telling you why (DF-GITREINS-RES-2).** `.gitreins/**` (with
+    `.git`, `.venv`, secrets files, DBs...) never enters the bundle —
+    `engine/resolution.py:497 _EXCLUDED_DIR_PARTS`, a deliberate egress floor.
+    So "is X enabled in .gitreins/config.yaml" returns UNRESOLVED with a
+    manifest of lexically-similar but unrelated files and `missing_kind=none`.
+    Do not treat that UNRESOLVED as "the repo lacks the answer" when the
+    question names a config/key/db path — read the file yourself; and when
+    scripting, treat questions naming excluded paths as out-of-scope for the
+    gate until the row adds a `named_excluded_paths` disclosure.
+

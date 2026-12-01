@@ -1,0 +1,33 @@
+{
+ "initialize": {
+  "protocolVersion": "2025-06-18",
+  "serverInfo": {
+   "name": "gitreins",
+   "version": "0.22.0"
+  }
+ },
+ "tools_count": 15,
+ "has_context_resolve": true,
+ "context_resolve_wall_s": 1.01,
+ "context_resolve": {
+  "question": "Is the resolution gate enabled for the mcp surface in .gitreins/config.yaml in this repository?",
+  "verdict": "UNRESOLVED",
+  "probability": 0.18,
+  "missing_kind": "none",
+  "evidence_quality": 2,
+  "model": "typesafe/jev-1.13-20260917",
+  "input_tokens": 1743,
+  "tokens_estimated": 1246,
+  "abstain_reason": null,
+  "abstain_detail": null,
+  "manifest_len": 1,
+  "manifest_files": [
+   "mcp_resolve_probe.py"
+  ]
+ },
+ "total_wall_s": 1.64,
+ "server_stderr_tail": [
+  "WARN: hook_timeout=300s <= test_timeout=1200s in /tmp/dogfood-gitreins-abstain-20261130T235811Z: the guard would be cut off mid-run and report a fail-open PASS. Raising this run's budget to 1320s \u2014 set guards.hook_timeout above guards.test_timeout to fix it at the source.",
+  "gitreins MCP server 0.22.0 \u2014 stdio, protocol 2025-11-25 (negotiated per client request), 15 tools, workdir=/tmp/dogfood-gitreins-abstain-20261130T235811Z"
+ ]
+}

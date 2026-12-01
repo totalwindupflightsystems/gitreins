@@ -1260,3 +1260,76 @@ scratch repo — next fire can take it), the MCP resolve surface, idle-host late
 
 No code was modified by this lane. Verdict for the arm: resolve/Jev gate is real and honest;
 PROMISING-BUT-ROUGH on the manifest-pollution defect only.
+## 2026-11-30 — duplicate delivery 5 — abstain contract + MCP resolve arm walked (DF-GITREINS-RES-2)
+
+Census: 5 turn_context dispatches (17:01 / 17:33 / 17:49 / 18:38 / 18:54Z) of the tick, all in
+session ad4c4556 — this delivery is fire 5; no foreign live owner. Park re-checked at delivery
+time: `gitreins-dogfood` enabled=true, disabled_at/by empty. Remote parity
+`HEAD...github/main` = `0 0` at `ef194bf8`; product delta `9d9862db..HEAD` is empty outside the
+record allowlist, so the use leg is not re-walked wholesale and the install leg stays covered by
+fire 1's bunker battery (`/home/kara/.hermes/qa/evidence/gitreins/qa-20261130T223027Z`, manifest
+sha256 c10f6191…) — no new battery, no SKIPPED row owed.
+
+Arm walked — the two clauses fire 4 named un-driven: the disabled-surface abstain path and the
+MCP resolve surface, both on a fresh scratch repo (`/tmp/dogfood-gitreins-abstain-20261130T235811Z`,
+pipx gitreins 0.22.0 == repo == remote tip; `gitreins init` ships all four resolution surfaces
+false):
+
+- Abstain path exact: `gitreins resolve` fails closed with exit 1 in 0.62 s cold / 0.33 s warm
+  (~40 MB RSS), console Verdict ABSTAIN with reason naming `resolution.enabled.cli is false
+  (or absent)` plus the config's absolute path, and a Fix line with the enable key, the
+  per-surface independence warning, a runnable `preflight` example, and the docs pointer —
+  which cites `docs/jev-resolution-gate.md §9` and that section EXISTS (`## 9. Enabling a
+  surface`, line 190): the 09-23 POC-35 "nonexistent §9" defect is fixed in 0.22. `--json`
+  carries the same contract as `abstain_reason` / `abstain_detail` / `abstain_action`, matching
+  docs/mcp-api.md:494.
+- Per-surface granularity proven the cheap way: `mcp: true` alone leaves the cli surface
+  abstaining (exit 1, 0.42 s) — "the surfaces are switched on independently" holds.
+- MCP `context.resolve` driven end-to-end over stdio JSON-RPC (initialize negotiated
+  2025-06-18 echoed in the response, 15 tools, `context.resolve` present): a real remote
+  verdict from typesafe/jev-1.13-20260917 in 0.99 s wall.
+
+Finding — DF-GITREINS-RES-2 (P2, minted via board_next_id.py family DF-GITREINS-RES, id checked
+free, `boardctl create` + `validate` OK): a resolve question that names an egress-excluded path
+gets silently excluded. Asked the scratch repo "Is the resolution gate enabled for the mcp
+surface in .gitreins/config.yaml" — a file that exists with the answer in it — and got
+UNRESOLVED 0.18 `missing_kind=none` with a manifest citing an UNRELATED file (the caller's own
+probe script, which merely quotes the path in its question string) and no field disclosing that
+the named file was never eligible. Mechanism: `engine/resolution.py:497 _EXCLUDED_DIR_PARTS`
+includes `.gitreins` and `is_excluded_path` (:502) hard-drops it before trace/assembly —
+deliberate secrets posture, correct fail-closed verdict, silent about the named miss. Control
+pair pins it: the same surface, same repo, a question naming a NON-excluded file resolves
+RESOLVED 0.98 with exactly that file in the manifest — seeding works generally, the miss is
+exclusion-specific. User impact: config on/off questions (every onboarding question names
+`.gitreins/config.yaml`) systematically answer UNRESOLVED with plausible-but-unrelated evidence.
+Not a slip-through: no verdict ever graded named-path exclusion disclosure.
+
+Unfiled observation (evidence thin, polish-level): the mcp-server stderr banner claims
+"protocol 2025-11-25 (negotiated per client request)" while the actual initialize response
+echoed this client's 2025-06-18 — the response contract is correct; the banner decoration
+disagrees with it.
+
+Perf (Step 2b): abstain is sub-second cold and warm — nothing a user notices, no PERF row. MCP
+resolve wall 0.99 s / control 0.97 s tonight at loadavg ~39, versus fire 4's 12.7-15.4 s CLI
+resolve on the same remote-bound mechanism yesterday — the variance is remote-side, which
+confirms (does not contradict) fire 4's no-local-hot-path attribution; both numbers logged here.
+
+Board decay: all 8 rows filed by fires 1-4 re-censused in tasks.jsonl — each pending exactly
+once, no drift, no sibling copies.
+
+Left behind in-repo:
+- Evidence bundle `.coding-hermes/evidence/gitreins-dogfood-2026-11-30-22-01-19-fire5/`
+  (abstain cold/warm/granularity captures with `/usr/bin/time` stderr, `--json` verdict, the
+  config resolution block, both MCP transcripts re-captured to files).
+- Board row DF-GITREINS-RES-2 + one paired `task_created` event; `boardctl validate` OK.
+- `docs/dogfood/2026-11-30-integration.md` fire-5 section; `docs/dogfood/diagnostics-2026-11-30.md`
+  anchor; `skills/gitreins-usage/SKILL.md` items (abstain contract, named-path exclusion trap).
+- DuckBrain record `/dogfood/2026-11-30/gitreins-dogfood-2026-11-30-22-01-19-fire5`
+  (namespace `coding-hermes`, id e0df1028-6658-4cd7-8c91-fdb81435ad20), verified on disk in
+  `~/duckbrain/namespaces/coding-hermes/event/2026-11/0001.jsonl` (exactly one record with the
+  key) before this entry was written.
+
+Not driven: idle-host latency (loadavg 39-45 all night — the number stays unmeasured honestly),
+external-repo serve case, the stderr-banner protocol question as a row. No code modified; no
+visibility/permission change; foreman not woken (row lands on an active board, cooldowns
+untouched per the 2026-09-09 fleet law).

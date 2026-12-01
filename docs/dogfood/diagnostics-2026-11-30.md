@@ -169,3 +169,23 @@ at this evidence level. Idle-host latency samples were not captured.
   missing_kind=implementation, exit 1) is the negative arm against the two
   RESOLVED verdicts (0.89 / 0.85, exit 0).
 
+## Fire 5 anchors (2026-11-30, same tick)
+
+- Why `.gitreins/config.yaml` can never appear in a bundle:
+  `engine/resolution.py:497 _EXCLUDED_DIR_PARTS` = {`.git`, `.venv`, `venv`,
+  `node_modules`, `__pycache__`, `.gitreins`, `sandbox`}; `is_excluded_path`
+  (:502) is a hard floor "not a preference" per its docstring — the bundle
+  leaves the host for OpenRouter → TypeSafe. The design is right; the gap is
+  that a question naming such a path gets UNRESOLVED with no mention of the
+  exclusion (DF-GITREINS-RES-2).
+- The honest control pair (evidence bundle fire5/):
+  `mcp-resolve-transcript.json` = UNRESOLVED 0.18, manifest cites the caller's
+  own probe script (lexical match on the quoted path);
+  `mcp-control-transcript.json` = RESOLVED 0.98 with exactly the named file —
+  seeding works, the miss is exclusion-specific, not a general seeding fault.
+- Abstain contract live proof: `abstain_cold.out` / `abstain.json` — console
+  reason/fix and the three `abstain_*` JSON fields agree with
+  `docs/onboarding.md:170` and `docs/mcp-api.md:494`; the cited
+  `jev-resolution-gate.md §9` exists (line 190, POC-35 fixed).
+
+
