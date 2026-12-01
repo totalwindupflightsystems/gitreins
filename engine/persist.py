@@ -1409,6 +1409,27 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
             "total_wall_seconds": round(wall_total, 3),
         }
 
+    # GR-175: what the judge could READ (the review scope — repo-read /
+    # diff-only — plus the file classes that scope left out, named explicitly)
+    # and WHERE the criterion list came from (task / task+derived), at the TOP
+    # level of the record beside ``outcome`` / ``context_stats``. Both keys
+    # exist only when the result carries the judge's scope stamp, so
+    # pre-GR-175 verdicts and duck-typed fakes keep byte-identical output —
+    # the keys are absent, never null. The rendered summary line naming the
+    # scope is carried by ``summary`` (JudgeResult.summary renders it one line
+    # after the header).
+    from engine.judge import criterion_source_for_verdict
+
+    review_scope = getattr(result, "review_scope", None)
+    if isinstance(review_scope, str) and review_scope:
+        verdict_data["review_scope"] = review_scope
+        scope_excludes = getattr(result, "scope_excludes", None)
+        if isinstance(scope_excludes, list) and scope_excludes:
+            verdict_data["scope_excludes"] = [str(entry) for entry in scope_excludes]
+        criterion_source = criterion_source_for_verdict(verdict_obj)
+        if criterion_source:
+            verdict_data["criterion_source"] = criterion_source
+
     # Summary text
     verdict_data["summary"] = result.summary
 

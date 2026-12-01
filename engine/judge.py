@@ -167,6 +167,13 @@ class Judge:
             result = self._run_legacy_skip_tier2(task)
         else:
             result = self._run_legacy(task)
+        # GR-175: stamp the review scope the run judged under — the file
+        # scope from the SAME config the evaluator reads (the fallback paths
+        # above and the review-contract denial return before this point carry
+        # no tier2 verdict to label). The scope reaches the status dict
+        # (judge_result_to_dict), verdict.json (build_verdict_data) and the
+        # rendered summary from this one stamp.
+        result.review_scope, result.scope_excludes = review_scope_record(config, self.workdir)
         # GR-171: the author-independent second pass. Opt-in via config
         # (``review.second_pass: true``), run ONLY when tier2 actually judged
         # (an LLM client exists) — it reviews the diff itself, never the
@@ -860,6 +867,101 @@ def _format_degraded_detail(reasons: list[str]) -> str:
     return detail
 
 
+# ── GR-175: the review scope every verdict records ──────────────────────────
+
+
+class ReviewScope:
+    """The two review scopes a judge run can judge under, in the reader's
+    vocabulary: ``repo-read`` (``evaluator.file_scope: full`` — the GR-170
+    default — the judge may reach anything in the worktree) and ``diff-only``
+    (``file_scope: changed`` — the pre-loaded diff plus the mapped test files
+    and the common root config artifacts the evaluator always allows).
+    Recorded on every verdict so a reader never has to infer whether the judge
+    could see beyond the diff."""
+
+    REPO_READ = "repo-read"
+    DIFF_ONLY = "diff-only"
+
+
+def _diff_only_excludes(workdir: str) -> list[str]:
+    """The file classes the diff-only scope leaves unread — named, never implied.
+
+    The evaluator's ``changed`` policy always allows the mapped test files and
+    the common root config artifacts on top of the diff, so nothing is excluded
+    while the change set can actually be enumerated. When the enumeration
+    FAILS (not a git workdir, a git error), the evaluator's own
+    ``_compute_allowed_files`` collapses to that always-allow list and no test
+    file can be reached — the verdict then says so explicitly (GR-175
+    conjunct 3) instead of implying full-diff coverage.
+    """
+    import subprocess
+
+    try:
+        probe = subprocess.run(  # noqa: S607 - git resolved via PATH by design
+            ["git", "diff", "--name-only"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            cwd=workdir,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ["tests"]
+    if probe.returncode != 0:
+        return ["tests"]
+    return []
+
+
+def review_scope_record(config: dict[str, Any], workdir: str) -> tuple[str, list[str]]:
+    """GR-175: the (scope, excludes) this run judged under, from the judge's
+    own config — the same ``evaluator.file_scope`` the evaluator computes its
+    allowed set from. ``repo-read`` is the default (no config, unknown or
+    invalid value is treated as the GR-170 default ``full``)."""
+    evaluator_cfg = (config or {}).get("evaluator", {})
+    if not isinstance(evaluator_cfg, dict):
+        evaluator_cfg = {}
+    file_scope = str(evaluator_cfg.get("file_scope", "full")).strip().lower()
+    if file_scope == "changed":
+        return ReviewScope.DIFF_ONLY, _diff_only_excludes(workdir)
+    return ReviewScope.REPO_READ, []
+
+
+def review_scope_line(
+    scope: str | None, excludes: list[str] | None, criterion_source: str | None
+) -> str | None:
+    """The ONE summary line naming the review scope (GR-175 conjunct 2), or
+    None when the run carries no scope stamp — so unstamped summaries render
+    exactly as before. A scope that excludes tests or config names them
+    (conjunct 3); the criterion source rides the same line."""
+    if not scope:
+        return None
+    if excludes:
+        detail = f"changed files, excluding {', '.join(sorted(str(e) for e in excludes))}"
+    elif scope == ReviewScope.DIFF_ONLY:
+        detail = "changed files plus mapped tests and common config"
+    else:
+        detail = "whole worktree"
+    if criterion_source:
+        detail = f"{detail}; criteria source: {criterion_source}"
+    return f"Review scope: {scope} ({detail})"
+
+
+def criterion_source_for_verdict(verdict_obj: Any) -> str | None:
+    """GR-175: where the graded criterion list came from — ``task`` (the
+    task author's criteria) or ``task+derived`` (the judge proposed additional
+    GR-176 criteria above the task's own). None when the record carries no
+    verdict at all (a tier1-only run), so those shapes keep their historical
+    keys rather than growing an empty claim."""
+    items = getattr(verdict_obj, "items", None)
+    if not isinstance(items, (list, tuple)):
+        # Not a verdict-shaped object (a fake, a dict) — record nothing rather
+        # than guess.
+        return None
+    if any(getattr(item, "derived", False) for item in items):
+        return "task+derived"
+    return "task"
+
+
 class JudgeResult:
     """Result of running the judge pipeline."""
 
@@ -901,6 +1003,13 @@ class JudgeResult:
         # ``stages.tier2.tool_calls`` by build_verdict_data; absent from every
         # persisted shape otherwise.
         self.tool_calls: dict[str, Any] | None = None
+        # GR-175: the review scope this run judged under — ReviewScope.REPO_READ
+        # (whole worktree) or ReviewScope.DIFF_ONLY (changed files + mapped
+        # tests + common config) — and the file classes that scope left out.
+        # None/[] until evaluate_task stamps it, so results built directly
+        # (fakes, pre-GR-175 call sites) keep every historical shape.
+        self.review_scope: str | None = None
+        self.scope_excludes: list[str] = []
         self.quality_snapshot = tier1.extra.get("quality_snapshot") if tier1 else None
 
     def _degraded_lane_reasons(self) -> list[str]:
@@ -964,6 +1073,22 @@ class JudgeResult:
                     lines.append(f"  {summary}")
         else:
             lines.append(f"Judge Result: {self.task_id}")
+
+        # GR-175: the verdict states the review scope in ONE line so a reader
+        # never has to infer whether the judge could see beyond the diff. The
+        # criterion source rides the same line; nothing renders on an
+        # unstamped result, so historical summaries are byte-identical. The
+        # Overall line stays LAST (DF-GITREINS-POC-83).
+        tier2_for_scope = self.tier2
+        if tier2_for_scope is None and self.pipeline_result:
+            tier2_for_scope = _find_pipeline_verdict(self.pipeline_result)
+        scope_line = review_scope_line(
+            self.review_scope,
+            self.scope_excludes,
+            criterion_source_for_verdict(tier2_for_scope),
+        )
+        if scope_line:
+            lines.append(f"\n{scope_line}")
 
         # Legacy verdict items
         if self.verdict:
@@ -1077,6 +1202,19 @@ def judge_result_to_dict(task_id: str, workdir: str, result: Any) -> dict[str, A
     tier2 = result.tier2
     if tier2 is None and result.pipeline_result:
         tier2 = _find_pipeline_verdict(result.pipeline_result)
+    # GR-175: review scope and criterion source ride every machine-readable
+    # status — present only when the run carries the stamp, so results built
+    # without one (pre-GR-175 verdicts, fakes) read exactly as before
+    # (absent, never null).
+    review_scope = getattr(result, "review_scope", None)
+    if isinstance(review_scope, str) and review_scope:
+        d["review_scope"] = review_scope
+        scope_excludes = getattr(result, "scope_excludes", None)
+        if isinstance(scope_excludes, list) and scope_excludes:
+            d["scope_excludes"] = [str(entry) for entry in scope_excludes]
+    criterion_source = criterion_source_for_verdict(tier2) if review_scope else None
+    if criterion_source:
+        d["criterion_source"] = criterion_source
     if tier2:
         d["verdict"] = tier2.verdict
         # TRBL-135 (AC2): the first-class outcome rides the machine-readable

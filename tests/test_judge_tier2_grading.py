@@ -31,7 +31,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from engine import command_hygiene as ch  # noqa: E402
 from engine.eval_cap import EvalCap  # noqa: E402
-from engine.evaluator import AgenticEvaluator  # noqa: E402
+from engine.evaluator import AgenticEvaluator, Verdict, VerdictItem  # noqa: E402
 from engine.llm import LLMClient, LLMResponse  # noqa: E402
 
 
@@ -328,3 +328,52 @@ class TestUnparseableVerdictRetry:
         assert "JSON parse failed" in verdict.summary
         assert "retry LLM call failed" in verdict.summary
         assert "after 1 retry" in verdict.summary
+
+
+# ── GR-175: the review scope line, snapshotted ─────────────────────────────
+
+
+class TestReviewScopeSummarySnapshot:
+    """GR-175: the rendered summary states the review scope on ONE line, for
+    each scope value. The golden lines below are the committed snapshot — a
+    wording change breaks the snapshot here instead of drifting silently into
+    every verdict consumers read.
+    axiom:trace work_item=GR-175
+    """
+
+    _SNAPSHOT = {
+        "repo-read": "Review scope: repo-read (whole worktree; criteria source: task)",
+        "diff-only": (
+            "Review scope: diff-only (changed files plus mapped tests and common config; "
+            "criteria source: task)"
+        ),
+        "diff-only-excluding-tests": (
+            "Review scope: diff-only (changed files, excluding tests; criteria source: task+derived)"
+        ),
+    }
+
+    @staticmethod
+    def _summary(scope: str, excludes: list[str], items: list) -> str:
+        from engine.judge import JudgeResult
+
+        verdict = Verdict(verdict="COMPLETE", items=items, summary="all good")
+        result = JudgeResult(task_id="GR-175", passed=True, tier2=verdict, verdict=verdict)
+        result.review_scope, result.scope_excludes = scope, excludes
+        return result.summary
+
+    @pytest.mark.parametrize("scope", ["repo-read", "diff-only"])
+    def test_scope_line_snapshot(self, scope: str) -> None:
+        summary = self._summary(scope, [], [VerdictItem("c1", "PASS", "ok")])
+        scope_lines = [ln for ln in summary.splitlines() if "Review scope" in ln]
+        assert len(scope_lines) == 1, summary
+        assert scope_lines[0] == self._SNAPSHOT[scope], scope_lines[0]
+
+    def test_excluding_scope_snapshot(self) -> None:
+        summary = self._summary(
+            "diff-only",
+            ["tests"],
+            [VerdictItem("c1", "PASS", "ok"), VerdictItem("c2", "FAIL", "unreached", derived=True)],
+        )
+        scope_lines = [ln for ln in summary.splitlines() if "Review scope" in ln]
+        assert len(scope_lines) == 1, summary
+        assert scope_lines[0] == self._SNAPSHOT["diff-only-excluding-tests"], scope_lines[0]

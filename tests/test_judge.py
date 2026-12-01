@@ -2382,3 +2382,247 @@ class TestPassClassClassifiesTier1SkipsDegraded:
             "stages": {"tier1": dict(self._TIER1_DEGRADED_STAGE)},
         }
         assert pass_class(claimed) == PASS_CLASS_UNVERIFIED
+
+
+# ── GR-175: every verdict records the review scope + criterion source ────────
+
+
+def _stamped_scope_result(scope: str, excludes: list[str], items: list[VerdictItem]) -> JudgeResult:
+    """A JudgeResult stamped the way evaluate_task stamps a fresh one."""
+    verdict = Verdict(verdict="COMPLETE", items=items, summary="all good")
+    result = JudgeResult(task_id="t1", passed=True, tier2=verdict, verdict=verdict)
+    result.review_scope = scope
+    result.scope_excludes = excludes
+    return result
+
+
+_SCOPE_SUMMARY_LINES = {
+    "repo-read": "Review scope: repo-read (whole worktree; criteria source: task)",
+    "diff-only": "Review scope: diff-only (changed files plus mapped tests and common config; criteria source: task)",
+    "diff-only-excluding-tests": "Review scope: diff-only (changed files, excluding tests; criteria source: task)",
+}
+
+
+class TestReviewScopeRecording:
+    """GR-175 — each verdict records the review scope (repo-read / diff-only)
+    and the criterion source; the rendered summary states the scope on ONE
+    line; a scope that excludes tests or config names it.
+    axiom:trace work_item=GR-175
+    """
+
+    @staticmethod
+    def _task() -> object:
+        from engine.task_manager import Task
+
+        return Task(id="t1", title="Test", criteria=["c1"])
+
+    @pytest.mark.parametrize("scope", ["repo-read", "diff-only"])
+    def test_verdict_records_scope_and_criterion_source(self, tmp_path: Path, scope: str) -> None:
+        """AC1: both scope values ride the status dict AND verdict.json, and
+        AC2: the rendered summary states the scope on exactly one line."""
+        from engine.judge import judge_result_to_dict
+        from engine.persist import build_verdict_data
+
+        result = _stamped_scope_result(scope, [], [VerdictItem("c1", "PASS", "ok")])
+
+        d = judge_result_to_dict("t1", str(tmp_path), result)
+        assert d["review_scope"] == scope
+        assert d["criterion_source"] == "task"
+        assert "scope_excludes" not in d
+
+        data = build_verdict_data(str(tmp_path), self._task(), result)  # type: ignore[arg-type]
+        assert data["review_scope"] == scope
+        assert data["criterion_source"] == "task"
+
+        summary = result.summary
+        scope_lines = [ln for ln in summary.splitlines() if "Review scope" in ln]
+        assert len(scope_lines) == 1, summary
+        assert scope_lines[0] == _SCOPE_SUMMARY_LINES[scope]
+
+    def test_derived_criteria_are_named_in_the_criterion_source(self, tmp_path: Path) -> None:
+        """AC1: the criterion source distinguishes task criteria from judge-
+        derived ones (GR-176) on every surface."""
+        from engine.judge import judge_result_to_dict
+
+        result = _stamped_scope_result(
+            "repo-read",
+            [],
+            [
+                VerdictItem("c1", "PASS", "ok"),
+                VerdictItem("c2", "PASS", "ok", derived=True),
+            ],
+        )
+
+        d = judge_result_to_dict("t1", str(tmp_path), result)
+        assert d["criterion_source"] == "task+derived"
+        summary = result.summary
+        assert "criteria source: task+derived" in summary
+        assert len([ln for ln in summary.splitlines() if "Review scope" in ln]) == 1
+
+    def test_a_scope_that_excludes_tests_names_it(self, tmp_path: Path) -> None:
+        """AC3: a scope that leaves a file class out says so explicitly."""
+        from engine.judge import judge_result_to_dict
+        from engine.persist import build_verdict_data
+
+        result = _stamped_scope_result("diff-only", ["tests"], [VerdictItem("c1", "PASS", "ok")])
+
+        d = judge_result_to_dict("t1", str(tmp_path), result)
+        assert d["scope_excludes"] == ["tests"]
+
+        data = build_verdict_data(str(tmp_path), self._task(), result)  # type: ignore[arg-type]
+        assert data["scope_excludes"] == ["tests"]
+
+        summary = result.summary
+        scope_lines = [ln for ln in summary.splitlines() if "Review scope" in ln]
+        assert len(scope_lines) == 1, summary
+        assert scope_lines[0] == _SCOPE_SUMMARY_LINES["diff-only-excluding-tests"]
+
+    def test_diff_only_excludes_recorded_when_change_set_unreadable(self, tmp_path: Path) -> None:
+        """AC3 (producer): when the change set cannot be enumerated the
+        evaluator's allowed set collapses to config artifacts — no test file
+        can be reached — so the exclusion is recorded, not implied."""
+        import subprocess as sp
+
+        from engine.judge import _diff_only_excludes
+
+        with_repo = tmp_path / "repo"
+        with_repo.mkdir()
+        sp.run(["git", "init", "-q", str(with_repo)], check=False)
+        assert _diff_only_excludes(str(with_repo)) == []
+
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        assert _diff_only_excludes(str(plain)) == ["tests"]
+
+    def test_unstamped_results_keep_the_historical_shape(self, tmp_path: Path) -> None:
+        """AC compat: results without the stamp (pre-GR-175 verdicts, fakes)
+        serialize byte-identically — the keys are absent, never null."""
+        from engine.judge import judge_result_to_dict
+        from engine.persist import build_verdict_data
+
+        tier2 = Verdict(verdict="COMPLETE", items=[VerdictItem("c1", "PASS", "ok")], summary="ok")
+        result = JudgeResult(task_id="t1", passed=True, tier2=tier2, verdict=tier2)
+
+        d = judge_result_to_dict("t1", str(tmp_path), result)
+        for key in ("review_scope", "scope_excludes", "criterion_source"):
+            assert key not in d
+
+        data = build_verdict_data(str(tmp_path), self._task(), result)  # type: ignore[arg-type]
+        for key in ("review_scope", "scope_excludes", "criterion_source"):
+            assert key not in data
+
+    def test_judge_stamps_repo_read_on_the_legacy_path(
+        self, judge: Judge, llm_client: LLMClient
+    ) -> None:
+        """A real evaluate_task run with the DEFAULT config stamps repo-read
+        (evaluator.file_scope defaults to full — GR-170) on the verdict."""
+        from engine.task_manager import Task
+
+        task = Task(id="t1", title="Test", criteria=["c1"])
+        tier1_pass = Tier1Result(
+            passed=True,
+            results=[
+                GuardResult("secrets", True, "ok"),
+                GuardResult("lint", True, "ok"),
+                GuardResult("tests", True, "ok"),
+            ],
+        )
+        verdict_json = (
+            '{"verdict":"COMPLETE","items":[{"criterion":"c1","status":"PASS",'
+            '"detail":"ok"}],"summary":"done"}'
+        )
+        mock_usage = mock.MagicMock(
+            prompt_tokens=0, completion_tokens=0, cache_read_tokens=0, cache_write_tokens=0
+        )
+        mock_resp = mock.MagicMock(content=verdict_json, tool_calls=None, usage=mock_usage)
+        with patch.object(judge.guard_manager, "run_all", return_value=tier1_pass):
+            with patch.object(llm_client, "chat", return_value=mock_resp):
+                result = judge.evaluate_task(task)
+
+        assert result.review_scope == "repo-read"
+        assert result.scope_excludes == []
+        summary = result.summary
+        scope_lines = [ln for ln in summary.splitlines() if "Review scope" in ln]
+        assert len(scope_lines) == 1, summary
+        assert scope_lines[0] == _SCOPE_SUMMARY_LINES["repo-read"]
+
+    def test_judge_stamps_diff_only_from_the_config(
+        self, judge: Judge, llm_client: LLMClient, tmp_workdir: str
+    ) -> None:
+        """file_scope: changed in .gitreins/config.yaml → the verdict says
+        diff-only (the probe itself is pinned by the fixture-free test)."""
+        import os
+
+        import yaml
+
+        from engine.task_manager import Task
+
+        config_dir = os.path.join(tmp_workdir, ".gitreins")
+        os.makedirs(config_dir, exist_ok=True)
+        with open(os.path.join(config_dir, "config.yaml"), "w") as f:
+            yaml.dump({"evaluator": {"file_scope": "changed"}}, f)
+
+        task = Task(id="t1", title="Test", criteria=["c1"])
+        tier1_pass = Tier1Result(passed=True, results=[GuardResult("secrets", True, "ok")])
+        verdict_json = (
+            '{"verdict":"COMPLETE","items":[{"criterion":"c1","status":"PASS",'
+            '"detail":"ok"}],"summary":"done"}'
+        )
+        mock_usage = mock.MagicMock(
+            prompt_tokens=0, completion_tokens=0, cache_read_tokens=0, cache_write_tokens=0
+        )
+        mock_resp = mock.MagicMock(content=verdict_json, tool_calls=None, usage=mock_usage)
+        with patch.object(judge.guard_manager, "run_all", return_value=tier1_pass):
+            with patch.object(llm_client, "chat", return_value=mock_resp):
+                with patch("engine.judge._diff_only_excludes", return_value=[]):
+                    result = judge.evaluate_task(task)
+
+        assert result.review_scope == "diff-only"
+        assert result.scope_excludes == []
+        summary = result.summary
+        scope_lines = [ln for ln in summary.splitlines() if "Review scope" in ln]
+        assert len(scope_lines) == 1, summary
+        assert scope_lines[0] == _SCOPE_SUMMARY_LINES["diff-only"]
+
+    def test_judge_stamps_the_scope_on_the_pipeline_path(
+        self, judge: Judge, tmp_workdir: str
+    ) -> None:
+        """The staged-pipeline path stamps the scope too, so the persisted
+        record (which reconstructs the verdict from the stage dict) still
+        names what the judge could read."""
+        import os
+
+        import yaml
+
+        from engine.task_manager import Task
+
+        config_dir = os.path.join(tmp_workdir, ".gitreins")
+        os.makedirs(config_dir, exist_ok=True)
+        with open(os.path.join(config_dir, "config.yaml"), "w") as f:
+            yaml.dump(
+                {
+                    "pipeline": {
+                        "stages": [
+                            {
+                                "id": "tier1",
+                                "parallel": True,
+                                "on": ["pre-eval"],
+                                "steps": [
+                                    {
+                                        "id": "secrets",
+                                        "type": "script",
+                                        "run": "echo clean",
+                                        "on_fail": "continue",
+                                    }
+                                ],
+                            }
+                        ]
+                    }
+                },
+                f,
+            )
+
+        result = judge.evaluate_task(Task(id="t1", title="Test", criteria=["c1"]))
+
+        assert result.review_scope == "repo-read"
+        assert result.scope_excludes == []
