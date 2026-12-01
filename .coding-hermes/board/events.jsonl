@@ -1487,3 +1487,4 @@
 {"id":1794171000000000326,"timestamp":"2026-12-01 10:32:45.95283","event_type":"task_created","task_id":"INT-STATE-DB-001","actor":"foreman","detail":"{\"id\":\"INT-STATE-DB-001\",\"status\":\"pending\"}","tick_number":null}
 {"id":1794171000000000327,"timestamp":"2026-12-01 13:39:03.731986","event_type":"task_completed","task_id":"DOC-27","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"d497b628\"}","tick_number":null}
 {"id":1794171000000000328,"timestamp":"2026-12-01 20:24:29.01441","event_type":"task_completed","task_id":"QA-GITREINS-17","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"9ab17cb2\"}","tick_number":null}
+{"id":1794171000000000329,"timestamp":"2026-12-01 22:15:12.73378","event_type":"task_updated","task_id":"SKIPPED-install-bunker-2026-10-09-las-03","actor":"foreman","detail":"{\"status\":\"pending\"}","tick_number":null}
