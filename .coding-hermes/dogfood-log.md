@@ -1482,3 +1482,25 @@ Not driven: `worktree fleet/fresh/repro`, `qa` ledger CLI, `report`-beyond-resol
 `security-scan`, preflight on the judge-prescreen band (uncalibrated by design until
 JEVRES-005). No code modified by this lane; no visibility/permission change; foreman not
 woken (rows land on an active board; cooldowns untouched per the 2026-09-09 fleet law).
+## 2026-12-01 - duplicate delivery 2 - records-only receipt (fire 1 verified)
+
+Scheduler label: gitreins-dogfood-2026-12-01-03-03-09. Census: 2 turn_context deliveries of this
+exact tick (22:03:20 / 22:33:37Z, same session a37c4a9f, models glm-5.3-flash then deepseek-flash);
+that makes this fire 2. Fire 1 committed the preflight walk at HEAD c7f1ed0d; no product walk is
+repeated and no arm is re-derived.
+
+Verified rather than trusted: HEAD...github/main is 0 0. The two new rows from fire 1,
+DF-GITREINS-RES-1-R2 and DF-GITREINS-RES-3, are present in the committed board exactly once each
+and still pending, with their paired task_created events in the committed events.jsonl. The fire-1
+evidence bundle (14 files) is in the committed tree. Product delta since ce843ef1 - the surface the
+2026-11-30 battery graded - is empty over engine, gitreins, gitreins_mcp, tests, pyproject.toml,
+action.yml, Makefile and setup.cfg, so the install leg stays COVERED by that battery and no
+SKIPPED-install-bunker row is owed. No code was changed by this lane.
+
+Records-only trace: DuckBrain receipt
+/dogfood/2026-12-01/gitreins-dogfood-2026-12-01-03-03-09-fire2 (namespace coding-hermes,
+id 47f4cef4-b812-43b9-ae2f-b162e757d344), verified on disk in
+~/duckbrain/namespaces/coding-hermes/event/2026-11/0001.jsonl before this entry was written.
+Sibling note at snapshot time: the foreman wave gitreins-foreman-2026-12-01-03-03-08 was active
+(RELEASE-029 / GR-175 / DF-GITREINS-POC-106 in_progress, worktrees wt/*); none of this entry's
+proofs depend on those rows and no lane state was touched.
