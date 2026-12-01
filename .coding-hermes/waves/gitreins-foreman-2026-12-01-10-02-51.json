@@ -42,11 +42,11 @@
   ],
   "judge_closeout": {
     "task": "DOC-27",
-    "state": "product bc615e49 landed in main (CI green, acceptance greps measured by tick 08-31-40); tier-2 judge running in background (PID 1527389, 44+ min at recovery start); row kept PENDING until a committed verdict exists under .gitreins/history/<date>/<run>/?task_id=DOC-27, then boardctl complete --commit-hash <graded sha> --evidence-run-id <bare hex dir>, then gitreins task complete DOC-27"
+    "state": "CLOSED 2026-12-01 by recovery tick 12-53-41: tier-2 judge re-minted at bc615e49 (verdict dir 2026-12-01/d497b628, pass_class=judged, tier2 passed) and the board row closed terminal with that commit; the earlier in-flight run persisted as c9f7ae0a with tier-2 ungraded (z.ai 429) against board tip 250fd8ab and was superseded"
   },
   "finished_at_utc": "2026-12-01T15:50:00Z",
   "finished_outcomes": {
-    "DOC27": "product bc615e49 landed+CI green; tier-2 judge IN-FLIGHT at manifest close (PID 1527389, 74+ min); row closeout blocked on committed verdict",
+    "DOC27": "CLOSED by recovery tick gitreins-foreman-2026-12-01-12-53-41: re-judged at the exact non-merge product commit bc615e49 in a pristine detached worktree -> PASS, pass_class=judged, verdict dir 2026-12-01/d497b628 (tier-1 green, tier-2 4/4 criteria with file:line evidence); board row DOC-27 complete with commit_hash bc615e49 + evidence-run-id d497b628; covered worktrees reaped, branch wt/DOC-27 deleted. The in-flight judge finished as c9f7ae0a (tier-2 UNGRADED, z.ai 429, graded board tip 250fd8ab) and was SUPERSEDED, not re-used.",
     "GR197": "re-dispatched 5x, all died at gateway session.create; parked, owner-gated on INT-STATE-DB-001",
     "DF-GITREINS-MCP-1": "re-dispatched 5x, all died at gateway session.create; parked, owner-gated on INT-STATE-DB-001",
     "DF-GITREINS-RES-1-R2": "re-dispatched 5x, all died at gateway session.create; parked, owner-gated on INT-STATE-DB-001",
