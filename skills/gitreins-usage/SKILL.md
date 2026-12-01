@@ -24,7 +24,7 @@ GitReins and uses it as its own quality gate (dogfood).
 | Entry | What it is | Use when |
 |---|---|---|
 | `gitreins` CLI (`.venv/bin/gitreins`) | full harness | scripts, humans, non-MCP agents |
-| `gitreins mcp-server` | MCP stdio server | AI agents with MCP tool access (`task_create`, `task_start`, `task_complete`, `judge_evaluate`, `guard_run`, `commit`, `configure`, `propagate`) |
+| `gitreins mcp-server` | MCP stdio server | AI agents with MCP tool access (`configure`, `task.create`, `task.start`, `task.complete`, `task.list`, `task.get`, `task.delete`, `commit`, `guard.run`, `judge.evaluate`, `judge.status`, `quality.status`, `propagate`, `context.resolve`, `repo.init`) |
 | pre-commit hook (`.git/hooks/pre-commit`) | runs `gitreins guard` | every `git commit` — cannot be skipped via `--no-verify` for code changes (AGENTS.md) |
 | `gitreins report` | verdict history browser | after judge runs |
 
@@ -50,7 +50,7 @@ git commit -m "feat: done"
 gitreins report
 ```
 
-MCP agents: `task_create` → `task_start` → (work) → `task_complete` → `commit`.
+MCP agents: `task.create` → `task.start` → (work) → `task.complete` → `commit`.
 The MCP `commit` tool runs guards first and rejects the commit if they fail.
 
 ## Guards (Tier 1) — what blocks, what warns
@@ -75,7 +75,7 @@ The MCP `commit` tool runs guards first and rejects the commit if they fail.
 - Caps: `evaluator:` config or `GITREINS_MAX_ITERATIONS`, `GITREINS_MAX_TIME`,
   `GITREINS_MAX_INPUT_TOKENS`, `GITREINS_MAX_OUTPUT_TOKENS` env (highest priority).
   For quick tasks bound them (e.g. `GITREINS_MAX_ITERATIONS=12 GITREINS_MAX_TIME=8m`).
-- `judge_evaluate` MCP tool accepts eval_cap like `"20/5m/200k/50k"`.
+- `judge.evaluate` MCP tool accepts eval_cap like `"20/5m/200k/50k"`.
 
 ## Pitfalls (learned the hard way — 2026-08-03 dogfood run)
 
@@ -97,7 +97,7 @@ The MCP `commit` tool runs guards first and rejects the commit if they fail.
    `.venv/` to your own `.gitignore` before the first `git add -A`.
 6. **Never use `os.kill()`/`os.killpg()` without PID validation** in this codebase
    (`int(mock.pid) == 1` kills init — see AGENTS.md, engine/lsp.py:408-428).
-7. **MCP `judge_evaluate`/`task_complete` calls time out at 300 s** while the
+7. **MCP `judge.evaluate`/`task.complete` calls time out at 300 s** while the
    server-side evaluation keeps running (tier-1 runs the full suite; this repo's
    suite is ~11 min). For slow-suite repos: run the judge via CLI (`gitreins task
    complete <id>`) or in the background and poll `.gitreins/tasks.yaml` / history.
@@ -158,11 +158,11 @@ Verified against the RELEASED wheel in a fresh venv, not repo HEAD:
   `[tool.pytest.ini_options] pythonpath = ["."]` to pyproject.toml.
 - **Guard failure output still won't tell you WHICH test failed** (DF-018) —
   it shows only the last pytest summary line. Re-run pytest directly to see
-  failures; MCP `guard_run` returns the full pytest log.
+  failures; MCP `guard.run` returns the full pytest log.
 - **init claims "Static analysis: enabled (mypy, pyright)" but writes no
   tools** (DF-019) — the guard no-ops. Don't assume mypy/pyright run.
 - Tier-2 judge on a tiny repo: ~3.5 min, evidence-cited per-criterion PASS
-  (deepseek-v4-flash). MCP `guard_run`/`judge_evaluate` accept a `workdir`
+  (deepseek-v4-flash). MCP `guard.run`/`judge.evaluate` accept a `workdir`
   param for cross-repo use — verified against an external repo.
 
 ## Config reference (quick)
@@ -277,8 +277,14 @@ Client-side rules the hard way:
   writes `.gitreins/history/`, so `gitreins serve`/`report` show nothing for MCP-driven
   runs. The full verdict lives in `~/.local/share/gitreins/jobs/job-<id>.json`. Read it
   from there until POC-23 lands.
-- The 12 tool names/schemas in `docs/mcp-api.md` match the wire exactly (verified
-  tool-by-tool). That doc is the contract; trust it over any summary.
+- The live `tools/list` is the wire truth — 15 dot-named tools as of 0.22.0
+  (`configure`, `repo.init`, `task.create`, `task.start`, `task.complete`,
+  `task.list`, `task.get`, `task.delete`, `commit`, `guard.run`,
+  `judge.evaluate`, `judge.status`, `quality.status`, `propagate`,
+  `context.resolve`). `docs/mcp-api.md` documents the same 15 (tool catalog
+  §1–§15) — but earlier dogfood runs verified it at 12/13 tools, and the
+  registry moves faster than the docs table; when a name is not in the docs,
+  verify it against the server's `tools/list`, not this skill.
 - The `commit` tool runs Tier 1 in-process and returns the guard output inside the tool
   result — and it refuses while any task is in_progress. Land work: complete/delete tasks
   first, then commit.
@@ -307,7 +313,7 @@ Client-side rules the hard way:
 16. **Tier1 failure evidence in `task complete` is 500 head-chars (POC-8)** —
     pytest prints failing test names at the END, so the stored output never names
     the failure. Re-run the suite yourself (`pytest -n 4 --maxfail=1 -q`) or call
-    MCP `guard_run` (full logs) to see what actually failed.
+    MCP `guard.run` (full logs) to see what actually failed.
 17. **Fresh minimal machines can't follow the README quickstart.** No pip/pipx/
     sudo and `python3 -m venv` broken (no ensurepip) on bare Debian 13.
     Working no-root path: `curl -LsSf https://astral.sh/uv/install.sh | sh && uv tool
