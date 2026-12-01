@@ -1658,3 +1658,32 @@ id 474406cc-3f03-4b7b-a100-51055b0b12e3), verified on disk in
 ~/duckbrain/namespaces/coding-hermes/event/2026-11/0001.jsonl (key and id one match each) and by
 recall before this entry was written. No code was changed by this lane; no visibility/permission
 change; no credential minted; no secret material committed; foreman not woken.
+## 2026-12-01 - duplicate delivery 6 - records-only receipt (fire 5 verified)
+
+Scheduler label: gitreins-dogfood-2026-12-01-03-03-09. Census: 6 distinct turn_context deliveries
+of this exact tick (22:03:20 / 22:33:37 / 22:42:36 / 22:50:25 / 23:08:25 / 23:52:34Z), so this is
+fire 6. Fires 1-5 are committed receipts (c7f1ed0d, 79085877, fdc25add, d8f39598, 80a7c572); this
+fire does not repeat their arms and does not re-walk any surface they drove.
+
+No new product walk: fire 1 already completed this tick's only fresh arm (the preflight surface),
+and fire 5's fresh-install battery still covers the install leg. Product allowlist delta from the
+tested tip 0c513d01 to HEAD 70a5cbe4 over engine, gitreins, gitreins_mcp, tests, pyproject.toml,
+action.yml, Makefile and setup.cfg is 0 files. The one test that did land since the battery's tree
+d8404673 is tests/test_usage_docs.py, which fire 5 already re-ran at that tip (6 passed in 1.40 s).
+Remote parity HEAD...github/main is 0 0.
+
+Open rows re-proven at the current tip, not inherited: DF-GITREINS-RES-1-R2,
+DF-GITREINS-RES-3, INT-FLAKE-13 and QA-GITREINS-18 each appear exactly once in the committed board,
+all still pending with no worktree or branch assignment, and each has exactly one paired
+task_created event in the committed events.jsonl. Board is 718 rows with no duplicate task ids; the
+six duplicate event ids the census flags are pre-existing benign legacy rows, all pre-dating this
+tick.
+
+Records-only trace: DuckBrain receipt
+/dogfood/2026-12-01/gitreins-dogfood-2026-12-01-03-03-09-fire6 (namespace coding-hermes,
+id 0ca37c66-a5f5-44fa-86d6-939341d6f967), verified by exact-key recall before this entry was written.
+
+No code was changed by this lane; no visibility or permission change; no credential minted; no
+secret material committed; foreman not woken. Sibling note: the untracked
+.coding-hermes/waves/gitreins-foreman-2026-12-01-03-03-08.json residue belongs to the active foreman
+wave and was left untouched; none of this entry's proofs depend on it.
