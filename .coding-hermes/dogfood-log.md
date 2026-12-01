@@ -1412,3 +1412,73 @@ Left behind in-repo:
 
 No code modified; no visibility/permission change; foreman not woken (row lands on an active
 board, cooldowns untouched per the 2026-09-09 fleet law).
+
+## 2026-12-01 — preflight arm walked (persisted-record seam + manifest recurrence)
+
+Scheduler reference: the run's full tick label was gitreins-dogfood-2026-12-01-03-03-09,
+fire 1 (turn_context 22:03:20 EST / 2026-12-01 03:03:20Z, model glm-5.3-flash,
+session api_server). Project row `gitreins-dogfood` re-checked at delivery: enabled=true,
+disabled_at/by empty. Remote parity `HEAD...github/main` = `0 0` at `052b57b5`.
+
+Verdict: PROMISING-BUT-ROUGH — the preflight surface delivers its documented contract end
+to end (demotion honesty, fail-open abstains, per-surface independence, persistence gating),
+and two trust seams worth a row were filed. Two rows filed this fire; board 716 rows
+(after append `boardctl validate` → RESULT: OK, 0 errors, 616 legacy warnings).
+
+Arm: `gitreins preflight` (cli-reference §16) — the one documented CLI surface no prior
+fire of this project drove. Two repos: the live gitreins repo (real corpus; predispatch
+false, so the default-surface abstain is exercised exactly as the docs describe this repo's
+own config) and a fresh consumer repo (`/home/kara/.hermes/cache/scratch/dg-gitreins-20261201`,
+2-file wordcount package, `gitreins init` 2.17 s / 90 MB RSS, user enables
+`predispatch: true` per docs §9). Six calls: default-surface ABSTAIN (0.71 s, exit 0,
+writes nothing — usage.jsonl 536→536, history +0) — `--surface cli` on the fire-4 premise
+class (REVIEW 0.87, demotion_reason names both the evidence floor and the clipped bundle,
+exit 0, 11.12 s) — satisfied premise RESOLVED 0.99 → skip-dispatch (2.20 s cold) — absurd
+premise REVIEW 0.58 → dispatch-with-note (1.11 s; tiny-repo calibration note, unfiled) —
+false surface ABSTAIN surface-disabled (0.60 s, exit 0, writes nothing) — `--surface bogus`
+rc=2. Persistence contract verified live: real bands persist exactly one record pair (with
+source = the gating surface) + one usage line each; ABSTAINs write nothing; `report` keeps
+resolution records out of the judge rollup.
+
+Findings (minted with board_next_id.py, ids checked free, paired task_created events):
+- DF-GITREINS-RES-1-R2 (P2, recurrence of DF-GITREINS-RES-1): the fresh preflight record's
+  manifest names 6 stale git-ignored build/lib/** copies among 11 entries (55%); the real
+  engine/fingerprint.py and engine/llm.py are cited ONLY as build/lib paths. Evidence:
+  preflight-record-1c136339.json + manifest-files.txt in the committed bundle.
+- DF-GITREINS-RES-3 (P3, new): the persisted record and `gitreins report` keep the RESOLVER
+  band only — on a floor demotion they read RESOLVED 0.87 while the policy decided
+  dispatch-with-note (engine/persist.py:1568 persists band=verdict.verdict :1514; the
+  policy record of engine/preflight.py:decide() :253/:257 is never written). The
+  annotated-row audit path reads the decision that did NOT happen. Console --json and
+  reason honesty are already right (JEVRES-007/DOC-25 closed); this row is persistence
+  and its downstream readers only.
+
+Perf (Step 2b): headline operation timed cold and warm six times (0.60-11.12 s, all
+remote-bound Jev round-trip; fire-4's cProfile already showed <1.5 s local CPU). Nothing a
+user can act on locally; no PERF row filed. Timings in the evidence INDEX.
+
+Install leg: covered, not skipped — the product tree is byte-identical since ce843ef1
+(the 2026-11-30 battery's graded surface) and that battery's evidence remains readable
+(29 rows, sha256 c10f6191…). No new battery; no SKIPPED row owed.
+
+Rig notes (in docs/dogfood/diagnostics-2026-12-01.md): a local-TZ -newermt misread (fixed
+before any finding), the scratch repo's own guard catching probe residue (guard working;
+outputs moved out of the repo), and one consent-gated compound call that did NOT run
+(re-executed as single-purpose calls; state re-checked first). Slip-through check: neither
+finding is a slip-through — no verdict ever graded the manifest seed path or the
+persisted-record demotion content.
+
+Left behind in-repo:
+- Evidence bundle .coding-hermes/evidence/gitreins-dogfood-2026-12-01-03-03-09-fire1/
+  (INDEX.md, A1/A2 + B2-B5 captures and timings, persisted-record copy, manifest census).
+- Board rows DF-GITREINS-RES-1-R2 + DF-GITREINS-RES-3, each pending once with a paired
+  task_created event; boardctl validate OK (0 errors).
+- docs/dogfood/2026-12-01-integration.md; docs/dogfood/diagnostics-2026-12-01.md;
+  skills/gitreins-usage/SKILL.md v1.20.0 (items 42-44).
+- DuckBrain record /dogfood/2026-12-01/gitreins-dogfood-2026-12-01-03-03-09 (namespace
+  coding-hermes), verified on disk before this entry was written.
+
+Not driven: `worktree fleet/fresh/repro`, `qa` ledger CLI, `report`-beyond-resolution,
+`security-scan`, preflight on the judge-prescreen band (uncalibrated by design until
+JEVRES-005). No code modified by this lane; no visibility/permission change; foreman not
+woken (rows land on an active board; cooldowns untouched per the 2026-09-09 fleet law).

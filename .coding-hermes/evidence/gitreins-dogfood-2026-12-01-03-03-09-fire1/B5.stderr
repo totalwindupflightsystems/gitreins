@@ -1,0 +1,5 @@
+usage: gitreins preflight [-h]
+                          [--surface {cli,mcp,predispatch,judge_prescreen}]
+                          [--json]
+                          question
+gitreins preflight: error: argument --surface: invalid choice: 'bogus' (choose from cli, mcp, predispatch, judge_prescreen)

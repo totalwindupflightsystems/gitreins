@@ -1,0 +1,115 @@
+{
+  "question": "Does wc/counter.py count_words() collapse runs of whitespace to single separators?",
+  "band": "RESOLVED",
+  "probability": 0.99,
+  "missing_kind": "none",
+  "decision": "skip-dispatch",
+  "reason": "the evidence in the repo already resolves the row (probability >= 0.85) \u2014 annotate the row instead of dispatching a worker",
+  "demotion_reason": null,
+  "abstain_reason": null,
+  "verdict": {
+    "question": "Does wc/counter.py count_words() collapse runs of whitespace to single separators?",
+    "verdict": "RESOLVED",
+    "probability": 0.99,
+    "missing_kind": "none",
+    "missing_kind_probability": 1.0,
+    "evidence_quality": 3,
+    "evidence_quality_score": 2.99,
+    "evidence_quality_legend": {
+      "0": "the bundle only mentions the topic",
+      "1": "adjacent code: related, but not the code path the question asks about",
+      "2": "the exact code path the question asks about is present",
+      "3": "the exact code path is present together with its test"
+    },
+    "manifest": [
+      {
+        "file": "wc/counter.py",
+        "provenance": "bounded-read",
+        "score": null,
+        "bytes": 662,
+        "truncated": false,
+        "source": "read",
+        "lines": 23
+      },
+      {
+        "file": "wc/__init__.py",
+        "provenance": "ast_exact",
+        "score": 1.0,
+        "bytes": 136,
+        "truncated": false,
+        "source": "understand",
+        "lines": 3
+      },
+      {
+        "file": "tests/test_counter.py",
+        "provenance": "ast_exact",
+        "score": 1.0,
+        "bytes": 379,
+        "truncated": false,
+        "source": "understand",
+        "lines": 11
+      }
+    ],
+    "model": "typesafe/jev-1.13-20260917",
+    "request_id": "gen-dec-1796094983-G9tV6nTVDsWW6vXDNJQu",
+    "provider": "TypeSafe",
+    "tokens_estimated": 361,
+    "input_tokens": 995,
+    "output_tokens": 96,
+    "cost_usd": 4.179e-05,
+    "clipped": false,
+    "clip_disclosure": "",
+    "chars_dropped": 0,
+    "lines_dropped": 0,
+    "dropped_files": [],
+    "budget_exhausted": false,
+    "seeds": [
+      {
+        "file": "wc/counter.py",
+        "score": 0.0328,
+        "symbols": [
+          "wc",
+          "counter"
+        ]
+      },
+      {
+        "file": "wc/__init__.py",
+        "score": 0.0312,
+        "symbols": [
+          "wc"
+        ]
+      },
+      {
+        "file": "tests/test_counter.py",
+        "score": 0.0323,
+        "symbols": [
+          "counter",
+          "py"
+        ]
+      }
+    ],
+    "dependency_paths": {
+      "wc/counter.py": [
+        "0",
+        "wc/__init__.py"
+      ],
+      "wc/__init__.py": [
+        "0",
+        "tests/test_counter.py"
+      ]
+    },
+    "named_paths_missing": [],
+    "abstain_reason": null,
+    "abstain_detail": null,
+    "abstain_action": null,
+    "attempts": [
+      "candidate 1/6: ok"
+    ],
+    "exit_code": 0,
+    "notes": [
+      "graph index rebuilt before tracing (missing-index: `hilo graph warm`)",
+      "token check: estimated=361 reported=995 chars=1265 chars/token=1.27",
+      "safety bound: 911 tokens at the densest measured rate (1.39 chars/token) vs the 28000 ceiling"
+    ]
+  }
+}

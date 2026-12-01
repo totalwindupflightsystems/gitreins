@@ -1,0 +1,7 @@
+Question: Does this repo implement the Delorean flux capacitor charge controller?
+Surface:  predispatch
+Decision: dispatch-with-note
+Band:     REVIEW  (probability 0.58)
+Missing:  implementation
+Reason:   the evidence does not yet resolve the row (probability in the REVIEW band 0.50-0.85) — dispatch-with-note and carry missing_kind + probability into the worker brief
+Note:     gate signal only — a skip annotates the row, it is never a merge authority

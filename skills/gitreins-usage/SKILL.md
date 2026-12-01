@@ -4,7 +4,7 @@ description: >-
   How to use the GitReins quality harness in this repo (and any repo it's
   installed in): task lifecycle, guards, LLM judge, MCP tools, and the known
   pitfalls that will bite you. Load this before committing or creating tasks.
-version: 1.19.0
+version: 1.20.0
 category: software-development
 ---
 
@@ -1264,4 +1264,39 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
     `verdict.json` on disk, so `commit.patch` / `worktree.patch` legitimately
     404. Check `declared` first, and do not read a traversal-shaped path's 400
     as evidence of a routing fault — that is the guard working.
+
+42. **`gitreins preflight` demotes on the evidence floor — and the persisted
+    record does not say so (DF-GITREINS-RES-3).** When probability is ≥ 0.85 but
+    evidence_quality < 3 or the bundle was clipped, the policy band is REVIEW /
+    dispatch-with-note with a `demotion_reason` naming the cause — that mapping
+    is honest and live (an 0.87-probability verdict on a clipped bundle was
+    demoted correctly, 2026-12-01). But `persist_resolution` writes the RESOLVER's band only
+    (`engine/persist.py:1568`, band `:1514`): the record and `gitreins report`
+    read RESOLVED 0.87 with no decision/demotion field. Consequence: a foreman
+    reconstructing a dispatch decision from the store — the annotated-row audit
+    path — sees the band that maps to skip-dispatch, not the demotion. Read the
+    demoted truth from `preflight --json` stdout, not from history/report, until
+    a row closes this seam. The console/`--json` record itself is exactly nine
+    fields with `verdict` as an object (POC-37's escaped-string shape is gone).
+
+43. **ABSTAINs write nothing, real bands write exactly one record + one usage
+    line — verify that, don't assume it.** Live-checked on 0.22.0: a
+    surface-disabled ABSTAIN (exit 0, decision dispatch — fail open) left
+    `.gitreins/usage.jsonl` and `.gitreins/history/` untouched
+    (census before/after: 536 → 536 lines, 0 new records), and each real band
+    (REVIEW or RESOLVED or UNRESOLVED) appended exactly one `step: "resolution"`
+    usage line plus one `verdict.json`/`summary.md` pair filed with
+    `source: <the surface that gated the run>` (cli preflight files `cli`,
+    not "preflight"). An absent or disabled surface therefore never egresses —
+    treat an unchanged record store after a failed gate as the EXPECTED state,
+    not a silent loss.
+
+44. **Absurd premises do not reliably hit `UNRESOLVED` in a tiny repo.** "Does
+    this repo implement the Delorean flux capacitor charge controller?" scored
+    REVIEW 0.58 on a two-file consumer (2026-12-01) — dispatch-with-note, the
+    safe band, but a calibration reminder: `UNRESOLVED` (<0.50 → plain
+    dispatch) is not guaranteed on obviously false questions at small corpus
+    size. POC-84's worse failure (0.87-0.89 RESOLVED on false premises) did NOT
+    reproduce on 0.22, but design briefs on tiny repos should expect the
+    review band, not the dispatch band, for junk premises.
 

@@ -1,0 +1,10 @@
+Question: Is JEVRES-003 already implemented?
+Surface:  predispatch
+Decision: dispatch
+Band:     ABSTAIN  (probability n/a)
+Missing:  none
+Abstain:  surface-disabled
+Detail:   resolution.enabled.predispatch is false (or absent) in /home/kara/gitreins/.gitreins/config.yaml — 'predispatch' is one of the independently-switched surfaces; enabling another one does not enable 'predispatch' (now enabled: cli, mcp — run this check on one of those, or enable this one)
+Fix:      set resolution.enabled.<surface>: true in .gitreins/config.yaml to enable it — the surfaces are switched on independently, so a repo whose config enables only `cli` (for `gitreins resolve`) still abstains on `predispatch`; `gitreins preflight --surface cli` runs the check on a surface the repo already enabled (see docs/jev-resolution-gate.md §9)
+Reason:   the row is not resolved — dispatch as usual
+Note:     gate signal only — a skip annotates the row, it is never a merge authority
