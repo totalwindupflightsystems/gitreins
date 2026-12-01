@@ -1,0 +1,34 @@
+{
+  "tick": "gitreins-foreman-2026-12-01-05-13-20",
+  "composed_at": "2026-12-01T05:30:00Z",
+  "base": "github/main",
+  "base_sha": "88eec061",
+  "worker_model": "glm-5.3-flash",
+  "worker_provider": "opencode-go-2",
+  "wave_size_rationale": "WAVE_BUDGET=12 ceiling, wave size 2 chosen: (1) foreman runs 3 serial judge closeouts (GR-175, DF-GITREINS-POC-106, RELEASE-029) concurrently, each minting a tier-1 pytest suite; 2 workers + 1 active judge suite keeps box load under the 12-ceiling; (2) glm-5.3-flash budget model favors bounded briefs; (3) QA-GITREINS-18 and QA-GITREINS-RELENG-1-R2 excluded: fix target ~/.hermes/scripts/bunker-qa.sh is not a git repo (no commit trail) / needs bunker host disk capacity (ENOSPC), both bad wave seams this tick. DF-GITREINS-POC-63-R2-R2 and PERF-4 held as refill candidates.",
+  "rows": [
+    {
+      "id": "INT-FLAKE-13",
+      "worktree": "/home/kara/worktrees/gitreins-INT-FLAKE-13",
+      "branch": "wt/INT-FLAKE-13",
+      "base_sha": "88eec061",
+      "seam": "tests/test_mcp_verdict_persistence.py + tests/test_mcp_server.py (test isolation only)",
+      "lifecycle": "gitreins task INT-FLAKE-13 (in_progress)"
+    },
+    {
+      "id": "DF-GITREINS-RES-1-R2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-1-R2",
+      "branch": "wt/DF-GITREINS-RES-1-R2",
+      "base_sha": "88eec061",
+      "seam": "resolve/preflight manifest seed collection code (engine) + new regression test",
+      "lifecycle": "gitreins task DF-GITREINS-RES-1-R2 (in_progress)"
+    }
+  ],
+  "independence": "No depends_on edges between rows; different file seams (tests/ test-isolation vs engine manifest seed); both based on 88eec061.",
+  "dispatch_outcome": {
+    "provider_incident": "initial dispatch 05:31 on AUTHORITATIVE provider opencode-go-2 failed for BOTH workers: hermes gateway 'Gateway did not answer session.create'; live probe re-confirmed (rc=1, instant). Qualifies as actual-unavailable failure -> provider re-bind authorized by tick rule.",
+    "rebind": "glm-5.3-flash --provider ollama-cloud (same disclosed seat as RELEASE-029 worker last tick); sessions local-29c865 (INT-FLAKE-13) + local-814f4b (DF-GITREINS-RES-1-R2) verified cwd-correct at +60s; served-model proof pending first usage rows.",
+    "processes": {"INT-FLAKE-13": "proc_ef94838d3ee6", "DF-GITREINS-RES-1-R2": "proc_04711411d7d2"}
+  },
+  "foreman_parallel_track": "Closeout of 3 landed-unjudged rows (GR-175 @ 8b037bbb, DF-GITREINS-POC-106 @ 0c513d01, RELEASE-029 @ d8404673) via sequential gitreins judge runs in their existing worktrees; board residue commit; push of 88eec061 receipt."
+}
