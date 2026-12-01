@@ -30,5 +30,23 @@
     "rebind": "glm-5.3-flash --provider ollama-cloud (same disclosed seat as RELEASE-029 worker last tick); sessions local-29c865 (INT-FLAKE-13) + local-814f4b (DF-GITREINS-RES-1-R2) verified cwd-correct at +60s; served-model proof pending first usage rows.",
     "processes": {"INT-FLAKE-13": "proc_ef94838d3ee6", "DF-GITREINS-RES-1-R2": "proc_04711411d7d2"}
   },
+  "outcome": {
+    "INT-FLAKE-13": {
+      "status": "fixed_foreman_direct",
+      "commit": "7267c444 (wt/INT-FLAKE-13; product commit on wt — see board close for merge)",
+      "evidence": "10/10 consecutive two-test runs green under -n 4; full suite 4080 passed/16 skipped at fix tree; tier-1 guard green at commit",
+      "judge": "PASS 5059a336 (ollama lane, clean pass class); verdict dir copied to canonical"
+    },
+    "DF-GITREINS-RES-1-R2": {
+      "status": "failed_dispatch_x2_pending",
+      "note": "opencode-go-2 session.create dead; ollama-cloud rebind also died on gateway ws wedge; row returned to pending with foreman note; worktree kept at 88eec061"
+    }
+  },
+  "closeouts": {
+    "GR-175": {"board": "complete", "commit_hash": "1003e03556d5939a5ef0622931c8d692d17e2d3b", "judge": "PASS c75a95b4 (z.ai, clean)", "task_complete": "PASS a8e8088a (ollama lane)"},
+    "DF-GITREINS-POC-106": {"board": "complete", "commit_hash": "0c513d012e4010feae12b49d22b671d5b5d7ff08", "judge": "PASS 87053777 (z.ai, clean)", "task_complete": "PASS 0448558a (ollama lane, DEGRADED pass class — second-pass reviewer absent, disclosed)"},
+    "RELEASE-029": {"board": "complete", "commit_hash": "16e1e791ae0076995eceec7282ea5eee28c7ef58", "judge": "PASS 5cb74e82 (ollama lane, clean)"}
+  },
+  "lane_incidents": "z.ai paas/v4 429-drained mid-queue (3 concurrent tier-2 streams stacked + solo retry both 429; infra-FAIL verdicts 19f9857a/a2e701d1/8e6af986 explicitly not-verdicts); 9router kimi 402 overage; ollama-cloud glm-5.3-flash adopted as judge lane and stayed clean serially.",
   "foreman_parallel_track": "Closeout of 3 landed-unjudged rows (GR-175 @ 8b037bbb, DF-GITREINS-POC-106 @ 0c513d01, RELEASE-029 @ d8404673) via sequential gitreins judge runs in their existing worktrees; board residue commit; push of 88eec061 receipt."
 }
