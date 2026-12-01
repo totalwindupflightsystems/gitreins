@@ -272,6 +272,13 @@ class TestMcpAsyncVerdictPersistence:
         observed = {}
 
         def _spy(workdir: str, task: object, result: object, **kwargs: object) -> object:
+            if Path(workdir) != Path(mcp_server.workdir):
+                # INT-FLAKE-13: under xdist, a leftover background job from a
+                # previous test on the same worker can persist late, hitting
+                # this module-global spy. That call belongs to a different
+                # server/store — sampling THIS test's job id there overwrites
+                # the ordering observation with the wrong job's state.
+                return real_persist(workdir, task, result, **kwargs)
             observed["job_status_at_persist"] = load_job(job_id)["status"]
             observed["verdict_files_at_persist"] = len(_verdict_files(workdir))
             return real_persist(workdir, task, result, **kwargs)
