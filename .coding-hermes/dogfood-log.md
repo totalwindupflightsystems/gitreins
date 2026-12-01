@@ -1941,3 +1941,17 @@ coding-hermes, id 3054fa22-c8ef-4792-9889-59e0bce93469), written before this ent
 on disk. Evidence bundle: .coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53-fire4/.
 No code was changed by this lane; no visibility or permission change; no credential minted; no
 secret material committed.
+
+<!-- dogfood-entry-marker: dupe4-addendum-20261201T0626Z -->
+## 2026-12-01 - fire 4 addendum: dispatch plane (tick row failed on gateway 502)
+
+Addendum to the delivery-4 receipt above; the landed entry stays as committed. Re-read after
+closeout from `GET /api/v1/ticks`: this lane's own tick row
+`gitreins-dogfood-2026-12-01-04-40-53` is status `failed`, spawned
+2026-11-30T23:40:53-05:00, completed 2026-12-01T00:31:15-05:00, error "gateway HTTP 502 and exec
+fallback disabled: gateway POST: HTTP 502: timed out". That recorded failure is the re-dispatch
+engine for deliveries 2-4 (00:28:35, 01:02:45, 01:14:15 local), which arrived AFTER the row was
+marked failed while this session kept running to completion — a scheduler/infra owner, not a
+gitreins finding. It agrees with the sibling foreman's tick-05-13-20 board note (gateway ws
+session.create wedged from ~00:50Z, gateway at 112% CPU, api_server and cron surfaces unaffected).
+Total deliveries under this tick label: 4, all in session a3255ce2.
