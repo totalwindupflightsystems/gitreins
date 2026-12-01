@@ -1,0 +1,49 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-01-08-31-40",
+  "created_at_utc": "2026-12-01T08:52:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "613a10b801cdfa60babd87a2aef642c83061cc99",
+  "wave_budget": 12,
+  "worker_model": "glm-5.3-flash",
+  "worker_provider": "ollama-cloud",
+  "provider_disclosure": "Authoritative provider opencode-go-2 probed first: LANE_OK sentinel answered but state.db seat shows model=morph-dsv41flash-1017 billing_provider=morph (silent fallback; upstream drained). Lane switch authorized by actual-unavailability carve-out; ollama-cloud serves the AUTHORIZED model glm-5.3-flash natively (agent.log API call #1 model=glm-5.3-flash provider=custom, no Fallback line).",
+  "rows": [
+    {
+      "id": "DF-GITREINS-MCP-1",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-MCP-1",
+      "branch": "wt/DF-GITREINS-MCP-1",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-01-08-31-40/brief-DF-GITREINS-MCP-1.md",
+      "lifecycle": "in_progress",
+      "seat": "glm-5.3-flash@ollama-cloud"
+    },
+    {
+      "id": "GR-197",
+      "worktree": "/home/kara/worktrees/gitreins-GR-197",
+      "branch": "wt/GR-197",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-01-08-31-40/brief-GR-197.md",
+      "lifecycle": "in_progress",
+      "seat": "glm-5.3-flash@ollama-cloud"
+    },
+    {
+      "id": "DOC-27",
+      "worktree": "/home/kara/worktrees/gitreins-DOC-27",
+      "branch": "wt/DOC-27",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-01-08-31-40/brief-DOC-27.md",
+      "lifecycle": "in_progress",
+      "seat": "glm-5.3-flash@ollama-cloud"
+    },
+    {
+      "id": "DF-GITREINS-RES-1-R2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-1-R2",
+      "branch": "wt/DF-GITREINS-RES-1-R2",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-01-08-31-40/brief-DF-GITREINS-RES-1-R2.md",
+      "lifecycle": "in_progress",
+      "seat": "glm-5.3-flash@ollama-cloud",
+      "note": "resumed row: worktree refreshed ff-only to github/main (was clean zero-ahead at 88eec061); prior brief 05-13-20 reused with updated base + pre-provisioned venv"
+    }
+  ],
+  "canonical_residue": [
+    ".coding-hermes/board/tasks.jsonl row association edits (worktree+branch), committed as dispatch bookkeeping before dispatch"
+  ]
+}
