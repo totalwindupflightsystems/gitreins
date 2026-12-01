@@ -43,5 +43,13 @@
   "judge_closeout": {
     "task": "DOC-27",
     "state": "product bc615e49 landed in main (CI green, acceptance greps measured by tick 08-31-40); tier-2 judge running in background (PID 1527389, 44+ min at recovery start); row kept PENDING until a committed verdict exists under .gitreins/history/<date>/<run>/?task_id=DOC-27, then boardctl complete --commit-hash <graded sha> --evidence-run-id <bare hex dir>, then gitreins task complete DOC-27"
+  },
+  "finished_at_utc": "2026-12-01T15:50:00Z",
+  "finished_outcomes": {
+    "DOC27": "product bc615e49 landed+CI green; tier-2 judge IN-FLIGHT at manifest close (PID 1527389, 74+ min); row closeout blocked on committed verdict",
+    "GR197": "re-dispatched 5x, all died at gateway session.create; parked, owner-gated on INT-STATE-DB-001",
+    "DF-GITREINS-MCP-1": "re-dispatched 5x, all died at gateway session.create; parked, owner-gated on INT-STATE-DB-001",
+    "DF-GITREINS-RES-1-R2": "re-dispatched 5x, all died at gateway session.create; parked, owner-gated on INT-STATE-DB-001",
+    "blocker": "gateway dispatch plane wedged by state.db 59 GB writer pathology; fix row INT-STATE-DB-001 filed P1"
   }
 }

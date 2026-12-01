@@ -45,5 +45,12 @@
   ],
   "canonical_residue": [
     ".coding-hermes/board/tasks.jsonl row association edits (worktree+branch), committed as dispatch bookkeeping before dispatch"
-  ]
+  ],
+  "finished_at_utc": "2026-12-01T15:50:00Z",
+  "finished_outcomes": {
+    "DOC27": "product bc615e49 landed+CI green; judge in-flight carried to successor tick",
+    "GR197": "re-dispatched in wave tick 10-02-51",
+    "DF-GITREINS-MCP-1": "re-dispatched in wave tick 10-02-51",
+    "DF-GITREINS-RES-1-R2": "re-dispatched in wave tick 10-02-51"
+  }
 }
