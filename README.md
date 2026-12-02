@@ -111,6 +111,33 @@ the install hint, the run is a DEGRADED pass (exit 0 with
 by an absent optional tool. `gitreins setup-tools` reports which of these it
 can see on the current machine.
 
+## Build & Deploy
+
+**Source checkout.** Development installs use `uv` (the console-script entry
+point and the optional dev tools come from the `dev` extra):
+
+```bash
+git clone https://github.com/totalwindupflightsystems/gitreins.git
+cd gitreins
+uv venv
+uv pip install -e ".[dev]"
+```
+
+`pip install -e ".[dev]"` into an activated virtualenv is equivalent when
+`uv` is not installed — Python 3.10+ is the floor (see [Tech Stack](#tech-stack)).
+
+**Distribution build.** `python -m build` writes a wheel and an sdist to
+`dist/`; the packaging metadata lives in `pyproject.toml` and `MANIFEST.in`.
+The release checklist (version bump, changelog, tag, upload) is in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Deploying and host CI.** GitReins has no server-side deploy step: the CLI
+and MCP server run from the checkout, and the pre-commit hooks are installed by
+`gitreins install` / `gitreins init`. The host-side QA battery that every
+release sweeps is documented in [docs/bunker-qa.md](docs/bunker-qa.md), and
+per-release readiness evidence (CI state, gate results, measured timings) is
+filed under [docs/release-readiness/](docs/release-readiness/).
+
 ## How It Works
 
 1. **Create tasks** — Define criteria via CLI or MCP tools
@@ -953,6 +980,34 @@ A lane whose own TREE is dirty fails the mirror-image check
 (`task worktree has uncommitted changes; refusing merge`): the lane's
 `command` must commit its work — see the fleet contract in
 [Parallel worktree fleet](#parallel-worktree-fleet).
+
+## Limits & Known Gaps
+
+What ships off, what fails open, and what needs a credential — read this before
+trusting a green run:
+
+- **Resolution surfaces ship disabled.** Resolving a question sends the
+  assembled bundle off the host, so every surface is opt-in: enable them one by
+  one with `resolution.enabled.<surface>: true` in `.gitreins/config.yaml`
+  (`cli`, `mcp`, `predispatch`, `judge_prescreen`); `gitreins init` writes all
+  four as `false` and only a literal `true` opens one. A disabled surface fails
+  closed with `abstain_reason: surface-disabled` and prints the enabling fix.
+  See [docs/jev-resolution-gate.md §9](docs/jev-resolution-gate.md).
+- **Optional guard lanes are skipped, not failed.** The LSP and static-analysis
+  lanes are graded *skipped* when the tool is absent from `PATH`; whether that
+  skip exits 0 or 2 is `guards.allow_skips` — code default `false` (a degraded
+  run exits 2 so CI can never read an unrun gate as a pass), and `gitreins init`
+  writes `true`. `gitreins setup-tools` reports what is visible.
+- **Tier 2 (the agentic judge) needs an LLM key and is capped.** Without
+  `GITREINS_LLM_API_KEY` the judge phase cannot run — use
+  `gitreins task complete --skip-tier2` for an explicit Tier-1-only close. With
+  a key, the evaluator budget is bounded by `evaluator.max_iterations`
+  (default 100 reasoning turns; `-1` for unlimited), `evaluator.max_input_tokens`
+  (default `10M`), `evaluator.command_timeout` (30 s per `run_command`, group-killed
+  at that bound) and `evaluator.max_file_bytes`; wall-clock time is unlimited
+  unless you set `evaluator.max_time`. The caps, the compaction threshold and
+  the tool-call weighting are listed under [Configuration](#configuration) and
+  explained in [docs/evaluator-loop.md](docs/evaluator-loop.md).
 
 ## Tech Stack
 
