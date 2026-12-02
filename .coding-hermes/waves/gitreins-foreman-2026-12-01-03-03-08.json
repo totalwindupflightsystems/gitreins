@@ -1,50 +1,56 @@
 {
- "tick": "gitreins-foreman-2026-12-01-03-03-08",
- "composed_at": "2026-12-01T03:30:00Z",
- "base": "github/main",
- "base_sha": "052b57b5",
- "worker_model": "glm-5.3-flash",
- "worker_provider": "opencode-go-2",
- "wave_size_rationale": "WAVE_BUDGET=12; 47 ready rows but wave capped at 3 by: (1) RELEASE-029 owns the exclusive docs/version seam (README/CHANGELOG/docs) so all README-touching rows excluded; (2) serial judge+guard per row and 2h wall-clock bound (foreman-gitreins: one long worker starves the others' merges); (3) glm-5.3-flash budget model favors bounded briefs. DF-037 reserved as refill.",
- "rows": [
-  {
-   "id": "RELEASE-029",
-   "worktree": "/home/kara/worktrees/gitreins-RELEASE-029",
-   "branch": "wt/RELEASE-029",
-   "base_sha": "052b57b5",
-   "lifecycle": "gitreins task RELEASE-029 (in_progress)"
+  "tick": "gitreins-foreman-2026-12-01-03-03-08",
+  "composed_at": "2026-12-01T03:30:00Z",
+  "base": "github/main",
+  "base_sha": "052b57b5",
+  "worker_model": "glm-5.3-flash",
+  "worker_provider": "opencode-go-2",
+  "wave_size_rationale": "WAVE_BUDGET=12; 47 ready rows but wave capped at 3 by: (1) RELEASE-029 owns the exclusive docs/version seam (README/CHANGELOG/docs) so all README-touching rows excluded; (2) serial judge+guard per row and 2h wall-clock bound (foreman-gitreins: one long worker starves the others' merges); (3) glm-5.3-flash budget model favors bounded briefs. DF-037 reserved as refill.",
+  "rows": [
+    {
+      "id": "RELEASE-029",
+      "worktree": "/home/kara/worktrees/gitreins-RELEASE-029",
+      "branch": "wt/RELEASE-029",
+      "base_sha": "052b57b5",
+      "lifecycle": "gitreins task RELEASE-029 (in_progress)"
+    },
+    {
+      "id": "GR-175",
+      "worktree": "/home/kara/worktrees/gitreins-GR-175",
+      "branch": "wt/GR-175",
+      "base_sha": "052b57b5",
+      "lifecycle": "gitreins task GR-175 (in_progress); stale fully-merged wt/GR-175 branch (96400880, Nov-18) proven ancestor and deleted before recreation"
+    },
+    {
+      "id": "DF-GITREINS-POC-106",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-POC-106",
+      "branch": "wt/DF-GITREINS-POC-106",
+      "base_sha": "052b57b5",
+      "lifecycle": "gitreins task DF-GITREINS-POC-106 (in_progress)"
+    }
+  ],
+  "outcome": {
+    "RELEASE-029": {
+      "status": "landed_unjudged_FAILverdict",
+      "commit": "d8404673",
+      "verdict": "846d3925 FAIL/INCOMPLETE dir 1c136339 graded tip 0c513d01",
+      "next": "re-judge z.ai paas/v4, then close"
+    },
+    "GR-175": {
+      "status": "landed_unjudged",
+      "commit": "8b037bbb",
+      "next": "judge from wt at 8b037bbb, copy dir, close"
+    },
+    "DF-GITREINS-POC-106": {
+      "status": "landed_unjudged",
+      "commit": "0c513d01",
+      "next": "judge at tip, close"
+    }
   },
-  {
-   "id": "GR-175",
-   "worktree": "/home/kara/worktrees/gitreins-GR-175",
-   "branch": "wt/GR-175",
-   "base_sha": "052b57b5",
-   "lifecycle": "gitreins task GR-175 (in_progress); stale fully-merged wt/GR-175 branch (96400880, Nov-18) proven ancestor and deleted before recreation"
-  },
-  {
-   "id": "DF-GITREINS-POC-106",
-   "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-POC-106",
-   "branch": "wt/DF-GITREINS-POC-106",
-   "base_sha": "052b57b5",
-   "lifecycle": "gitreins task DF-GITREINS-POC-106 (in_progress)"
+  "finished_at": "2026-12-02T14:25:00Z",
+  "recovery_closeout": {
+    "tick": "gitreins-foreman-2026-12-02-14-18-32",
+    "verified": "all product commits of this wave are ancestors of main; board rows verified complete (RELEASE-029, GR-175, DF-GITREINS-POC-106, INT-FLAKE-13). DF-GITREINS-RES-1-R2 in this wave was returned to pending by dispatch failure and is carried by the current board.",
+    "disposition": "wave closed; branches retained as evidence, zero ahead"
   }
- ],
- "outcome": {
-  "RELEASE-029": {
-   "status": "landed_unjudged_FAILverdict",
-   "commit": "d8404673",
-   "verdict": "846d3925 FAIL/INCOMPLETE dir 1c136339 graded tip 0c513d01",
-   "next": "re-judge z.ai paas/v4, then close"
-  },
-  "GR-175": {
-   "status": "landed_unjudged",
-   "commit": "8b037bbb",
-   "next": "judge from wt at 8b037bbb, copy dir, close"
-  },
-  "DF-GITREINS-POC-106": {
-   "status": "landed_unjudged",
-   "commit": "0c513d01",
-   "next": "judge at tip, close"
-  }
- }
 }

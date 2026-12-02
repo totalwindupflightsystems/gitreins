@@ -23,5 +23,10 @@
       "provider": "opencode-go-2",
       "brief_file": "/tmp/gitreins-foreman-README-015-brief-162611161259.txt"
     }
-  ]
+  ],
+  "finished_at": "2026-12-02T14:30:00Z",
+  "recovery_closeout": {
+    "tick": "gitreins-foreman-2026-12-02-14-18-32",
+    "verified": "DF-033 and README-015 both board=complete; branches wt/DF-033 and wt/README-015 exist ZERO ahead of main (fully merged); no worktrees registered. Nothing to merge, gate, or fix up."
+  }
 }

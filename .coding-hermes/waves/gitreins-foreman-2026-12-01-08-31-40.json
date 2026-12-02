@@ -52,5 +52,18 @@
     "GR197": "re-dispatched in wave tick 10-02-51",
     "DF-GITREINS-MCP-1": "re-dispatched in wave tick 10-02-51",
     "DF-GITREINS-RES-1-R2": "re-dispatched in wave tick 10-02-51"
+  },
+  "finished_at": "2026-12-01T15:50:00Z",
+  "recovery_verified": {
+    "tick": "gitreins-foreman-2026-12-02-14-18-32",
+    "checked_utc": "2026-12-02T14:25:00Z",
+    "branches": [
+      "wt/DF-GITREINS-MCP-1",
+      "wt/GR-197",
+      "wt/DOC-27",
+      "wt/DF-GITREINS-RES-1-R2"
+    ],
+    "verified": "every listed branch tip is ZERO ahead of main (ahead=0, behind=23 at 903b967a): no worker commit exists to merge; worktrees already reaped; nothing to rebase or gate",
+    "disposition": "no-op recovery — wave had already been closed by successor tick 12-53-41 / parked on INT-STATE-DB-001"
   }
 }
