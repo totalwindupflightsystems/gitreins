@@ -1,0 +1,49 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-02-19-28-19",
+  "created_at_utc": "2026-12-02T19:30:00Z",
+  "updated_at_utc": "2026-12-02T20:55:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "bfa8b54779cc27034e9db451c7a9db350233bfee",
+  "wave_budget": 12,
+  "wave_size_declared": 0,
+  "workers_dispatched": 0,
+  "outcome": "OK (serial foreman-direct) — dispatch plane down again; two evidence rows closed on live tier-2 verdicts",
+  "dispatch_evidence": {
+    "probe_1": "hermes chat -q 'Reply with exactly: PROBE-OK' -m z-ai/glm-5.3-flashx --provider commandcode -Q -> session_id printed, no reply, exit 124 (90s timeout)",
+    "probe_2": "same probe, 240s -> 'Hermes couldn't start the model connection: Gateway did not answer session.create'",
+    "gateway_log": "/home/kara/.hermes/logs/gateway.log carries StoreContention: database is locked (in-process state.db writer mutex exceeded write patience)",
+    "state_db": "59154636800 bytes + 259712472 WAL",
+    "root_cause": "INT-STATE-DB-001 (P1, owner-gated vacuum/restart). Not repairable inside a foreman tick.",
+    "policy": "No further spawn attempts (parked-dispatch doctrine). Serial foreman-direct work chosen."
+  },
+  "pre_cut_worktrees_reused": "none",
+  "rows": [
+    {
+      "id": "REJUDGE-README-DF037",
+      "status": "closed",
+      "delivered_by": "foreman-direct (judge/evidence row)",
+      "judge_run": "3d1f3a11",
+      "row_verdict": "passed=true judged COMPLETE",
+      "targets": {
+        "README-014": "run debca9a4 passed=true judged; graded tree 772402ce == a4f145d6^{tree}; superseded scope artifacts 795d77e8, 2245a8d8",
+        "DF-037": "run b66c1909 passed=true judged at bfa8b547"
+      },
+      "lane": "cx/gpt-6-luna @ 9router :20128 (z.ai 429 cap-1310; 9router kimi 402 overage)",
+      "commit": "ea9003462601a39098b0e91963ee6da19e4fc8b5",
+      "lifecycle_complete_run": "9bdbd472"
+    },
+    {
+      "id": "GR-242",
+      "status": "closed",
+      "delivered_by": "foreman-direct (audit/evidence row)",
+      "judge_run": "70521399",
+      "row_verdict": "passed=true judged COMPLETE",
+      "notes_added": ["INT-CI-3722", "INT-CI-3723", "RELEASE-026", "GR-238"],
+      "gate_arm": ".venv/bin/python -m pytest tests/ -q -> 4099 passed, 17 skipped, rc=0",
+      "commit": "5fb5d75e9d5b873875b7defcbd07ab4ab909da7f"
+    }
+  ],
+  "independence_proof": "Both rows are foreman-direct evidence/judge work with no worker and no shared code seam; no depends_on edges on either row.",
+  "ci": "last 5 hosted runs on main all success (tip bfa8b547 at tick start)"
+}
