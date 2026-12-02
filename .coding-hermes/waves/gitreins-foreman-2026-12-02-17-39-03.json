@@ -1,0 +1,69 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-02-17-39-03",
+  "created_at_utc": "2026-12-02T22:50:00Z",
+  "updated_at_utc": "2026-12-02T23:00:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "1b5b544ef37024bdfaf98f8518fcf1d4a69d3172",
+  "wave_budget": 12,
+  "wave_size_declared": 4,
+  "workers_dispatched": 0,
+  "outcome": "PARTIAL — dispatch plane refused all 8 worker spawns; two rows landed foreman-direct",
+  "dispatch_evidence": {
+    "probe_ok": "1/1 at 2026-12-02T18:05Z: `hermes chat -q 'Reply with exactly: PROBE-OK' -m z-ai/glm-5.3-flashx --provider commandcode -Q` -> PROBE-OK",
+    "wave_attempt_1": "4 concurrent spawns (with -s coding-hermes-worker --ignore-rules): all 4 rc=1 at session.create",
+    "wave_attempt_2": "4 concurrent spawns (no -s): all 4 rc=1 at session.create",
+    "wave_attempt_3": "4 staggered spawns, 20s apart, retry loop: all 4 rc=1 at session.create",
+    "worktree_cwd_probe": "1/1 from /home/kara/worktrees/gitreins-DF-037 -> session.create refused",
+    "tmp_cwd_probe": "1/1 from /tmp -> session.create refused",
+    "plane_probe_4x": "4/4 failed: 'Hermes couldn't start the model connection: Gateway did not answer session.create' (PLANE=DOWN)",
+    "gateway_log": "/home/kara/.hermes/logs/gateway.log 2026-12-02 13:09:0x — 4x 'session.create storage failure for profile=default: database is locked (in-process state.db writer mutex exceeded write patience)' + cron.submit storage failure",
+    "root_cause": "INT-STATE-DB-001 (P1, state.db 55.1 GB, in-process writer mutex patience). Not owner-repairable inside a foreman tick.",
+    "note": "The dispatch seam is degraded, not deterministic: a single spawn succeeds in a quiet window and every wave-size burst then fails."
+  },
+  "rows": [
+    {
+      "id": "README-014",
+      "complexity": 2,
+      "seam": ["README.md"],
+      "worktree": "/home/kara/worktrees/gitreins-README-014",
+      "branch": "wt/README-014",
+      "status": "landed",
+      "delivered_by": "foreman-direct (docs-only row, AC4 forbids code/test changes)",
+      "commit": "a4f145d6f9a00bd4e0749c9c5a0c949a89201dc8",
+      "pushed": "github/main a4f145d6"
+    },
+    {
+      "id": "DF-037",
+      "complexity": 1,
+      "seam": ["engine/criteria.py", "tests/test_criteria.py", "CONTRIBUTING.md", "README.md"],
+      "worktree": "/home/kara/worktrees/gitreins-DF-037",
+      "branch": "wt/DF-037",
+      "status": "landed",
+      "delivered_by": "foreman-direct (complexity 1; dispatch plane down)",
+      "commit": "d5b8b7d474f5 (rebased copy of 26ffc468)",
+      "pushed": "github/main d5b8b7d4",
+      "note": "test-count doc sync (4113 -> 4116) was forced by the repo's own tier-1 count gate after 3 new tests were added."
+    },
+    {
+      "id": "DF-GITREINS-MCP-1",
+      "complexity": 2,
+      "seam": ["gitreins_mcp/server.py", "docs/mcp-api.md", "tests/test_mcp_server.py"],
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-MCP-1",
+      "branch": "wt/DF-GITREINS-MCP-1",
+      "status": "not-dispatched",
+      "reason": "session.create refused (see dispatch_evidence); zero commits on the branch"
+    },
+    {
+      "id": "JVIEW-010",
+      "complexity": 2,
+      "seam": ["gitreins/serve.py", "tests/test_serve.py"],
+      "worktree": "/home/kara/worktrees/gitreins-JVIEW-010",
+      "branch": "wt/JVIEW-010",
+      "status": "not-dispatched",
+      "reason": "session.create refused (see dispatch_evidence); zero commits on the branch"
+    }
+  ],
+  "independence_proof": "depends_on is empty on all four rows; seams are disjoint and no row's tests file is shared.",
+  "foreign_writes_observed": "In /home/kara/worktrees/gitreins-DF-037 the working tree carried .coding-hermes/board/{events,tasks}.jsonl + docs/operations.md modifications and an untracked .coding-hermes/evidence/gitreins-ops-2026-12-02-16-30-47-OPS-GITREINS-002.md that this tick did not author. They were stashed (not committed, not discarded) at the top of the stash list on wt/DF-037 and the untracked file was moved to /home/kara/.hermes/cache/scratch/foreign-DF-037/."
+}
