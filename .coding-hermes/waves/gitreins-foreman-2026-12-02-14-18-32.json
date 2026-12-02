@@ -1,0 +1,51 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-02-14-18-32",
+  "created_at_utc": "2026-12-02T14:35:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "326eeba8b5455550d6db54c1e979890e61cbda8e",
+  "wave_budget": 12,
+  "wave_size": 0,
+  "wave_size_citation": "ZERO workers dispatched: the dispatch plane is DOWN, proved by 5 probes on the AUTHORITATIVE lane z-ai/glm-5.3-flashx (provider commandcode) between 09:40 and 10:17 local, every one returning 'Error: Gateway connection failed; no local fallback' (rc=1). Gateway evidence the same window: 8 'session.create storage failure ... in-process state.db writer mutex exceeded write patience' lines dated 2026-12-02, 3 'ws response send failed ... method=session.create', 18 'read pool at capacity (8) ... serving this read from the locked writer connection', and a second independent blocker of 792 lifetime 'UnscopedSecretError: could not read this profile's MATRIX_HOME_ROOM' lines (multiplexed-gateway profile-scoping bug; not repaired by any state.db shrink). The lane itself is healthy (a live session served model=z-ai/glm-5.3-flashx provider=commandcode with API call #3 in=68334 at 09:53:48), so this is a dispatch-plane wedge, not a provider failure. Hazard is concrete and active, not arithmetic: no worker can be started until INT-STATE-DB-001's owner-gated cleanup lands AND the gateway is restarted from outside the gateway process.",
+  "worker_model": "z-ai/glm-5.3-flashx",
+  "worker_provider": "commandcode",
+  "recovery": {
+    "recovered_tick": "gitreins-foreman-2026-12-01-08-31-40",
+    "prior_manifests_closed": [
+      "gitreins-foreman-2026-11-26-16-12-59.json",
+      "gitreins-foreman-2026-12-01-03-03-08.json",
+      "gitreins-foreman-2026-12-01-05-13-20.json",
+      "gitreins-foreman-2026-12-01-08-31-40.json",
+      "gitreins-foreman-2026-12-01-10-02-51.json"
+    ],
+    "branch_audit": {
+      "wt/DF-GITREINS-MCP-1": "ahead=0 behind=23 tip=903b967a",
+      "wt/GR-197": "ahead=0 behind=23 tip=903b967a",
+      "wt/DF-GITREINS-RES-1-R2": "ahead=0 behind=23 tip=903b967a",
+      "wt/DF-GITREINS-POC-63-R2-R2": "ahead=0 behind=85 tip=ad60a903",
+      "wt/INT-CI-20261129-01": "ahead=0 behind=87 tip=6898bf5f",
+      "wt/INT-CI-098": "ahead=0 behind=91 tip=1b5d8323",
+      "wt/DF-CRIER-529": "ahead=0 behind=11 tip=82bee963",
+      "wt/RELEASE-029": "ahead=0 behind=44 tip=d8404673",
+      "wt/DF-GITREINS-POC-106": "ahead=0 behind=43 tip=0c513d01",
+      "wt/INT-FLAKE-13": "ahead=0 behind=37 tip=7267c444",
+      "wt/GR-175": "ahead=1 behind=45 tip=1003e035"
+    },
+    "outcome": "No merges owed: every branch named by the unfinished manifests is ZERO ahead of main (no worker commit exists). wt/GR-175 is 1 ahead but its board row is already complete and its content is in main via the documented closeout (1003e035 recorded as the row commit_hash). Branches retained as evidence, no worktrees registered for them. The five manifests now carry finished_at.",
+    "commit": "29055457 board: close 5 stale wave manifests with verified no-op recovery evidence"
+  },
+  "work_this_tick": {
+    "row": "INT-STATE-DB-001",
+    "mode": "foreman-direct (evidence + proposal; no code)",
+    "delivered": [
+      "VACUUM INTO hot copy of the live gateway store (rc=0, 12m16s, 52 GiB from 56 GiB) at /mnt/ssd/cache/state-audit/state-copy-20261202.db",
+      "dbstat per-table census (25 rows) committed under .coding-hermes/evidence/state-db-20261202/",
+      "owner-gated shrink proposal with backup + per-step undo in the same evidence dir",
+      "board foreman_note carrying the census, the dispatch receipt and the disclosure"
+    ],
+    "commit": "4b920255",
+    "row_status_after": "pending (criterion 4 needs the owner-gated execution and a post-fix dispatch proof)"
+  },
+  "workers": [],
+  "finished_at": "2026-12-02T15:30:00Z"
+}

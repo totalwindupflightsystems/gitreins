@@ -1489,3 +1489,5 @@
 {"id":1794171000000000328,"timestamp":"2026-12-01 20:24:29.01441","event_type":"task_completed","task_id":"QA-GITREINS-17","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"9ab17cb2\"}","tick_number":null}
 {"id":1794171000000000329,"timestamp":"2026-12-01 22:15:12.73378","event_type":"task_updated","task_id":"SKIPPED-install-bunker-2026-10-09-las-03","actor":"foreman","detail":"{\"status\":\"pending\"}","tick_number":null}
 {"id":1794171000000000330,"timestamp":"2026-12-02 15:25:12.368398","event_type":"task_updated","task_id":"INT-STATE-DB-001","actor":"foreman","detail":"{\"status\":\"pending\"}","tick_number":null}
+{"id":1794171000000000331,"timestamp":"2026-12-02 15:29:35.864377","event_type":"task_created","task_id":"INT-GATEWAY-SECRET-SCOPE-1","actor":"foreman","detail":"{\"id\":\"INT-GATEWAY-SECRET-SCOPE-1\",\"status\":\"pending\"}","tick_number":null}
+{"id":1794171000000000332,"timestamp":"2026-12-02 15:29:50.915037","event_type":"task_updated","task_id":"INT-STATE-DB-001","actor":"foreman","detail":"{\"status\":\"pending\"}","tick_number":null}
