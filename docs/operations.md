@@ -132,7 +132,7 @@ that matter are already under version control:
 
 | path | contents | durability |
 |---|---|---|
-| `.gitreins/history/<date>/<run>/verdict.json` | every verdict plus its evidence (`commit.patch`, `worktree.patch`, `summary.md`, driver log tail) | auto-committed to the orphan `gitreins` branch (`history.storage: git`) |
+| `.gitreins/history/<date>/<run>/verdict.json` | every verdict plus its evidence (`commit.patch`, `worktree.patch`, `summary.md`, driver log tail) | auto-committed to the non-branch ref `refs/gitreins/history` (`history.storage: git`) — see *Branch mechanics* in `README.md`; the pre-POC-52 `gitreins` branch is frozen and still read |
 | `.gitreins/tasks.yaml` | live task ledger for this checkout | local file, **gitignored** — not backed up by git |
 | `.gitreins/qa-ledger.jsonl`, `.gitreins/usage.jsonl` | QA history and judge token accounting | local files, gitignored |
 | `.coding-hermes/board/{tasks,events,board}.jsonl` | the foreman board | git-tracked JSONL (the canonical store) |
@@ -142,8 +142,28 @@ The backup answer is therefore explicit and short:
 
 ```bash
 git push github main                # board, code, docs
-git push github gitreins            # verdict history branch (if not auto-pushed)
+# Verdict history lives on a NON-BRANCH ref, so a plain branch push never
+# carries it. Back it up with a bundle, or push the ref to an operator-
+# controlled PRIVATE remote (the public repo is not the place for 2k+ verdict
+# payloads):
+git bundle create /path/to/off-host/gitreins-verdict-history-$(date +%Y%m%d).bundle refs/gitreins/history
+git bundle verify /path/to/off-host/gitreins-verdict-history-$(date +%Y%m%d).bundle
+git push <private-remote> refs/gitreins/history:refs/gitreins/history
 ```
+
+Retired: the pre-POC-52 instruction pushed the legacy history branch, which
+stopped receiving commits when storage moved to the dedicated ref. It is kept
+here only so a reader of an older revision knows what changed.
+
+```bash
+# git push github gitreins          # RETIRED 2026-12-02 — frozen legacy branch, not the canonical store
+```
+
+Measured 2026-12-02 on this host: `refs/gitreins/history` tip `b2d945db`
+(2026-12-01), 2334 stored files; the legacy `gitreins` branch tip `6d47cc54`
+(2026-10-02, 711 files); `git ls-remote github 'refs/gitreins/*'` returns
+nothing, so before the bundle below this host held the only copy of every
+verdict filed since the ref moved.
 
 plus the host backup for the gitignored local ledgers (`tasks.yaml`,
 `qa-ledger.jsonl`, `usage.jsonl`, the job store). None of those are reconstructible
