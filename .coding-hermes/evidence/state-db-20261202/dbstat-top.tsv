@@ -1,0 +1,26 @@
+messages_fts_trigram_data	24297840640
+state_meta	11154677760
+messages_fts_data	8365985792
+messages	6567088128
+system_prompts	3952762880
+session_admissions	222932992
+sessions	162091008
+idx_messages_display_identity	113340416
+idx_messages_session_active	98177024
+idx_messages_session	96530432
+gateway_routing	93065216
+idx_messages_session_id	90324992
+idx_messages_session_uid	83668992
+idx_messages_display_page	80433152
+session_model_usage	77225984
+sqlite_autoindex_session_model_usage_1	54247424
+worker_receipts	42409984
+idx_messages_assistant_calls_by_session	34119680
+idx_session_model_usage_session	21254144
+messages_fts_docsize	20430848
+idx_sessions_system_prompt_hash	17342464
+messages_fts_idx	16789504
+idx_session_model_usage_model	13438976
+idx_sessions_source_id	12754944
+idx_sessions_title_unique	10616832
+CENSUS_DONE

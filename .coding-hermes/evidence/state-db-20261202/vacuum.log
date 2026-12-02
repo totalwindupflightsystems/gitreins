@@ -1,0 +1,9 @@
+60000
+
+real	12m16.390s
+user	0m33.445s
+sys	1m46.715s
+DONE_RC=0
+total 52G
+-rw-r--r-- 1 kara kara 52G Dec  2 10:13 state-copy-20261202.db
+-rw-rw-r-- 1 kara kara  62 Dec  2 10:13 vacuum.log

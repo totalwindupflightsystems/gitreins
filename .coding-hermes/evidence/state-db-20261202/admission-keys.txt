@@ -1,0 +1,11 @@
+# cheap key-only census on the VACUUM INTO copy (no value reads)
+gateway.admission.result.v1.*        48573 keys
+gateway.local_policy.v1:*            15813 keys
+gateway.api.conversation.v1.*        11589 keys
+gateway.api.settings.v1.api-*         4690 keys
+gateway.api.binding.v1.api-*          ~2900 keys (10 prefixes, ~300 each)
+state_meta total rows                114889
+state_meta bytes (dbstat)            11154677760  (11.15 GB)
+largest single value                  64919253 bytes = gateway.admission.result.v1.d81178ea...
+next: 49312159, 43261772, 17345136, 14669368, 8462152, 7317688, 6993328, 5840340 ...
+mean across 48573 admission keys     ~229 KB (11.15 GB family share / count)

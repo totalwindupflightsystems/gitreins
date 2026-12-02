@@ -1,0 +1,3 @@
+page_size=4096
+page_count=13626877
+freelist=0
