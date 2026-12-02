@@ -38,7 +38,9 @@ PROOF_MARKERS: tuple[str, ...] = (
 )
 
 #: Command tokens a proof payload may START with to count as a runnable command
-#: rather than bare prose.
+#: rather than bare prose. DF-037: search/inspection shells belong here too —
+#: `grep -n "pattern" README.md` carries no slash and no `::`, so before this
+#: it was graded as missing proof even though it runs.
 RUNNER_TOKENS: tuple[str, ...] = (
     "pytest",
     "python",
@@ -52,6 +54,24 @@ RUNNER_TOKENS: tuple[str, ...] = (
     "sh",
     "gitreins",
     "curl",
+    # DF-037 — search, inspection and shell-tool proofs.
+    "grep",
+    "rg",
+    "sed",
+    "awk",
+    "find",
+    "ls",
+    "cat",
+    "jq",
+    "diff",
+    "git",
+    "docker",
+    "ssh",
+    "gh",
+    "uv",
+    "pip",
+    "node",
+    "deno",
 )
 
 #: A proof payload must carry at least this many non-space characters.

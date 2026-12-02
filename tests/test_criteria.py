@@ -103,6 +103,29 @@ class TestCriterionGaps:
             == []
         )
 
+    def test_grep_proof_is_command_shaped(self) -> None:
+        """A grep PROOF: `grep -n "pattern" README.md` is command-shaped and accepted.
+
+        DF-037: the documented grep proof carries no slash and no ``::``, so the
+        old locator-or-runner-token rule graded it as missing proof.
+        """
+        assert (
+            criterion_gaps(
+                'FAILIF: the section is absent; PROOF: grep -n "Build & Deploy" README.md'
+            )
+            == []
+        )
+
+    def test_bare_prose_proof_still_missing_with_grep_registered(self) -> None:
+        """Widening RUNNER_TOKENS to search tools must not admit bare prose.
+
+        Positive control for test_grep_proof_is_command_shaped: a prose payload
+        that starts with no registered runner token is still 'proof' missing.
+        """
+        assert criterion_gaps("FAILIF: the section is absent; PROOF: see the docs for details") == [
+            "proof"
+        ]
+
 
 class TestMarkerTables:
     """The public marker tables carry the documented spellings."""
@@ -123,4 +146,9 @@ class TestMarkerTables:
     def test_runner_tokens_include_repo_venv_and_core_runners(self) -> None:
         """RUNNER_TOKENS covers the venv python and the common runners."""
         for token in (".venv/", "pytest", "python", "make", "go", "cargo", "gitreins"):
+            assert token in RUNNER_TOKENS
+
+    def test_runner_tokens_include_grep_and_search_tools(self) -> None:
+        """DF-037: search/inspection tools count as runnable proof commands."""
+        for token in ("grep", "rg", "sed", "awk", "find", "jq", "git"):
             assert token in RUNNER_TOKENS
