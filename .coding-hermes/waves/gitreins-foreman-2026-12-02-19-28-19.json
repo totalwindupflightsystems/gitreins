@@ -8,7 +8,7 @@
   "wave_budget": 12,
   "wave_size_declared": 0,
   "workers_dispatched": 0,
-  "outcome": "OK (serial foreman-direct) — dispatch plane down again; two evidence rows closed on live tier-2 verdicts",
+  "outcome": "OK (serial foreman-direct) \u2014 dispatch plane down again; two evidence rows closed on live tier-2 verdicts",
   "dispatch_evidence": {
     "probe_1": "hermes chat -q 'Reply with exactly: PROBE-OK' -m z-ai/glm-5.3-flashx --provider commandcode -Q -> session_id printed, no reply, exit 124 (90s timeout)",
     "probe_2": "same probe, 240s -> 'Hermes couldn't start the model connection: Gateway did not answer session.create'",
@@ -39,11 +39,31 @@
       "delivered_by": "foreman-direct (audit/evidence row)",
       "judge_run": "70521399",
       "row_verdict": "passed=true judged COMPLETE",
-      "notes_added": ["INT-CI-3722", "INT-CI-3723", "RELEASE-026", "GR-238"],
+      "notes_added": [
+        "INT-CI-3722",
+        "INT-CI-3723",
+        "RELEASE-026",
+        "GR-238"
+      ],
       "gate_arm": ".venv/bin/python -m pytest tests/ -q -> 4099 passed, 17 skipped, rc=0",
       "commit": "5fb5d75e9d5b873875b7defcbd07ab4ab909da7f"
     }
   ],
   "independence_proof": "Both rows are foreman-direct evidence/judge work with no worker and no shared code seam; no depends_on edges on either row.",
-  "ci": "last 5 hosted runs on main all success (tip bfa8b547 at tick start)"
+  "ci": "last 5 hosted runs on main all success (tip bfa8b547 at tick start)",
+  "finished_at": "2026-12-03T04:21:16.630213+00:00",
+  "workers": [],
+  "reconciled_by": "gitreins-foreman-2026-12-03-04-08-48",
+  "recovery_evidence": {
+    "verified_head": "c76b92549cd85a9db97c742483f3bc532731fe6e",
+    "foreman_direct_deliveries_preserved": true,
+    "verified_runs": [
+      "debca9a4",
+      "b66c1909",
+      "3d1f3a11",
+      "70521399"
+    ],
+    "no_worker_merge_owed": true,
+    "remaining_pending": []
+  }
 }
