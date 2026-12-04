@@ -12,6 +12,9 @@ For the full wire-protocol specification (transport framing, lifecycle, security
 - **Protocol:** JSON-RPC 2.0, line-delimited JSON over stdin/stdout (`Content-Type`-free,
   one response per line). Multi-line JSON requests are buffered with a brace-count parser.
 - **Handshake:** `initialize` → `notifications/initialized` → `tools/list` → `tools/call`.
+- **Keepalive:** `ping` is answered on every advertised revision — a request with an `id`
+  gets `{"jsonrpc": "2.0", "id": <same id>, "result": {}}`, the base protocol's empty-result
+  liveness check.
 - **Protocol version (negotiated):** `initialize` answers with the client's requested
   revision when this server implements it, and otherwise with the newest revision it
   does implement — `2025-11-25` — plus one explanatory line on stderr (stdout stays

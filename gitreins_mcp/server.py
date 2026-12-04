@@ -1634,6 +1634,18 @@ class GitReinsMCPServer:
                 }
             elif method == "notifications/initialized":
                 return None  # No response for notifications
+            elif method == "ping":
+                # MCP base protocol: every advertised revision defines `ping`
+                # as a request that MUST be answered with an empty result
+                # object and the caller's id. Clients use it as a liveness
+                # check, so answering -32601 (the generic unknown-method path
+                # this used to fall into) made a healthy server look dead to
+                # every spec-conforming client. A ping carrying no `id` is a
+                # notification and stays unanswered, like every other message
+                # without an id.
+                if "id" not in request:
+                    return None
+                return {"jsonrpc": "2.0", "id": req_id, "result": {}}
             else:
                 # JSON-RPC 2.0: a notification (no `id`) MUST NOT be answered.
                 # MCP clients send revision-specific notifications this server

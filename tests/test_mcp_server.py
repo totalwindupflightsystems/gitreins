@@ -2797,6 +2797,53 @@ class TestMCPStdioIntegration:
         assert "error" in result
         assert "Task not found" in result["error"]
 
+    # ── keepalive: base-protocol `ping` ─────────────────────────────────
+
+    def test_ping_answered_on_every_advertised_revision(self, mcp_proc: object) -> None:
+        """MCP base protocol: `ping` answers an empty result on all four revisions.
+
+        This is the regression test for a server that answered the generic
+        -32601 unknown-method error to `ping` — every spec-conforming client's
+        liveness check then read a healthy server as dead. Each advertised
+        revision is negotiated with `initialize` first, then pinged with its
+        own id; the reply must echo that id and carry `result: {}`.
+        """
+        for index, revision in enumerate(SUPPORTED_PROTOCOL_VERSIONS):
+            init = self._send_recv(
+                mcp_proc,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 100 + index,
+                    "method": "initialize",
+                    "params": {"protocolVersion": revision, "capabilities": {}},
+                },
+            )
+            assert init["result"]["protocolVersion"] == revision
+            ping_id = 200 + index
+            resp = self._send_recv(
+                mcp_proc,
+                {"jsonrpc": "2.0", "id": ping_id, "method": "ping"},
+            )
+            assert resp == {"jsonrpc": "2.0", "id": ping_id, "result": {}}, (
+                f"revision {revision}: {resp}"
+            )
+
+    def test_unknown_method_still_answers_minus_32601_over_stdio(self, mcp_proc: object) -> None:
+        """Negative control: `some/unknown/method` keeps the -32601 error shape.
+
+        Proves the ping branch did not widen into a catch-all: a method the
+        server does not implement is still an error, never an empty result.
+        """
+        resp = self._send_recv(
+            mcp_proc,
+            {"jsonrpc": "2.0", "id": 7, "method": "some/unknown/method"},
+        )
+        assert resp["jsonrpc"] == "2.0"
+        assert resp["id"] == 7
+        assert "result" not in resp
+        assert resp["error"]["code"] == -32601
+        assert "Unknown method" in resp["error"]["message"]
+
 
 # ── GR-057: Propagate MCP tool ──────────────────────────────────────────────
 
