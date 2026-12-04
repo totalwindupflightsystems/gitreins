@@ -1,0 +1,63 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-04-03-52-52",
+  "created_at_utc": "2026-12-04T04:00:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "2b9df4e7f87393194bef264c64cf78d6c6e9647e",
+  "wave_budget": 12,
+  "wave_size_declared": 4,
+  "workers_dispatched": 0,
+  "worker_seat": {
+    "requested_model": "morph-kimik31",
+    "requested_provider": "morph",
+    "actual_model": "morph-dsv41flash-1017",
+    "actual_provider": "morph/custom",
+    "reason": "morph-kimik31 answered HTTP 429 (24290 uncached input tokens/minute) on the minimal LANE_OK probe; user-authorized fallback after an actual rate-limit refusal. deepseek-v4-flash probe separately refused HTTP 402 insufficient balance."
+  },
+  "rows": [
+    {
+      "id": "DF-GITREINS-MCP-1",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-MCP-1",
+      "branch": "wt/DF-GITREINS-MCP-1",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-04-03-52-52/brief-DF-GITREINS-MCP-1.md",
+      "lifecycle": "in_progress (pre-existing task verified)",
+      "files_seam": ["gitreins_mcp/server.py", "docs/mcp-api.md", "tests/test_mcp_server.py"],
+      "status": "dispatch_pending"
+    },
+    {
+      "id": "DF-GITREINS-RES-1-R2",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-1-R2",
+      "branch": "wt/DF-GITREINS-RES-1-R2",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-04-03-52-52/brief-DF-GITREINS-RES-1-R2.md",
+      "lifecycle": "in_progress (pre-existing task verified)",
+      "files_seam": ["resolve/preflight bundle manifest seeding", "tests/test_resolution_manifest.py"],
+      "status": "dispatch_pending"
+    },
+    {
+      "id": "DF-GITREINS-POC-105",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-POC-105",
+      "branch": "wt/DF-GITREINS-POC-105",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-04-03-52-52/brief-DF-GITREINS-POC-105.md",
+      "lifecycle": "in_progress (created and started this tick)",
+      "files_seam": ["engine/pipeline.py", "tests/test_pipeline.py", "tests/test_guard_manager.py"],
+      "status": "dispatch_pending"
+    },
+    {
+      "id": "JVIEW-010",
+      "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-JVIEW-010",
+      "branch": "wt/JVIEW-010",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-04-03-52-52/brief-JVIEW-010.md",
+      "lifecycle": "in_progress (created and started this tick)",
+      "files_seam": ["gitreins/serve.py", "docs/judgment-viewer.md", "tests/test_serve.py"],
+      "status": "dispatch_pending"
+    }
+  ],
+  "independence_proof": "All four rows have empty depends_on. They touch disjoint seams: MCP protocol dispatch, resolve/preflight manifest seeding, tier-1 pipeline stage disclosure, and judgment-viewer stats/census. No row depends on another ready row in this tick.",
+  "canonical_residue_policy": "This manifest is the only canonical write before dispatch; it is committed as bookkeeping so the control checkout stays clean for lifecycle/guard operations.",
+  "dispatch_policy": "Wave mandatory: 4 independent ready rows, wave_budget 12. One worker per row, each in its own worktree.",
+  "ci": "pending; checked at tick start below"
+}
