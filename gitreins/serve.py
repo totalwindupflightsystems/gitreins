@@ -227,6 +227,20 @@ class Stats(TypedDict):
     resolution_records: int
 
 
+class SkippedRecords(TypedDict):
+    """On-disk verdict records the viewer does not serve (JVIEW-010).
+
+    Additive to ``GET /api/stats`` next to the ``resolution_records`` subset
+    count: ``count`` lets a client reconcile ``total + count`` against the
+    ``verdict.json`` population on disk, and ``names`` (``<date>/<dir>``) makes
+    the omission actionable instead of silent. Nothing is guessed: a skipped
+    record is never coerced into a row.
+    """
+
+    count: int
+    names: list[str]
+
+
 class QaPayload(TypedDict):
     """Payload of ``GET /api/qa``: the ledger path plus its run rows."""
 
@@ -412,34 +426,73 @@ def _verdict_row(day: str, h: str, v: dict[str, Any]) -> VerdictRow:
     return row
 
 
-def _load_day_verdicts(hist: str, day: str) -> list[VerdictRow]:
-    """Every verdict row for one date directory (hashes sorted, malformed skipped)."""
-    ddir = os.path.join(hist, day)
-    if not _DATE_RE.match(day) or not os.path.isdir(ddir):
-        return []
+def _history_records(hist: str) -> list[tuple[str, str, str]]:
+    """``(day, name, verdict_path)`` for every on-disk verdict record, sorted.
+
+    "Record" means a directory holding a ``verdict.json`` — the same file the
+    row loader reads. This is the ONE walk both the served rows and the
+    skipped-record disclosure are derived from, so ``total + skipped`` cannot
+    drift from the corpus: a second, independent walk is exactly how a drop
+    list stops describing the list it exists to report (JVIEW-010). Entries
+    that hold no ``verdict.json`` are not records and are not walked.
+    """
+    records: list[tuple[str, str, str]] = []
+    if not os.path.isdir(hist):
+        return records
+    for day in sorted(os.listdir(hist)):
+        ddir = os.path.join(hist, day)
+        if not os.path.isdir(ddir):
+            continue
+        for name in sorted(os.listdir(ddir)):
+            vpath = os.path.join(ddir, name, "verdict.json")
+            if os.path.isfile(vpath):
+                records.append((day, name, vpath))
+    return records
+
+
+def _scan_verdicts(workdir: str) -> tuple[list[VerdictRow], list[str]]:
+    """Every servable row, plus the ``<date>/<dir>`` names of the records NOT served.
+
+    A record is servable when its date directory and its own name are the
+    shapes the detail route validates (``YYYY-MM-DD`` / hash digest) AND its
+    ``verdict.json`` parses as a JSON object. Everything else is disclosed by
+    name rather than dropped in silence — and never guessed at: a
+    non-hash-suffix directory (``2026-11-22/3402865f-token-cap-partial``) or an
+    unreadable record is reported, not coerced into a row.
+    """
     rows: list[VerdictRow] = []
-    for h in sorted(os.listdir(ddir)):
-        vpath = os.path.join(ddir, h, "verdict.json")
-        if not _HASH_RE.match(h) or not os.path.isfile(vpath):
+    skipped: list[str] = []
+    for day, name, vpath in _history_records(_verdict_dir(workdir)):
+        label = f"{day}/{name}"
+        if not _DATE_RE.match(day) or not _HASH_RE.match(name):
+            skipped.append(label)
             continue
         try:
             with open(vpath) as fh:
-                v = json.load(fh)
+                value = json.load(fh)
         except Exception:
+            skipped.append(label)
             continue
-        rows.append(_verdict_row(day, h, v))
-    return rows
+        if not isinstance(value, dict):
+            skipped.append(label)
+            continue
+        rows.append(_verdict_row(day, name, value))
+    return rows, skipped
 
 
 def list_verdicts(workdir: str) -> list[VerdictRow]:
     """Every verdict under ``workdir`` as a metadata-only row (oldest day first)."""
-    hist = _verdict_dir(workdir)
-    if not os.path.isdir(hist):
-        return []
-    out: list[VerdictRow] = []
-    for day in sorted(os.listdir(hist)):
-        out.extend(_load_day_verdicts(hist, day))
-    return out
+    return _scan_verdicts(workdir)[0]
+
+
+def _skipped_records(names: list[str]) -> SkippedRecords:
+    """Shape the disclosure payload from a scan's skip list (additive to stats)."""
+    return {"count": len(names), "names": names}
+
+
+def skipped_verdict_records(workdir: str) -> SkippedRecords:
+    """``{count, names}`` for every on-disk record the viewer does not serve."""
+    return _skipped_records(_scan_verdicts(workdir)[1])
 
 
 def load_verdict(workdir: str, date: str, h: str) -> dict[str, Any] | None:
@@ -757,6 +810,7 @@ a{color:#60a5fa}
 </style></head><body>
 <h1>⚖️ Judgment Browser</h1>
 <div class="sub" id="sub"></div>
+<div class="sub" id="skipped"></div>
 <div class="grid" id="stats"></div>
 <div class="tabs">
 <div class="tab active" data-f="all">All</div>
@@ -782,6 +836,14 @@ async function boot(){
   V=vs.verdicts;
   document.getElementById('sub').textContent=st.repo+' · live view · '+st.generated;
   document.getElementById('sub').title=st.path||'';
+  // JVIEW-010: names the records the viewer cannot serve, so the header total
+  // is never read as the whole on-disk corpus. Nothing is guessed here — the
+  // server only reports directories it declined to serve by name.
+  const sk=st.skipped_records||{count:0,names:[]};
+  document.getElementById('skipped').innerHTML=sk.count
+    ? '<span class="badge warn" title="'+esc((sk.names||[]).join(', '))+'">'+
+      sk.count+' verdict record(s) not served — directory is not a hash digest</span>'
+    : '';
   document.getElementById('stats').innerHTML=
     '<div class="stat"><span class="n">'+st.total+'</span><span class="l">Judgments</span></div>'+
     '<div class="stat"><span class="n">'+st.passed+'</span><span class="l">Passed</span></div>'+
@@ -986,12 +1048,21 @@ class Handler(BaseHTTPRequestHandler):
                 }
             )
         elif path == "/api/stats":
-            vs = list_verdicts(self.workdir)
+            # One scan feeds both the row aggregation and the skipped-record
+            # disclosure: deriving them from separate walks is how the two
+            # could disagree about a corpus that changed between them.
+            vs, skipped = _scan_verdicts(self.workdir)
             _index, usage_summary = load_usage(self.workdir)
 
             self._json(
                 {
                     **stats(vs),
+                    # JVIEW-010: additive disclosure next to the
+                    # ``resolution_records`` subset count, so a client can
+                    # reconcile ``total + skipped_records.count`` against the
+                    # on-disk ``verdict.json`` population instead of reading a
+                    # silently short list.
+                    "skipped_records": _skipped_records(skipped),
                     "usage": usage_summary,
                     "board": board_status(self.workdir),
                     "repo": os.path.basename(os.path.abspath(self.workdir)),
@@ -1093,6 +1164,15 @@ def serve(
     url = f"http://{host}:{httpd.server_address[1]}/"
     print(f"GitReins judgment browser: {url}")
     print(f"repo: {os.path.abspath(workdir)}  (Ctrl-C to stop)")
+    # JVIEW-010: a record the viewer does not serve is named on the console
+    # whenever there is one, so an operator never reads a short list as the
+    # whole corpus. The count reconciles with ``total`` on /api/stats.
+    skipped = skipped_verdict_records(workdir)
+    if skipped["count"]:
+        print(
+            f"skipped: {skipped['count']} verdict record(s) not served "
+            f"(not a hash-named directory or unreadable): {', '.join(skipped['names'])}"
+        )
     print(
         f"scheduler project: {project if project else '(none - pass --project <name> to show ticks)'}"
     )

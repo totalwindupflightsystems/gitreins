@@ -2089,3 +2089,162 @@ def test_verdict_list_route_reports_criteria_for_a_prose_judged_verdict(tmp_path
     rows = json_body(body)["verdicts"]
     assert [row["task_id"] for row in rows] == ["REVIEW-GITREINS-LLM"]
     assert rows[0]["n_criteria"] == 1
+
+
+# ── skipped-record disclosure (JVIEW-010) ───────────────────────────────────
+# The detail route validates its path segments (``YYYY-MM-DD`` / ``[a-f0-9]{4,16}``),
+# so a verdict directory named ``<hash>-<slug>`` can never be served. The viewer
+# used to drop such a record from ``total`` in silence. These tests pin the
+# disclosure: ``skipped_records`` on /api/stats, the console banner, a viewer
+# line, and ``total + skipped_records.count`` reconciling to the on-disk count.
+
+
+def _write_verdict_record(directory: Path, record: dict) -> None:
+    directory.mkdir(parents=True)
+    (directory / "verdict.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+def _judgment_record(task_id: str, passed: bool) -> dict:
+    return {
+        "task_id": task_id,
+        "task_title": f"{task_id} fixture",
+        "passed": passed,
+        "items": [],
+        "evaluated_at": "2026-11-22T12:00:00Z",
+    }
+
+
+@pytest.fixture()
+def skipped_repo(tmp_path: Path) -> Path:
+    """One servable record, one non-hash-suffix directory, one torn record."""
+    history = tmp_path / ".gitreins" / "history" / "2026-11-22"
+    _write_verdict_record(history / "a1b2c3d4", _judgment_record("JVIEW-SERVED", True))
+    _write_verdict_record(
+        history / "3402865f-token-cap-partial",
+        _judgment_record("JVIEW-PARTIAL", False),
+    )
+    torn = history / "deadbeef"
+    torn.mkdir()
+    (torn / "verdict.json").write_text("{ not json", encoding="utf-8")
+    return tmp_path
+
+
+def _on_disk_verdict_count(workdir: Path) -> int:
+    """The corpus size the disclosure must reconcile against."""
+    return sum(
+        1 for path in (workdir / ".gitreins" / "history").rglob("verdict.json") if path.is_file()
+    )
+
+
+def test_stats_disclose_skipped_records_and_reconcile_to_the_on_disk_count(
+    skipped_repo: Path,
+) -> None:
+    """`total + skipped_records.count` equals the on-disk verdict.json population.
+
+    The corpus holds one servable record, one non-hash-suffix directory and one
+    torn record. The silent drop reported total=1 and named neither omission;
+    the disclosed path reports total=1 + skipped=2 = the 3 records on disk.
+    """
+    on_disk = _on_disk_verdict_count(skipped_repo)
+
+    with running_server(str(skipped_repo)) as (host, port):
+        stats_status, stats_body = get((host, port), "/api/stats")
+        _, list_body = get((host, port), "/api/verdicts")
+
+    assert stats_status == 200
+    payload = json_body(stats_body)
+    rows = json_body(list_body)["verdicts"]
+
+    assert on_disk == 3
+    assert payload["total"] == len(rows) == 1
+    assert payload["skipped_records"] == {
+        "count": 2,
+        "names": ["2026-11-22/3402865f-token-cap-partial", "2026-11-22/deadbeef"],
+    }
+    assert payload["total"] + payload["skipped_records"]["count"] == on_disk
+
+
+def test_hash_named_corpus_reports_zero_skipped_and_unchanged_total(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Control: a hash-only corpus is disclosed as skipped 0, total unchanged."""
+    _write_verdict_record(
+        tmp_path / ".gitreins" / "history" / "2026-11-22" / "a1b2c3d4",
+        _judgment_record("JVIEW-SERVED", True),
+    )
+
+    with running_server(str(tmp_path)) as (host, port):
+        _, stats_body = get((host, port), "/api/stats")
+        script = viewer_script((host, port))
+
+    payload = json_body(stats_body)
+    assert payload["skipped_records"] == {"count": 0, "names": []}
+    assert payload["total"] == _on_disk_verdict_count(tmp_path) == 1
+
+    # The console banner stays quiet when nothing is skipped.
+    with (
+        mock.patch.object(sys, "stdin", open(os.devnull)),
+        mock.patch.object(serve, "webbrowser", create=True),
+        mock.patch.object(
+            serve.ThreadingHTTPServer, "serve_forever", side_effect=KeyboardInterrupt
+        ),
+    ):
+        serve.serve(str(tmp_path), host="127.0.0.1", port=0, open_browser=False)
+    assert "skipped:" not in capsys.readouterr().out
+
+    # …and the viewer's skipped line renders empty for that same payload.
+    rendered = run_viewer_js(
+        script,
+        tmp_path,
+        {
+            "/api/stats": payload,
+            "/api/verdicts": {"verdicts": []},
+            "/api/events": {"events": []},
+            "/api/ticks": {"ticks": []},
+            "/api/qa": {"runs": [], "ledger": ""},
+        },
+        "(async () => { await boot(); process.stdout.write(dumpPanes()); })();",
+    )
+    assert rendered["skipped"] == ""
+
+
+def test_console_banner_names_the_skipped_count(
+    skipped_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The console banner names the count and the directories when nonzero."""
+    with (
+        mock.patch.object(sys, "stdin", open(os.devnull)),
+        mock.patch.object(serve, "webbrowser", create=True),
+        mock.patch.object(
+            serve.ThreadingHTTPServer, "serve_forever", side_effect=KeyboardInterrupt
+        ),
+    ):
+        serve.serve(str(skipped_repo), host="127.0.0.1", port=0, open_browser=False)
+
+    captured = capsys.readouterr()
+    assert "skipped: 2 verdict record(s) not served" in captured.out
+    assert "2026-11-22/3402865f-token-cap-partial" in captured.out
+    assert "2026-11-22/deadbeef" in captured.out
+
+
+def test_viewer_page_discloses_the_skipped_records(skipped_repo: Path) -> None:
+    """The served viewer renders a visible line naming what it did not serve."""
+    with running_server(str(skipped_repo)) as (host, port):
+        script = viewer_script((host, port))
+        _, stats_body = get((host, port), "/api/stats")
+        _, list_body = get((host, port), "/api/verdicts")
+
+    rendered = run_viewer_js(
+        script,
+        skipped_repo,
+        {
+            "/api/stats": json_body(stats_body),
+            "/api/verdicts": json_body(list_body),
+            "/api/events": {"events": []},
+            "/api/ticks": {"ticks": []},
+            "/api/qa": {"runs": [], "ledger": ""},
+        },
+        "(async () => { await boot(); process.stdout.write(dumpPanes()); })();",
+    )
+    assert "2 verdict record(s) not served" in rendered["skipped"]
+    assert "3402865f-token-cap-partial" in rendered["skipped"]
