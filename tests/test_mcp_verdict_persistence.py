@@ -599,11 +599,18 @@ class TestVerdictDataBuilder:
         from engine.persist import persist_evaluation
 
         captured = {}
+        captured_proofs = {}
 
         def _spy(
-            self: object, task_id: str, verdict_data: dict, collect_evidence: object = None
+            self: object,
+            task_id: str,
+            verdict_data: dict,
+            collect_evidence: object = None,
+            *,
+            proof_outputs: object = None,
         ) -> str:
             captured.update(verdict_data)
+            captured_proofs["value"] = proof_outputs
             return "deadbeef"
 
         monkeypatch.setattr(engine.persist.VerdictPersister, "persist", _spy)
@@ -615,6 +622,9 @@ class TestVerdictDataBuilder:
         assert captured["job_id"] == "job-1"
         assert captured["source"] == "mcp"
         assert captured["task_id"] == "stamped"
+        # GR-197: the proof document is threaded through on every persist — a
+        # result that observed nothing hands over None (absent, never empty).
+        assert captured_proofs["value"] is None
 
 
 # ── Resume supersedes the interrupted attempt (DF-GITREINS-POC-26) ───────────

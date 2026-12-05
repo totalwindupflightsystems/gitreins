@@ -681,6 +681,103 @@ def tool_calls_transcript(record: list[str]) -> dict[str, Any] | None:
     return {"tool_calls": entries, "tool_calls_omitted": omitted}
 
 
+# GR-197: proof material persisted as a FILE beside the verdict it supports.
+# Bounds keep a chatty run from writing megabytes: each observed output keeps
+# its head, and only the LAST observations (the ones closest to the grading
+# decision) are kept — the omissions are recorded, never dropped silently.
+PROOF_MAX_ENTRIES = 50
+PROOF_OUTPUT_MAX_CHARS = 4096
+
+#: Marker prepended to a bounded output, naming the arithmetic so a reader
+#: never has to guess how much of the observation was lost.
+PROOF_DROP_MARKER = "... [{dropped} of {total} chars dropped]\n"
+
+
+def proof_outputs(record: list[str]) -> dict[str, Any] | None:
+    """Bounded proof material for one judge run (GR-197).
+
+    The in-run record (GR-179) holds every tool call with its result, and it
+    dies with the process. GR-195 converted it into a transcript that keeps a
+    HASH of each output — enough to tell two outputs apart, useless for checking
+    a verdict's citation after /tmp is swept. This keeps the observation itself:
+    one entry per executed call with ``tool``, ``command`` (the exact command
+    the judge issued), ``exit_code``, ``output`` (the text the judge observed:
+    stdout+stderr for a shell command, the result JSON for every other tool)
+    and ``output_truncated``.
+
+    Bounds: each output keeps its first ``PROOF_OUTPUT_MAX_CHARS`` characters
+    (the head is where a command's verdict usually is) preceded by a drop
+    marker; at most ``PROOF_MAX_ENTRIES`` entries are kept — the LAST ones — and
+    the number dropped from the head is reported as ``omitted``.
+
+    Returns ``{"entries": [...], "omitted": N}`` or ``None`` for an empty
+    record — None, never an empty document, so no consumer writes an empty file
+    or an empty key (the persisted contract is absent, never empty).
+    """
+    if not record:
+        return None
+    entries: list[dict[str, Any]] = []
+    for raw in record:
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        tool = parsed.get("tool")
+        arguments = parsed.get("arguments")
+        if not isinstance(arguments, dict):
+            arguments = {}
+        result = parsed.get("result")
+        if tool == "run_command":
+            command = arguments.get("cmd") or arguments.get("command") or ""
+            if not isinstance(command, str):
+                command = json.dumps(command, sort_keys=True, default=str)
+            exit_code = result.get("exit_code") if isinstance(result, dict) else None
+            if not isinstance(exit_code, int) or isinstance(exit_code, bool):
+                exit_code = -1  # refused / errored — the command never completed
+            stdout = result.get("stdout") if isinstance(result, dict) else None
+            stderr = result.get("stderr") if isinstance(result, dict) else None
+            text = stdout if isinstance(stdout, str) else ""
+            if isinstance(stderr, str) and stderr:
+                text = f"{text}\n{stderr}" if text else stderr
+            if not text:
+                text = json.dumps(result, sort_keys=True, default=str)
+        else:
+            command = f"{tool} {json.dumps(arguments, sort_keys=True, default=str)}"
+            exit_code = 1 if isinstance(result, dict) and result.get("error") else 0
+            text = (
+                result
+                if isinstance(result, str)
+                else json.dumps(result, sort_keys=True, default=str)
+            )
+        truncated = False
+        if len(text) > PROOF_OUTPUT_MAX_CHARS:
+            truncated = True
+            text = (
+                PROOF_DROP_MARKER.format(
+                    dropped=len(text) - PROOF_OUTPUT_MAX_CHARS, total=len(text)
+                )
+                + text[:PROOF_OUTPUT_MAX_CHARS]
+            )
+        entries.append(
+            {
+                "tool": tool,
+                "command": command,
+                "exit_code": exit_code,
+                "output": text,
+                "output_truncated": truncated,
+            }
+        )
+    if not entries:
+        return None
+    omitted = 0
+    if len(entries) > PROOF_MAX_ENTRIES:
+        omitted = len(entries) - PROOF_MAX_ENTRIES
+        entries = entries[-PROOF_MAX_ENTRIES:]
+    return {"entries": entries, "omitted": omitted}
+
+
 # GR-179: the failure-mode block is bounded. The prompt says "up to 3"; the
 # parser truncates beyond the bound instead of erroring, because an over-long
 # block is not a verdict failure.

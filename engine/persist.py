@@ -200,6 +200,11 @@ LEGACY_HISTORY_REF = "refs/heads/gitreins"
 REMOTE_HISTORY_REF = "refs/remotes/origin/gitreins/history"
 REMOTE_LEGACY_HISTORY_REF = "refs/remotes/origin/gitreins"
 
+#: GR-197: the proof artifact's filename inside a history entry directory. The
+#: record references it relatively, so the entry stays a self-contained audit
+#: unit wherever it is read from (working tree or history ref).
+PROOFS_FILENAME = "proofs.json"
+
 
 class VerdictPersister:
     """Persist verdict results and provide history lookup for reports."""
@@ -254,6 +259,7 @@ class VerdictPersister:
         collect_evidence: Callable[[str], dict[Any, Any]] | None = None,
         *,
         evaluated_at: datetime | None = None,
+        proof_outputs: dict[str, Any] | None = None,
     ) -> str:
         """Save verdict to history. Returns commit hash or "dry-run" or "disabled".
 
@@ -279,6 +285,15 @@ class VerdictPersister:
         per job id reads as live (record-with-no-marker in the legacy shape;
         any record NOT named by another record's ``supersedes`` pointer since
         GR-202) and the abandoned attempt names the record that replaced it.
+
+        ``proof_outputs`` is the bounded proof material the run observed
+        (``engine.evaluator.proof_outputs``: command, exit code and the OUTPUT
+        TEXT the judge saw). When it carries entries it is written as
+        ``proofs.json`` INSIDE the entry directory before ``verdict.json`` and
+        the record gains an additive ``proofs`` key naming that artifact — so a
+        proof citation resolves after the run, from the same audit unit (and
+        from the history ref, which commits the entry as one tree). No material
+        → no key and no file: pre-GR-197 verdicts serialize byte-identically.
         """
         if not self.enabled:
             return "disabled"
@@ -321,6 +336,15 @@ class VerdictPersister:
             if manifest:
                 verdict_data["evidence"] = manifest
 
+        # GR-197: the proof the verdict cites becomes a FILE in this entry, and
+        # the record carries a reference to it. Written BEFORE verdict.json so a
+        # reader that can see the verdict can always resolve its proof — the key
+        # exists exactly when the file does (and is absent, never empty, when
+        # the run observed nothing).
+        proof_ref = self._write_proofs(entry_dir, task_id, verdict_data, proof_outputs)
+        if proof_ref is not None:
+            verdict_data["proofs"] = proof_ref
+
         # Write verdict.json. GR-146 (AC5): when the repo's data-protection
         # policy calls for redaction, the artifact is scrubbed before it lands
         # on disk, so a canary value cannot survive into the verdict history.
@@ -357,6 +381,51 @@ class VerdictPersister:
         return commit_hash
 
     # ── List / Report ────────────────────────────────────────
+
+    def _write_proofs(
+        self,
+        entry_dir: str,
+        task_id: str,
+        verdict_data: dict[Any, Any],
+        proof_outputs: Any,  # noqa: ANN401 - duck-typed proof document
+    ) -> dict[str, Any] | None:
+        """Write this run's proof material beside the verdict (GR-197).
+
+        Returns the reference the record carries — ``path`` relative to the
+        entry directory, the entry count, the artifact size — or None when the
+        run observed nothing. The caller adds no key on None, so a verdict
+        without proof material serializes byte-identically and no empty file is
+        left behind.
+
+        Best-effort by the persister's contract: an artifact that cannot be
+        written must not fail the verdict. It returns None instead and removes
+        any partial file, so a reference never names a missing artifact.
+        """
+        entries = proof_outputs.get("entries") if isinstance(proof_outputs, dict) else None
+        if not isinstance(entries, list) or not entries:
+            return None
+        document: dict[str, Any] = {
+            "task_id": task_id,
+            "evaluated_at": verdict_data.get("evaluated_at"),
+            "entries": entries,
+        }
+        omitted = proof_outputs.get("omitted")
+        if isinstance(omitted, int) and not isinstance(omitted, bool) and omitted > 0:
+            document["omitted"] = omitted
+        path = os.path.join(entry_dir, PROOFS_FILENAME)
+        try:
+            text = json.dumps(document, indent=2, default=str)
+            with open(path, "w") as handle:
+                handle.write(self._scrub(text))
+            size = os.path.getsize(path)
+        except (OSError, TypeError, ValueError) as exc:
+            logger.warning("Failed to write proof artifacts for %s (non-fatal): %s", task_id, exc)
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            return None
+        return {"path": PROOFS_FILENAME, "entries": len(entries), "bytes": size}
 
     def list_verdicts(self, n: int = 20, task_id: str | None = None) -> list[dict[Any, Any]]:
         """Return recent verdicts as a list of dicts, newest first.
@@ -1490,7 +1559,14 @@ def persist_evaluation(
             # two values computed from this workspace observation.
             verdict_data["working_tree_content_fingerprint"] = digest
             verdict_data["working_tree_dirty_path_count"] = dirty_count
-        return persister.persist(task.id, verdict_data, collect_evidence=collect_evidence)
+        return persister.persist(
+            task.id,
+            verdict_data,
+            collect_evidence=collect_evidence,
+            # GR-197: what the run observed rides along so the writer can persist
+            # it beside the verdict; None (no record) writes nothing.
+            proof_outputs=getattr(result, "proof_outputs", None),
+        )
     except Exception as exc:  # persistence must never fail the verdict
         logger.warning("Failed to persist verdict for %s (non-fatal): %s", workdir, exc)
         return "error"

@@ -605,13 +605,20 @@ class Judge:
             # persister can place it under ``stages.tier2.tool_calls``. None
             # when the judge kept no record — the key stays absent then.
             judge_result.tool_calls = getattr(pipeline, "_last_tool_transcript", None)
+            # GR-197: same lift for the proof material — the persister writes it
+            # as an artifact beside the verdict the run produced.
+            judge_result.proof_outputs = getattr(pipeline, "_last_proof_outputs", None)
             return judge_result
         except Exception as e:
+            # GR-197: a pipeline-level raise still leaves what the evaluator
+            # observed — the result carries it so the failed verdict's proof
+            # survives with it (None when nothing ran).
+            observed_proof = getattr(pipeline, "_last_proof_outputs", None)
             if self._pass_on_error:
                 logger.warning(
                     "Pipeline execution failed but pass_on_error=True — returning pass",
                 )
-                return JudgeResult(
+                passed_result = JudgeResult(
                     task_id=task.id,
                     passed=True,
                     tier1=Tier1Result(
@@ -621,8 +628,14 @@ class Judge:
                     ),
                     pipeline_result={"error": str(e), "pass_on_error": True},
                 )
+                passed_result.proof_outputs = observed_proof
+                return passed_result
             logger.exception("Pipeline execution failed")
-            return JudgeResult(task_id=task.id, passed=False, pipeline_result={"error": str(e)})
+            failed_result = JudgeResult(
+                task_id=task.id, passed=False, pipeline_result={"error": str(e)}
+            )
+            failed_result.proof_outputs = observed_proof
+            return failed_result
 
     def _run_legacy(self, task: Task) -> "JudgeResult":
         """Fallback: simple Tier 1 → Tier 2."""
@@ -1020,6 +1033,12 @@ class JudgeResult:
         # ``stages.tier2.tool_calls`` by build_verdict_data; absent from every
         # persisted shape otherwise.
         self.tool_calls: dict[str, Any] | None = None
+        # GR-197: the proof material this run observed — bounded entries with
+        # the command, exit code and the OUTPUT TEXT the judge saw — or None
+        # when the run kept no record. The persister writes it as a file beside
+        # the verdict and adds a reference to it; absent from every persisted
+        # shape otherwise (a run with no proof adds no key and no file).
+        self.proof_outputs: dict[str, Any] | None = None
         # GR-175: the review scope this run judged under — ReviewScope.REPO_READ
         # (whole worktree) or ReviewScope.DIFF_ONLY (changed files + mapped
         # tests + common config) — and the file classes that scope left out.

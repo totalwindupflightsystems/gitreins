@@ -173,6 +173,15 @@ sources exist (best-effort — evidence never fails a verdict):
 The artifacts are listed in `verdict.json → evidence.items` and rendered by
 `gitreins serve` (see [Judgment Viewer](judgment-viewer.md#worker-evidence-in-a-verdict-directory)).
 
+When the Tier 2 judge ran an agentic evaluation, the proof it observed — one
+entry per tool call with `tool`, `command`, `exit_code`, `output` (the command's
+stdout+stderr, or the tool's result) and `output_truncated` — is written as
+`proofs.json` in the same entry directory, bounded to 50 entries (the last ones)
+and 4 096 characters per output. `verdict.json → proofs` names it
+(`{"path": "proofs.json", "entries": N, "bytes": N}`), so a proof citation
+resolves after the run — including from the history ref, which commits the whole
+entry. A run that observed nothing adds no `proofs` key and writes no file.
+
 | Argument | Description |
 |----------|-------------|
 | `id` | Task ID (required, positional) |
