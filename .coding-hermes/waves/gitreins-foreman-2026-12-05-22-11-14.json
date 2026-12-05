@@ -1,0 +1,26 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-05-22-11-14",
+  "created_at": "2026-12-05T22:20:00Z",
+  "wave_budget": 12,
+  "workers_dispatched": 6,
+  "base_sha": "842c88e4",
+  "base_ref": "main (= github/main, 0 ahead)",
+  "worker_model": "morph-kimik31",
+  "worker_provider": "morph",
+  "seat_note": "Dispatch form is configuration-authoritative. Live probe returned LANE_OK but agent.log shows the morph route silently fell back (morph-kimik31 -> hf:zai-org/GLM-5.3-Flash -> gpt-6.1-terra @ openai-codex). Actual served seat per worker recorded at merge time.",
+  "rows": [
+    {"id": "GR-181", "worktree": "/home/kara/worktrees/gitreins-GR-181", "branch": "wt/GR-181", "seam": "engine/judge.py + tests/test_judge.py (total review-context budget)"},
+    {"id": "GR-222", "worktree": "/home/kara/worktrees/gitreins-GR-222", "branch": "wt/GR-222", "seam": "engine/gate.py + tests/test_quality_gate_regressions.py (composable gate tuple)"},
+    {"id": "GR-220", "worktree": "/home/kara/worktrees/gitreins-GR-220", "branch": "wt/GR-220", "seam": "engine/config.py + engine/review_contract.py + tests/test_config.py (path overlays)"},
+    {"id": "GR-221", "worktree": "/home/kara/worktrees/gitreins-GR-221", "branch": "wt/GR-221", "seam": "engine/prescreen.py + engine/pipeline.py + tests/test_prescreen.py (triggered typed passes)"},
+    {"id": "GR-210-R2", "worktree": "/home/kara/worktrees/gitreins-GR-210-R2", "branch": "wt/GR-210-R2", "seam": "gitreins/serve.py + engine/persist.py + tests (review-quality telemetry wiring)"},
+    {"id": "DF-GITREINS-RES-1", "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-1", "branch": "wt/DF-GITREINS-RES-1", "seam": "engine/resolution.py manifest seeding (build/lib dedupe)"}
+  ],
+  "held_back": [
+    {"id": "GR-205", "reason": "same engine/judge.py + judge-prompt seam as GR-181; would conflict"},
+    {"id": "GR-206", "reason": "same engine/judge.py seam as GR-181"},
+    {"id": "GR-223", "reason": "engine/config.py overlaps GR-220"},
+    {"id": "GR-212 rework", "reason": "needs gitreins judge re-run in the existing recon worktree, serial foreman work"}
+  ],
+  "merge_plan": "serial merges onto main, tier-1 guard + targeted suite re-run per merge, boardctl close per row after gitreins task complete"
+}
