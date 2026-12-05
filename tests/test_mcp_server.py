@@ -57,6 +57,10 @@ def _strip_gitreins_llm_env(monkeypatch):
     """
     for key in [k for k in os.environ if k.startswith("GITREINS_LLM_")]:
         monkeypatch.delenv(key, raising=False)
+    # Keep the two opt-in LLM-dependent tests (they gate on the key's PRESENCE
+    # and only exercise the nonexistent-task error path, never a real call):
+    # a dummy key un-skips them without pointing anything at a real endpoint.
+    monkeypatch.setenv("GITREINS_LLM_API_KEY", "sk-test-hermetic")
 
 
 @pytest.fixture
