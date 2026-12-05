@@ -46,6 +46,7 @@ API echoed, because a verdict without a traceable bundle is not a verdict.
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import logging
 import math
@@ -1228,12 +1229,29 @@ def _entry_for(block: Block, shipped_text: str, *, truncated: bool) -> ManifestE
 _MIN_CLIPPED_BLOCK_TOKENS = 200
 
 
+def _source_digest(file: str, workdir: str) -> bytes | None:
+    """Hash local source bytes, without following paths outside the checkout."""
+    root = Path(workdir).resolve()
+    try:
+        path = (root / _split_file_spec(file)[0]).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            return None
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(65536), b""):
+                digest.update(chunk)
+        return digest.digest()
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
 def pack_blocks(
     blocks: list[Block],
     *,
     max_tokens: int = MAX_BUNDLE_TOKENS,
     reserve_tokens: int = 0,
     dedupe: bool = False,
+    workdir: str | None = None,
 ) -> PackedBundle | None:
     """Pack *blocks* into ≤ *max_tokens*, clipping line-aligned and disclosing.
 
@@ -1260,6 +1278,7 @@ def pack_blocks(
     saw_clip = False
     used = 0
     seen_files: set[str] = set()
+    seen_content: set[bytes] = set()
 
     for block in blocks:
         body = block.text.strip("\n")
@@ -1270,6 +1289,9 @@ def pack_blocks(
         # the budget the evidence needed.
         if dedupe and block.file in seen_files:
             continue
+        digest = _source_digest(block.file, workdir) if dedupe and workdir is not None else None
+        if digest is not None and digest in seen_content:
+            continue
         text = f"{_stamp(block)}\n{body}"
         remaining = budget - used
         cost = estimate_tokens(text)
@@ -1278,6 +1300,8 @@ def pack_blocks(
             entries.append(_entry_for(block, text, truncated=block.truncated))
             used += cost
             seen_files.add(block.file)
+            if digest is not None:
+                seen_content.add(digest)
             continue
         if remaining < _MIN_CLIPPED_BLOCK_TOKENS:
             dropped.append(block.file)
@@ -1293,6 +1317,8 @@ def pack_blocks(
         entries.append(_entry_for(block, clipped_text, truncated=True))
         used += estimate_tokens(clipped_text)
         seen_files.add(block.file)
+        if digest is not None:
+            seen_content.add(digest)
         chars_dropped += len(text) - len(clipped_text)
         lines_dropped += max(0, len(text.splitlines()) - len(clipped_text.splitlines()))
         clipped = True
@@ -1469,6 +1495,7 @@ def assemble_bundle(
         max_tokens=max_tokens,
         reserve_tokens=reserve,
         dedupe=True,
+        workdir=workdir,
     )
     if packed is None:
         # "We had evidence and could not fit it" and "there was no evidence at
