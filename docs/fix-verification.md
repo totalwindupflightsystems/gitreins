@@ -91,6 +91,32 @@ Evidence is recorded per finding: the resolved `path`/`line`, the judged
 diff's change status for the file, the line where flagged code still lives,
 and (for `fixed`) an excerpt of the diff that removed it.
 
+## Optional composed merge gate
+
+In `.gitreins/config.yaml`, a repository can add a conjunctive policy:
+
+```yaml
+gate:
+  gate_expression:
+    severity: [low]
+    confidence_floor: 0.8
+    introduced_by_diff: true
+    path_glob: "src/*"
+    pass_name: security
+    disposition: [not_fixed, partially_fixed]
+```
+
+All six members are required. `severity` and `disposition` are nonempty lists;
+confidence is a number from 0 to 1; `introduced_by_diff` is a boolean;
+`path_glob` uses Python fnmatch syntax; and `pass_name` matches exactly.
+A structured finding must supply `confidence`, `introduced_by_diff`, and
+`pass_name` alongside a resolvable path and severity; fix verification supplies
+its disposition. Missing or malformed finding members hold the merge, as does
+an invalid expression, even if there are no findings. The existing severity cap
+still applies independently: the expression adds holds, never relaxes them.
+This policy is enforced at the worktree merge gate, not in the advisory merge
+recommendation or as a standalone pipeline verdict.
+
 ## The verdict cap: `needs_review`, never a hard pass
 
 The binding rule (the row's AC): **`not_fixed` or `partially_fixed` on any

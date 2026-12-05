@@ -1186,9 +1186,13 @@ class WorktreeManager:
         ``merge_recommendation`` degrades the same way through
         ``engine.gate.merge_recommendation`` — one definition, two callers.
         """
-        from engine.gate import fix_verification_unhandled
+        from engine.gate import configured_gate_expression, fix_verification_unhandled
 
-        unhandled = fix_verification_unhandled(verdict)
+        try:
+            expression = configured_gate_expression(str(self.main_root))
+            unhandled = fix_verification_unhandled(verdict, expression)
+        except ValueError as exc:
+            raise WorktreeError(f"HOLD: invalid gate_expression: {exc}") from exc
         if not unhandled:
             return
         names = ", ".join(str(entry.get("finding_id") or "?") for entry in unhandled[:5])

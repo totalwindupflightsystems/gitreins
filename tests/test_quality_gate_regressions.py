@@ -20,6 +20,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+import pytest
 import yaml
 
 from engine.evaluator import AgenticEvaluator, item_glyph
@@ -38,6 +39,114 @@ def _make_workdir(pipeline_stages: object = None) -> object:
     with open(os.path.join(wd, ".gitreins", "config.yaml"), "w") as f:
         yaml.safe_dump(cfg, f)
     return wd
+
+
+class TestComposableGate:
+    expression = {
+        "severity": ["low"],
+        "confidence_floor": 0.8,
+        "introduced_by_diff": True,
+        "path_glob": "src/*",
+        "pass_name": "security",
+        "disposition": ["not_fixed"],
+    }
+    finding = {
+        "severity": "low",
+        "confidence": 0.9,
+        "introduced_by_diff": True,
+        "path": "src/a.py",
+        "pass_name": "security",
+        "disposition": "not_fixed",
+    }
+
+    @staticmethod
+    def record(entries):
+        return {"stages": {"fix_verification": {"dispositions": entries}}}
+
+    def test_tuple_and_each_axis(self):
+        from engine.gate import fix_verification_unhandled
+
+        assert fix_verification_unhandled(self.record([self.finding]), self.expression)
+        for key, value in (
+            ("severity", "info"),
+            ("confidence", 0.7),
+            ("introduced_by_diff", False),
+            ("path", "docs/a.py"),
+            ("pass_name", "other"),
+            ("disposition", "fixed"),
+        ):
+            finding = {**self.finding, key: value}
+            assert not fix_verification_unhandled(self.record([finding]), self.expression), key
+
+    def test_legacy_severity_path_is_unchanged(self):
+        from engine.gate import fix_verification_unhandled
+
+        entries = [
+            {"severity": s, "disposition": "not_fixed"}
+            for s in ("critical", "high", "medium", "", "low", "info", "unknown")
+        ]
+        assert fix_verification_unhandled(self.record(entries)) == entries[:4]
+        assert fix_verification_unhandled(self.record(entries), self.expression)[:4] == entries[:4]
+
+    def test_invalid_expression_refuses_even_without_findings(self):
+        from engine.gate import fix_verification_unhandled
+
+        for expression in (
+            "bad",
+            {},
+            {**self.expression, "confidence_floor": "oops"},
+            {**self.expression, "extra": 1},
+        ):
+            with pytest.raises(ValueError, match="gate_expression"):
+                fix_verification_unhandled(self.record([]), expression)
+
+    def test_configured_policy_holds_real_merge_gate(self, tmp_path):
+        from engine.worktree_manager import WorktreeError, WorktreeManager
+
+        config_dir = tmp_path / ".gitreins"
+        config_dir.mkdir()
+        config = config_dir / "config.yaml"
+        config.write_text(yaml.safe_dump({"gate": {"gate_expression": self.expression}}))
+        manager = WorktreeManager.__new__(WorktreeManager)
+        manager.main_root = tmp_path
+        manager._verdict_reference = mock.Mock(return_value="test verdict")
+        with pytest.raises(WorktreeError, match="HOLD.*unhandled"):
+            manager._refuse_unhandled_findings("x", None, self.record([self.finding]))
+        config.write_text("gate: {gate_expression: broken}")
+        with pytest.raises(WorktreeError, match="HOLD.*gate_expression"):
+            manager._refuse_unhandled_findings("x", None, self.record([]))
+        config.write_text("gate: [broken")
+        with pytest.raises(WorktreeError, match="HOLD.*gate_expression"):
+            manager._refuse_unhandled_findings("x", None, self.record([]))
+
+    def test_metadata_survives_verification(self, tmp_path):
+        from engine.pipeline import FixVerification
+
+        entry = {**self.finding, "title": "low issue in src/a.py"}
+        results = FixVerification(str(tmp_path)).verify(
+            [{"id": "security", "data": {"findings": [entry]}}]
+        )
+        assert len(results) == 1
+        result = results[0].to_dict()
+        for key in ("confidence", "introduced_by_diff", "pass_name"):
+            assert result[key] == entry[key]
+
+    def test_missing_or_invalid_finding_members_fail_closed(self):
+        from engine.gate import fix_verification_unhandled
+
+        for key in self.finding:
+            finding = dict(self.finding)
+            del finding[key]
+            assert fix_verification_unhandled(self.record([finding]), self.expression), key
+        for key, value in (
+            ("confidence", float("nan")),
+            ("introduced_by_diff", "yes"),
+            ("severity", "bogus"),
+            ("disposition", "bogus"),
+        ):
+            assert fix_verification_unhandled(
+                self.record([{**self.finding, key: value}]), self.expression
+            )
 
 
 class TestPipelineExceptionNotAutoPass:

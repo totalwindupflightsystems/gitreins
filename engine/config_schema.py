@@ -275,6 +275,7 @@ _SECTIONS: dict[str, dict[str, KeySpec]] = {
     "criteria": _CRITERIA,
     "fingerprint": _FINGERPRINT,
     "pipeline": _PIPELINE,
+    "gate": {"tier2_waiver": KeySpec("str"), "gate_expression": KeySpec("dict")},
     "commit_audit": _COMMIT_AUDIT,
     "quality": _specs_from_dataclass(QualityConfig),
     "spec_alignment": _specs_from_dataclass(

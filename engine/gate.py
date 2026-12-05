@@ -18,6 +18,7 @@ stages instead of failing closed on a missing key (GR-166 AC1).
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import hmac
 import logging
@@ -658,9 +659,104 @@ _UNHANDLED_DISPOSITIONS = ("not_fixed", "partially_fixed")
 #: did not name — treated as capping (fail-closed: an unclassified finding is
 #: never provably low).
 _CAPPING_SEVERITIES = ("critical", "high", "medium", "")
+_SEVERITIES = {"critical", "high", "medium", "low", "info"}
+_DISPOSITIONS = {"fixed", "not_fixed", "partially_fixed", "superseded"}
+_NO_EXPRESSION = object()
 
 
-def fix_verification_unhandled(source: object) -> list[dict[str, Any]]:
+def _parse_gate_expression(expression: object) -> Mapping[str, Any]:
+    keys = {
+        "severity",
+        "confidence_floor",
+        "introduced_by_diff",
+        "path_glob",
+        "pass_name",
+        "disposition",
+    }
+    if not isinstance(expression, Mapping) or set(expression) != keys:
+        raise ValueError("gate_expression must contain exactly the six tuple members")
+    severity, disposition = expression["severity"], expression["disposition"]
+    floor = expression["confidence_floor"]
+    if (
+        not isinstance(severity, list)
+        or not severity
+        or any(not isinstance(s, str) or s not in _SEVERITIES for s in severity)
+        or not isinstance(disposition, list)
+        or not disposition
+        or any(not isinstance(d, str) or d not in _DISPOSITIONS for d in disposition)
+        or isinstance(floor, bool)
+        or not isinstance(floor, (int, float))
+        or not 0 <= floor <= 1
+        or not isinstance(expression["introduced_by_diff"], bool)
+        or any(
+            not isinstance(expression[k], str) or not expression[k].strip()
+            for k in ("path_glob", "pass_name")
+        )
+    ):
+        raise ValueError("gate_expression contains an invalid tuple member")
+    return expression
+
+
+def configured_gate_expression(workdir: str) -> object:
+    """Load the optional tuple policy without swallowing malformed config."""
+    import yaml
+
+    path = os.path.join(workdir, ".gitreins", "config.yaml")
+    if not os.path.exists(path):
+        return _NO_EXPRESSION
+    try:
+        with open(path, encoding="utf-8") as stream:
+            config = yaml.safe_load(stream)
+    except (OSError, yaml.YAMLError) as exc:
+        raise ValueError(f"gate_expression config cannot be read: {exc}") from exc
+    if config is None:
+        return _NO_EXPRESSION
+    if not isinstance(config, Mapping):
+        raise ValueError("gate_expression config must be a mapping")
+    gate = config.get("gate", {})
+    if not isinstance(gate, Mapping):
+        raise ValueError("gate_expression gate section must be a mapping")
+    expression = gate.get("gate_expression", _NO_EXPRESSION)
+    if expression is not _NO_EXPRESSION:
+        _parse_gate_expression(expression)
+    return expression
+
+
+def _tuple_blocks(entry: Mapping[str, Any], expression: Mapping[str, Any]) -> bool:
+    severity = entry.get("severity")
+    disposition = entry.get("disposition")
+    confidence = entry.get("confidence")
+    introduced = entry.get("introduced_by_diff")
+    path = entry.get("path")
+    pass_name = entry.get("pass_name")
+    if (
+        not isinstance(severity, str)
+        or severity not in _SEVERITIES
+        or not isinstance(disposition, str)
+        or disposition not in _DISPOSITIONS
+        or isinstance(confidence, bool)
+        or not isinstance(confidence, (int, float))
+        or not 0 <= confidence <= 1
+        or not isinstance(introduced, bool)
+        or not isinstance(path, str)
+        or not path.strip()
+        or not isinstance(pass_name, str)
+        or not pass_name.strip()
+    ):
+        return True
+    return (
+        severity in expression["severity"]
+        and confidence >= expression["confidence_floor"]
+        and introduced == expression["introduced_by_diff"]
+        and fnmatch.fnmatchcase(path, expression["path_glob"])
+        and pass_name == expression["pass_name"]
+        and disposition in expression["disposition"]
+    )
+
+
+def fix_verification_unhandled(
+    source: object, gate_expression: object = _NO_EXPRESSION
+) -> list[dict[str, Any]]:
     """The GR-235 fix-verification dispositions that cap *source* at needs_review.
 
     Reads ``stages.fix_verification.dispositions`` off a live pipeline result
@@ -675,6 +771,9 @@ def fix_verification_unhandled(source: object) -> list[dict[str, Any]]:
     medium severity are returned. An UNNAMED severity caps too (fail-closed);
     ``low``/``info`` never cap.
     """
+    expression = (
+        None if gate_expression is _NO_EXPRESSION else _parse_gate_expression(gate_expression)
+    )
     record_stages = _field(source, "stages", None)
     if not isinstance(record_stages, Mapping):
         return []
@@ -683,10 +782,19 @@ def fix_verification_unhandled(source: object) -> list[dict[str, Any]]:
         return []
     dispositions = stage.get("dispositions")
     if not isinstance(dispositions, list):
-        return []
+        return (
+            [{"finding_id": "invalid dispositions"}]
+            if expression is not None and "dispositions" in stage
+            else []
+        )
     unhandled: list[dict[str, Any]] = []
     for entry in dispositions:
         if not isinstance(entry, Mapping):
+            if expression is not None:
+                unhandled.append({"finding_id": "invalid disposition"})
+            continue
+        if expression is not None and _tuple_blocks(entry, expression):
+            unhandled.append(dict(entry))
             continue
         if str(entry.get("disposition") or "") not in _UNHANDLED_DISPOSITIONS:
             continue
