@@ -49,5 +49,28 @@
   "independence_proof": "All three rows have empty depends_on. Disjoint seams: tier-1 pipeline stage persistence (engine/pipeline.py), MCP guard-config binding (gitreins_mcp/server.py + engine/judge.py), judgment-viewer stats census (gitreins/serve.py). No row depends on another ready row in this tick.",
   "foreman_direct_parallel": "RELEASE-031 (P2 chore, host-state pipx engine refresh) runs foreman-direct during the wave; no code change, no worker.",
   "dispatch_policy": "Wave mandatory: 3 independent ready rows, wave_budget 12. Dispatch plane verified live via one-token probes (chat session.create wedge from 2026-12-01..05 appears recovered; -z probes bind and answer).",
-  "canonical_residue_policy": "Board in_progress updates and this manifest are committed before dispatch; final board corrections and outcomes are committed after the tick."
+  "canonical_residue_policy": "Board in_progress updates and this manifest are committed before dispatch; final board corrections and outcomes are committed after the tick.",
+  "outcomes": {
+    "DF-GITREINS-POC-105": {
+      "status": "landed+closed",
+      "merge": "54b0380", "product_commit": "94eab7a464b8b79f02ff48de8ab5e5e8e9b59bd2",
+      "verdict": "run 4b344135 pass_class=judged 2/2 criteria PASS tier2_skipped=false",
+      "row": "complete (board 47adb4d8)"
+    },
+    "JVIEW-010": {
+      "status": "landed+closed",
+      "merge": "0fbc3e29", "product_commit": "91f09fe3fac819891d5a2ecb25491402315a80fd",
+      "verdict": "run b0daa9b9 pass_class=judged 2/2 criteria PASS tier2_skipped=false",
+      "row": "complete (board 6f8a0d80)"
+    },
+    "DF-GITREINS-MCP-2": {
+      "status": "partial: implementation merged 16cc2485 and test follow-ups e6bbdd48 and 13c592b3; original judge identified stale guard configuration, rework tier-2 passed at 4092b919 but overall failed tier-1 tests. Latest judge at 2086b77f passed tier-1 but tier-2 incomplete because its last-commit diff excluded implementation. No clean full-contract verdict; row remains pending for exact-tree regrade.",
+      "judge_lane": "cx/gpt-6.1-terra @ 9router (kimi lane discarded: 503 bursts, runs 2641361a/1534e4ce)"
+    },
+    "RELEASE-031": {
+      "status": "foreman-direct done, row pending with receipts (pipx reinstall 2026-12-05T14:36Z; criteria.py sha 45b3accd parity; version 0.23.0 parity)"
+    }
+  },
+  "test_count_tracking": "base a10a9ef2=4118 collected; after 3 waves 4130; after MCP-2 rework 4133; every occurrence re-derived from pytest --collect-only on merged tree, docs drift gate green at each merge",
+  "judge_lane_disclosure": "Authoritative morph-kimik31 429 daily-cap (fallback seat refused per doctrine) -> workers deepseek-flash@deepseek seat-verified. kimi-k3.1-pro judge lane 503 bursts -> cx/gpt-6.1-terra @ 9router for all tier-2 grades."
 }
