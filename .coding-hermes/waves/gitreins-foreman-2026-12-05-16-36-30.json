@@ -1,0 +1,125 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-05-16-36-30",
+  "created_at_utc": "2026-12-05T21:55:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "39a7ec862eed235dfe7a5bed11746a5da9a12e2a",
+  "wave_budget": 12,
+  "wave_size_declared": 12,
+  "workers_dispatched": 12,
+  "worker_seat": {
+    "requested_model": "morph-kimik31",
+    "requested_provider": "morph",
+    "actual_model": "deepseek-flash",
+    "actual_provider": "deepseek",
+    "lane_switch_reason": "morph daily-capped until 00:00 UTC: this tick's one-token probe answered LANE_OK from a FALLBACK chain (agent.log 2026-12-05 11:44:50 'Fallback activated: glm-5.3-flash -> hf:zai-org/GLM-5.3-Flash (synthetic)' then served gpt-6.1-terra/openai-codex; session_model_usage local-6513... = gpt-6.1-terra) — the seat is NOT morph. Qualifying rate-limited failure per dispatch doctrine (same evidence class as tick 2026-12-05-14-29-13). deepseek-flash@deepseek probe seat-verified: agent.log 'API call #1: model=deepseek-flash provider=deepseek', session_model_usage local-ed7c9fd3... = deepseek-flash/deepseek, no fallback line."
+  },
+  "rows": [
+    {
+      "id": "DF-GITREINS-RES-1-R2", "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-1-R2", "branch": "wt/DF-GITREINS-RES-1-R2",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-DF-GITREINS-RES-1-R2.md",
+      "lifecycle": "RESUMED in_progress task created 2026-12-01T08:53Z (criteria match brief: exclude git-ignored build/** from manifest seed)",
+      "files_seam": ["engine/preflight.py", "engine/resolution.py", "tests/test_cli_preflight.py", "tests/test_cli_resolve.py"],
+      "base": "39a7ec86 (reused worktree from 2026-12-04 wave, ff-only advanced, venv refreshed)"
+    },
+    {
+      "id": "GR-197", "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-GR-197-2", "branch": "wt/GR-197-2",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-197.md",
+      "lifecycle": "RESUMED in_progress task created 2026-12-01T08:53Z (criteria match brief: persist judge proof outputs under .gitreins/history)",
+      "files_seam": ["engine/judge.py", "engine/persist.py", "engine/evidence.py", "tests/test_persist.py"],
+      "base": "39a7ec86 (fresh worktree, re-slugged -2; stale wt/GR-197 ref fully merged, no unmerged commits)"
+    },
+    {
+      "id": "GR-204", "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-GR-204", "branch": "wt/GR-204",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-204.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/review_contract.py", "engine/config_schema.py", "tests/test_config_schema.py"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "GR-210", "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-GR-210", "branch": "wt/GR-210",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-210.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/quality_metrics.py", "engine/persist.py"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "GR-212", "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-GR-212", "branch": "wt/GR-212",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-212.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/review_profiles.py"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "GR-236", "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-GR-236", "branch": "wt/GR-236",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-236.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/security_stages.py", "tests/test_security_stages.py"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "GR-200", "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-GR-200", "branch": "wt/GR-200",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-200.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/worktree_manager.py", "engine/worktree_fleet.py", "engine/worktree_disposable.py"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "GR-203", "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-GR-203", "branch": "wt/GR-203",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-203.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/persist.py (reconcile paths)", "engine/worktree_* ownership"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "GR-208", "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-GR-208", "branch": "wt/GR-208",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-208.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/evaluator.py", "engine/persist.py (not_verifiable pattern)"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "GR-216", "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-GR-216", "branch": "wt/GR-216",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-216.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/judge.py", "engine/persist.py (additive risk rows)"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "GR-182", "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-GR-182", "branch": "wt/GR-182",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-182.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["engine/judge.py (recommendation)", "engine/persist.py"],
+      "base": "39a7ec86 (fresh worktree)"
+    },
+    {
+      "id": "JVIEW-008", "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-JVIEW-008", "branch": "wt/JVIEW-008",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-JVIEW-008.md",
+      "lifecycle": "create + start this tick",
+      "files_seam": ["gitreins/serve.py (viewer markup)", "tests/test_serve.py"],
+      "base": "39a7ec86 (fresh worktree)"
+    }
+  ],
+  "independence_proof": "All 12 rows have empty depends_on (verified via boardctl ready --json). Worktree isolation makes rows independent by construction; seams are disjoint per row (resolve manifest seeding, judge proof persistence, declarative contract, quality metrics, reflection rubric, frozen style stage, worktree history copying, reconcile ownership, citation verification, risk rows, merge recommendation, viewer a11y). PERF-4 intentionally excluded: same gitreins/serve.py seam as JVIEW-008. GR-199/GR-215/GR-217 deferred: tier2 judge-orchestration seam already saturated by 6 rows this wave.",
+  "dispatch_policy": "Wave mandatory: 46 independent ready rows, wave_budget 12. Dispatch plane verified live via seat-verified one-token probes. Workers launched staggered to avoid session.create collisions; env-sanitized launch (no HERMES_SUPERVISED_CHILD inheritance).",
+  "canonical_residue_policy": "Board in_progress updates and this manifest are committed before dispatch; final board corrections and outcomes are committed after the tick.",
+  "not_in_wave": [
+    {"id": "DF-GITREINS-MCP-2", "reason": "implementation already merged (16cc2485, e6bbdd48, 13c592b3); row pending exact-tree regrade — foreman closeout track, no worker"},
+    {"id": "DF-GITREINS-POC-105", "reason": "board row complete; lifecycle task complete stamp owed — foreman closeout track"},
+    {"id": "PERF-4", "reason": "same gitreins/serve.py seam as JVIEW-008 in this wave"},
+    {"id": "GR-199", "reason": "tier2 judge-orchestration seam saturated this wave (GR-204/212/236/216/197/210)"}
+  ],
+  "outcomes": {}
+}
