@@ -576,3 +576,12 @@ Every tool that touches a repo accepts an optional `workdir` (absolute path) and
 the server's workdir. Tasks are stored in `<workdir>/.gitreins/tasks.yaml`; guard config is
 loaded from `<workdir>/.gitreins/config.yaml`; `judge.evaluate` on a non-default workdir
 builds a fresh `Judge` with a captured `EvalCap`.
+
+The guard config from `<workdir>/.gitreins/config.yaml` is the Tier 1 gate for **every** tool
+that runs it — `guard.run`, `commit` (default and cross-repo workdirs), `judge.evaluate`, and
+the background evaluation `task.complete` dispatches. These paths all bind the same loader
+(`gitreins.cli.load_config`), so the repo's `guards.test_command`, `guards.test_timeout` and
+`guards.hook_timeout` decide the lane outcomes and budgets on both surfaces. A repo with no
+config keeps `GuardManager`'s built-in defaults for judge-driven Tier 1 (judging an
+unconfigured repo is not an error), while `guard.run` and a cross-repo `commit` refuse it
+(see `guard.run` above).

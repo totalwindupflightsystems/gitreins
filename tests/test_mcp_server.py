@@ -10,12 +10,15 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from engine.judge import Judge
+from engine.judge import Judge, JudgeResult
+from engine.task_manager import Task
 from engine.version import __version__
 from collections.abc import Iterator
+from gitreins_mcp import server as server_module
 from gitreins_mcp.server import (
     PROTOCOL_VERSION,
     SERVER_NAME,
@@ -1405,7 +1408,7 @@ class TestJudgeAsyncMCP:
 # ── DF-006: disk-backed jobs — survive restarts, auto-resume ────────────────
 
 
-def _mcp_call(server: object, name: str, arguments: list[str]) -> object:
+def _mcp_call(server: GitReinsMCPServer, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Call a tool on an MCP server and return the parsed text payload."""
     response = server.handle_request(
         {
@@ -4100,3 +4103,233 @@ class TestCliEntryPoint:
         assert captured.out == ""
         assert "error: unknown option --nope" in captured.err
         assert USAGE in captured.err
+
+
+# ── DF-GITREINS-MCP-2: judge-driven Tier 1 reads the repo's guards config ────
+
+
+class _ConfigRecordingJudge(Judge):
+    """Judge that records its construction and the result it graded.
+
+    Tier 1 here is the REAL ``GuardManager`` — only the constructor and the
+    result are captured, so a test can prove which ``guard_config`` the
+    judge-driven path bound without stubbing the gate it is proving.
+    """
+
+    instances: list["_ConfigRecordingJudge"] = []
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        type(self).instances.append(self)
+        self.last_result: Any = None
+
+    def evaluate_task(self, task: Task, skip_tier2: bool = False) -> JudgeResult:
+        result = super().evaluate_task(task, skip_tier2=skip_tier2)
+        self.last_result = result
+        return result
+
+
+def _write_mcp_tier1_config(workdir: str, extra: str = "") -> str:
+    """Write a hermetic Tier 1 config (only the tests lane on) plus *extra*."""
+    cfg_dir = os.path.join(workdir, ".gitreins")
+    os.makedirs(cfg_dir, exist_ok=True)
+    cfg_path = os.path.join(cfg_dir, "config.yaml")
+    with open(cfg_path, "w") as f:
+        f.write(
+            "guards:\n"
+            "  secrets: false\n"
+            "  lint: false\n"
+            "  tests: true\n"
+            "  test_on_clean: true\n"
+            "  test_mode: full\n" + extra
+        )
+    return cfg_path
+
+
+def _init_mcp_git_repo(path: Path) -> str:
+    """A real git repo the MCP server can treat as a cross-repo target."""
+    path.mkdir(parents=True, exist_ok=True)
+    for argv in (
+        ["git", "init", "-q"],
+        ["git", "config", "user.email", "t@example.com"],
+        ["git", "config", "user.name", "Test"],
+    ):
+        subprocess.run(argv, cwd=str(path), check=True, capture_output=True)
+    return str(path)
+
+
+def _seed_python_marker(workdir: str) -> None:
+    """A Python signature file so judge Tier 1 PLANS the tests step.
+
+    ``engine.pipeline.tier1_plan`` degrades to a secrets-only Tier 1 when no
+    language is detected, so a marker-less repo would never run the configured
+    test command through the judge path.
+    """
+    with open(os.path.join(workdir, "pyproject.toml"), "w") as f:
+        f.write('[project]\nname = "mcp2-probe"\nversion = "0.1.0"\n')
+
+
+def _poll_mcp_job(server: GitReinsMCPServer, job_id: str, deadline: float = 30.0) -> dict[str, Any]:
+    """Poll judge.status until the job is terminal (or fail on the deadline)."""
+    end = time.monotonic() + deadline
+    last = None
+    while time.monotonic() < end:
+        last = _mcp_call(server, "judge.status", {"job_id": job_id})
+        if last["status"] in ("complete", "error"):
+            return last
+        time.sleep(0.05)
+    pytest.fail(f"job {job_id} did not finish within {deadline}s — last: {last}")
+
+
+class TestTier1GuardConfigBinding:
+    """DF-GITREINS-MCP-2: ONE gate, one config, on every tier-1 surface.
+
+    Before the fix, ``guard.run`` read ``.gitreins/config.yaml`` while
+    ``judge.evaluate`` / ``task.complete`` / the default-workdir ``commit``
+    built ``Judge`` with no ``guard_config``; ``Judge`` coerced that to ``{}``,
+    so ``GuardManager`` used its built-in defaults (hook_timeout 300 /
+    test_timeout 1200) for those surfaces. On the same repo the two surfaces
+    graded differently, and server boot warned about a budget the repo had
+    configured explicitly.
+    """
+
+    BAD_INTERPRETER = "/nonexistent/mcp2-python"
+    # A configured test_command naming a nonexistent interpreter: the lane must
+    # FAIL (exit 127) and name it. It is deliberately NOT a pytest invocation —
+    # DF-GITREINS-POC-51 classifies a missing *pytest runner* as a loud SKIP, so
+    # a pytest form would prove the weaker outcome.
+    BAD_COMMAND = f'  test_command: "{BAD_INTERPRETER} -m unittest discover"\n'
+
+    @classmethod
+    def _bad_command_guards(cls) -> str:
+        return cls.BAD_COMMAND
+
+    @staticmethod
+    def _tests_outcome(result: Any) -> tuple[bool, str]:
+        """The tests lane's ``(passed, output)`` from either judge result shape.
+
+        A judge run either takes the legacy path (``tier1.results`` lane
+        objects) or the default pipeline (``pipeline_result["stages"]
+        ["tier1"]["steps"]`` dicts); the same gate must be visible in both.
+        """
+        for lane in getattr(result.tier1, "results", []) or []:
+            if lane.name.startswith("tests"):
+                return bool(lane.passed), lane.output or ""
+        stages = (getattr(result, "pipeline_result", None) or {}).get("stages", {})
+        steps = (stages.get("tier1") or {}).get("steps", [])
+        step = next(s for s in steps if s.get("id") == "tests")
+        return bool(step.get("passed")), step.get("output") or ""
+
+    def test_boot_silent_on_explicit_consistent_hook_budget(
+        self, tmp_workdir: str, capsys: pytest.CaptureFixture
+    ) -> None:
+        """AC1: explicit hook_timeout > test_timeout must NOT warn at boot.
+
+        Silence is the assertion: before the fix the boot Judge carried the
+        built-in pair and printed ``WARN: hook_timeout=300s <=
+        test_timeout=1200s ... Raising this run's budget to 1320s``.
+        """
+        _write_mcp_tier1_config(tmp_workdir, "  hook_timeout: 1020\n  test_timeout: 900\n")
+
+        server = GitReinsMCPServer(tmp_workdir)
+
+        captured = capsys.readouterr()
+        assert "hook_timeout" not in captured.err, (
+            f"boot warned about a budget configured consistently: {captured.err!r}"
+        )
+        guard_manager = server.judge.guard_manager
+        assert guard_manager._hook_timeout == 1020
+        assert guard_manager._test_timeout == 900
+
+    def test_boot_warn_quotes_configured_values_on_colliding_pair(
+        self, tmp_workdir: str, capsys: pytest.CaptureFixture
+    ) -> None:
+        """An explicit COLLIDING pair warns with the CONFIG's numbers, not defaults."""
+        _write_mcp_tier1_config(tmp_workdir, "  hook_timeout: 600\n  test_timeout: 900\n")
+
+        server = GitReinsMCPServer(tmp_workdir)
+
+        err = capsys.readouterr().err
+        assert "hook_timeout=600s <= test_timeout=900s" in err, err
+        # The built-in defaults must not appear anywhere in the warning.
+        assert "hook_timeout=300s" not in err
+        assert "test_timeout=1200s" not in err
+        # Explicit values are honored, never silently derived over.
+        assert "Raising this run's budget" not in err
+        assert server.judge.guard_manager._hook_timeout == 600
+        assert server.judge.guard_manager._test_timeout == 900
+
+    def test_default_workdir_commit_grades_configured_test_command(self, tmp_workdir: str) -> None:
+        """AC2: the default-workdir commit runs Tier 1 with the repo's command."""
+        _write_mcp_tier1_config(tmp_workdir, self._bad_command_guards())
+        server = GitReinsMCPServer(tmp_workdir)
+
+        result = _mcp_call(server, "commit", {"message": "graded by repo config"})
+
+        assert result["error"] == "Tier 1 guards failed — commit blocked"
+        assert self.BAD_INTERPRETER in result["details"]
+        assert "committed" not in result
+
+    def test_judge_evaluate_grades_configured_test_command(
+        self,
+        mcp_server: GitReinsMCPServer,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """AC2: judge.evaluate's fresh Judge binds the target repo's guards block."""
+        target = _init_mcp_git_repo(tmp_path / "configured-repo")
+        _write_mcp_tier1_config(target, self._bad_command_guards())
+        _seed_python_marker(target)
+        monkeypatch.setenv("GITREINS_LLM_API_KEY", "sk-test")
+        monkeypatch.setattr(mcp_server.llm, "api_key", "sk-test")
+        monkeypatch.setattr(server_module, "Judge", _ConfigRecordingJudge)
+        _ConfigRecordingJudge.instances = []
+        _mcp_call(
+            mcp_server,
+            "task.create",
+            {"id": "cfg-task", "title": "cfg", "criteria": ["c1"], "workdir": target},
+        )
+
+        result = _mcp_call(
+            mcp_server,
+            "judge.evaluate",
+            {"id": "cfg-task", "workdir": target, "wait": True},
+        )
+
+        assert result["passed"] is False
+        assert result["tier1_passed"] is False
+        judge = _ConfigRecordingJudge.instances[-1]
+        assert judge.guard_config["guards"]["test_command"].startswith(self.BAD_INTERPRETER)
+        passed, output = self._tests_outcome(judge.last_result)
+        assert passed is False
+        assert self.BAD_INTERPRETER in output
+
+    def test_task_complete_worker_grades_configured_test_command(
+        self,
+        mcp_server: GitReinsMCPServer,
+        tmp_workdir: str,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """AC2: task.complete's background worker binds the repo's guards block."""
+        _write_mcp_tier1_config(tmp_workdir, self._bad_command_guards())
+        _seed_python_marker(tmp_workdir)
+        monkeypatch.setenv("GITREINS_LLM_API_KEY", "sk-test")
+        monkeypatch.setenv("GITREINS_SKIP_LLM_PROBE", "1")
+        monkeypatch.setattr(mcp_server.llm, "api_key", "sk-test")
+        monkeypatch.setattr(server_module, "Judge", _ConfigRecordingJudge)
+        _ConfigRecordingJudge.instances = []
+        _mcp_call(
+            mcp_server, "task.create", {"id": "cfg-complete", "title": "cfg", "criteria": ["c1"]}
+        )
+
+        dispatched = _mcp_call(mcp_server, "task.complete", {"id": "cfg-complete"})
+        assert dispatched["status"] == "running"
+
+        status = _poll_mcp_job(mcp_server, dispatched["job_id"])
+        assert status["status"] == "complete", status
+        assert status["result"]["tier1_passed"] is False
+        judge = _ConfigRecordingJudge.instances[-1]
+        assert judge.guard_config["guards"]["test_command"].startswith(self.BAD_INTERPRETER)
+        passed, output = self._tests_outcome(judge.last_result)
+        assert passed is False
+        assert self.BAD_INTERPRETER in output
