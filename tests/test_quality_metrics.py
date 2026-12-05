@@ -1078,3 +1078,418 @@ class TestJudgeProducerTeardown:
         )
         self._judge(llm_client)._quality_producer_teardown(result)  # must not raise
         assert result.producer_reap is None
+
+
+# ── GR-210: review-quality telemetry ────────────────────────────────────────
+#
+# Deterministic, LLM-free measurement of how well the review looked at the
+# right things: (a) diff coverage — the share of the reviewable change set the
+# verdict cites with evidence, (b) the finding-category histogram, (c)
+# leniency outliers — runs whose finding rate is statistically far below
+# their lane's, and (d) slip-through — failures a later run in the lane
+# surfaced on files an earlier passing run left unflagged. Every input is
+# recorded data (a verdict record or the git diff); nothing is guessed.
+
+
+def _finding(
+    category: str = "correctness",
+    *,
+    file: str = "engine/a.py",
+    detection: str = "inverted condition",
+) -> dict:
+    """One synthetic second-pass finding in persisted (review block) shape."""
+    return {
+        "severity": "high",
+        "file": file,
+        "line": 1,
+        "detection": detection,
+        "detail": "",
+        "category": category,
+    }
+
+
+def _review_record(
+    task_id: str,
+    *,
+    passed: bool = True,
+    findings: list[dict] | None = None,
+    changed: list[str] | None = None,
+    items: list[dict] | None = None,
+    tier1_failed: bool = False,
+) -> dict:
+    """A verdict record shaped like ``build_verdict_data`` output.
+
+    Four graded PASS items are the default so every run has the same
+    denominator for its finding rate; ``changed`` lands in the ``diff.files``
+    slot the coverage reader consumes.
+    """
+    record: dict = {
+        "task_id": task_id,
+        "passed": passed,
+        "items": items
+        if items is not None
+        else [
+            {"criterion": f"c{index}", "status": "PASS", "detail": "PROOF ok"} for index in range(4)
+        ],
+        "review": {"findings": list(findings or [])},
+    }
+    if changed is not None:
+        record["diff"] = {"files": list(changed)}
+    if tier1_failed:
+        record["tier1"] = {"passed": False, "any_failed": True, "lanes": {}}
+    return record
+
+
+def test_diff_coverage_is_the_share_of_changed_files_cited() -> None:
+    """AC: 2 of 3 changed files cited reads as coverage 2/3."""
+    from engine.quality_metrics import diff_coverage
+
+    coverage = diff_coverage(
+        ["engine/a.py", "engine/b.py", "engine/c.py"],
+        # A citation may be spelled with the "./" prefix git users write; a
+        # same-basename file in another directory must NOT count.
+        ["engine/a.py", "./engine/b.py", "tests/a.py"],
+    )
+
+    assert coverage["status"] == "measured"
+    assert coverage["changed_files"] == 3
+    assert coverage["cited_files"] == 2
+    assert coverage["fraction"] == pytest.approx(2 / 3)
+    assert coverage["uncovered_files"] == ["engine/c.py"]
+
+
+def test_diff_coverage_is_one_when_every_changed_file_is_cited() -> None:
+    from engine.quality_metrics import diff_coverage
+
+    coverage = diff_coverage(["engine/a.py"], ["engine/a.py"])
+
+    assert coverage["fraction"] == 1.0
+    assert coverage["uncovered_files"] == []
+
+
+def test_diff_coverage_is_zero_when_there_is_no_diff() -> None:
+    """No change set is a 0 fraction, never a vacuous 1."""
+    from engine.quality_metrics import diff_coverage
+
+    coverage = diff_coverage([], ["engine/a.py"])
+
+    assert coverage["status"] == "no_diff"
+    assert coverage["fraction"] == 0.0
+    assert coverage["changed_files"] == 0
+
+
+def test_finding_category_histogram_counts_every_category() -> None:
+    from engine.quality_metrics import finding_category_histogram
+
+    histogram = finding_category_histogram(
+        [
+            {"category": "correctness", "detection": "inverted condition"},
+            {"category": "unknown", "detection": "new config key `foo.bar` is never read"},
+            {"category": "unknown", "detection": "no failure-path test for the timeout"},
+            {"category": "security", "detection": "SQL string interpolation"},
+            {"category": "", "detection": "naming drifts from the module's style"},
+        ]
+    )
+
+    assert histogram == {
+        "correctness": 1,
+        "convention": 1,
+        "security": 1,
+        "tests": 1,
+        "wiring": 1,
+    }
+
+
+def test_finding_category_histogram_is_empty_without_findings() -> None:
+    from engine.quality_metrics import finding_category_histogram
+
+    assert finding_category_histogram([]) == {}
+
+
+def test_leniency_outlier_flags_a_lazy_run_but_not_a_strict_lane() -> None:
+    """AC: an obviously lenient run is FLAGGED; a strict lane is not.
+
+    The lazy lane found three defects in each of three runs and none in the
+    fourth — that fourth run's finding rate is statistically far below its
+    lane's. The strict lane alternates real findings with clean runs, which
+    is its normal spread, so no run and no lane is flagged.
+    """
+    from engine.quality_metrics import leniency_outliers
+
+    lazy_lane = [
+        _review_record("GR-1", findings=[_finding()] * 3),
+        _review_record("GR-2", findings=[_finding()] * 3),
+        _review_record("GR-3", findings=[_finding()] * 3),
+        _review_record("GR-4", findings=[]),
+    ]
+    strict_lane = [
+        _review_record("DF-1", findings=[_finding()]),
+        _review_record("DF-2", findings=[]),
+        _review_record("DF-3", findings=[_finding("tests")] * 2),
+        _review_record("DF-4", findings=[]),
+    ]
+
+    report = leniency_outliers(lazy_lane + strict_lane)
+
+    flagged = report["GR"]["outliers"]
+    assert [row["task_id"] for row in flagged] == ["GR-4"]
+    assert flagged[0]["leniency_outlier"] is True
+    assert flagged[0]["finding_rate"] == 0.0
+    assert flagged[0]["lane_mean"] == pytest.approx(0.75)
+    assert report["DF"]["outliers"] == []
+    # Lane-level flag: GR passes everything yet the outlier run found nothing,
+    # so it is NOT a zero-finding lane — DF is not zero-finding either.
+    assert report["GR"]["leniency_outlier"] is False
+    assert report["DF"]["leniency_outlier"] is False
+
+
+def test_a_lane_that_passes_everything_without_findings_is_flagged() -> None:
+    """A lane passing 100% of judged runs with no findings is flagged."""
+    from engine.quality_metrics import leniency_outliers
+
+    report = leniency_outliers([_review_record(f"INT-{index}", findings=[]) for index in range(3)])
+
+    assert report["INT"]["leniency_outlier"] is True
+    assert report["INT"]["pass_rate"] == 1.0
+    assert report["INT"]["zero_finding_runs"] == 3
+    # The reason names the condition instead of leaving a bare boolean.
+    assert "zero" in report["INT"]["leniency_outlier_reason"]
+
+
+def test_slip_through_counts_files_a_later_failure_surfaced() -> None:
+    from engine.quality_metrics import slip_through
+
+    earlier = _review_record("GR-1", findings=[], changed=["engine/a.py", "engine/b.py"])
+    later = _review_record(
+        "GR-2",
+        passed=False,
+        changed=["engine/b.py"],
+        items=[
+            {
+                "criterion": "FAILIF: b() crashes",
+                "status": "FAIL",
+                "detail": "PROOF ran: pytest -> failed",
+                "cited_path": "engine/b.py",
+            }
+        ],
+    )
+
+    report = slip_through([earlier, later])
+
+    assert report["GR"]["slip_through_count"] == 1
+    event = report["GR"]["events"][0]
+    assert event["earlier_task_id"] == "GR-1"
+    assert event["later_task_id"] == "GR-2"
+    assert event["files"] == ["engine/b.py"]
+    assert event["surfaced_by"] == "verdict"
+    # a.py was never implicated later, so it is not a slip-through.
+    assert "engine/a.py" not in report["GR"]["files"]
+    assert report["GR"]["slip_through_rate"] == 1.0
+
+
+def test_slip_through_ignores_files_the_earlier_review_already_flagged() -> None:
+    """A defect the earlier review DID report is not a slip-through."""
+    from engine.quality_metrics import slip_through
+
+    earlier = _review_record(
+        "GR-1",
+        findings=[_finding(file="engine/b.py", detection="b() dereferences None")],
+        changed=["engine/b.py"],
+    )
+    later = _review_record(
+        "GR-2",
+        passed=False,
+        changed=["engine/b.py"],
+        items=[
+            {
+                "criterion": "FAILIF: b() crashes",
+                "status": "FAIL",
+                "detail": "PROOF ran: pytest -> failed",
+                "cited_path": "engine/b.py",
+            }
+        ],
+    )
+
+    report = slip_through([earlier, later])
+
+    assert report["GR"]["slip_through_count"] == 0
+    assert report["GR"]["events"] == []
+
+
+def test_slip_through_attributes_an_uncited_ci_failure_to_ci() -> None:
+    from engine.quality_metrics import slip_through
+
+    earlier = _review_record("GR-1", findings=[], changed=["engine/a.py"])
+    later = _review_record(
+        "GR-2",
+        passed=False,
+        tier1_failed=True,
+        items=[{"criterion": "FAILIF: suite green", "status": "FAIL", "detail": "go test failed"}],
+    )
+
+    report = slip_through([earlier, later])
+
+    event = report["GR"]["events"][0]
+    assert event["surfaced_by"] == "ci"
+    assert event["files"] == []
+
+
+def test_attach_review_quality_adds_no_key_when_nothing_to_report() -> None:
+    """Additive-only: an empty measurement leaves the record untouched."""
+    from engine.quality_metrics import attach_review_quality
+
+    data = {"task_id": "t", "passed": True, "items": [], "review": {"findings": []}}
+
+    attached = attach_review_quality(dict(data))
+
+    assert attached == data
+    assert "review_quality" not in attached
+
+
+def test_collect_changed_files_reads_the_real_git_diff(tmp_path: Path) -> None:
+    """Coverage input is the repository's real change set, never a constant."""
+    import os
+    import subprocess
+
+    from engine.quality_metrics import collect_changed_files
+
+    env = dict(os.environ)
+    env.update(
+        GIT_AUTHOR_NAME="Test Runner",
+        GIT_AUTHOR_EMAIL="test@example.com",
+        GIT_COMMITTER_NAME="Test Runner",
+        GIT_COMMITTER_EMAIL="test@example.com",
+    )
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, env=env, check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "engine").mkdir()
+    (tmp_path / "engine" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "engine" / "b.py").write_text("y = 2\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-q", "-m", "seed")
+    (tmp_path / "engine" / "b.py").write_text("y = 3\n", encoding="utf-8")
+
+    assert collect_changed_files(str(tmp_path)) == ["engine/b.py"]
+    # Non-git directories are a measured absence, not a crash or a constant.
+    assert collect_changed_files(str(tmp_path / "nowhere")) == []
+
+
+def test_verdict_persists_review_quality_additively(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The verdict gains the block; nothing else about it changes."""
+    import engine.quality_metrics as qm
+    from engine.evaluator import Verdict, VerdictItem
+    from engine.judge import JudgeResult
+    from engine.persist import build_verdict_data
+    from engine.task_manager import Task
+
+    monkeypatch.setattr(qm, "collect_changed_files", lambda workdir: ["engine/a.py", "engine/b.py"])
+    task = Task(id="GR-210", title="t", criteria=["c1"])
+    verdict = Verdict(
+        verdict="COMPLETE",
+        items=[
+            VerdictItem(
+                criterion="c1",
+                status="PASS",
+                detail="PROOF ran: pytest -> 1 passed",
+                cited_path="engine/a.py",
+            )
+        ],
+    )
+    result = JudgeResult(task_id="GR-210", passed=True, verdict=verdict)
+
+    data = build_verdict_data(str(tmp_path), task, result)
+
+    metrics = data["review_quality"]
+    assert metrics["diff_coverage"]["changed_files"] == 2
+    assert metrics["diff_coverage"]["cited_files"] == 1
+    assert metrics["diff_coverage"]["fraction"] == pytest.approx(0.5)
+
+
+def test_review_quality_absent_when_the_feature_is_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative control (red-proof): disabling the attach leaves no block.
+
+    With the feature wired the record carries ``review_quality``; with the
+    attach stubbed out the key is gone AND every other key is byte-identical,
+    so the telemetry is provably additive rather than a rewrite.
+    """
+    import json
+
+    import engine.quality_metrics as qm
+    from engine.evaluator import Verdict, VerdictItem
+    from engine.judge import JudgeResult
+    from engine.persist import build_verdict_data
+    from engine.task_manager import Task
+
+    monkeypatch.setattr(qm, "collect_changed_files", lambda workdir: ["engine/a.py"])
+    task = Task(id="GR-210", title="t", criteria=["c1"])
+    verdict = Verdict(
+        verdict="COMPLETE",
+        items=[
+            VerdictItem(
+                criterion="c1",
+                status="PASS",
+                detail="PROOF ran: pytest -> 1 passed",
+                cited_path="engine/a.py",
+            )
+        ],
+    )
+    result = JudgeResult(task_id="GR-210", passed=True, verdict=verdict)
+
+    enabled = build_verdict_data(str(tmp_path), task, result)
+    assert "review_quality" in enabled
+    assert enabled["review_quality"]["diff_coverage"]["fraction"] == 1.0
+
+    monkeypatch.setattr(qm, "attach_review_quality", lambda data, changed_files=None: data)
+    disabled = build_verdict_data(str(tmp_path), task, result)
+
+    assert "review_quality" not in disabled
+    without_metrics = {key: value for key, value in enabled.items() if key != "review_quality"}
+    assert json.dumps(without_metrics, default=str) == json.dumps(disabled, default=str)
+
+
+def test_a_verdict_without_metrics_serializes_byte_identically(tmp_path: Path) -> None:
+    """Regression: a fixture verdict with no metrics keeps the pre-change bytes."""
+    import json
+
+    from engine.judge import JudgeResult
+    from engine.persist import build_verdict_data
+    from engine.task_manager import Task
+
+    task = Task(id="t", title="ti", criteria=["c1"])
+    result = JudgeResult(task_id="t", passed=True)
+
+    data = build_verdict_data(str(tmp_path), task, result)
+
+    assert "review_quality" not in data
+    # The unchanged shape: a second build of the same fixture is byte-equal.
+    assert json.dumps(data, default=str) == json.dumps(
+        build_verdict_data(str(tmp_path), task, result), default=str
+    )
+
+
+def test_review_quality_report_is_deterministic() -> None:
+    """Same records in, same JSON out — no clock, no randomness, no LLM."""
+    import json
+
+    from engine.quality_metrics import review_quality_report
+
+    records = [
+        _review_record("GR-1", findings=[_finding()] * 2, changed=["engine/a.py"]),
+        _review_record("GR-2", findings=[], changed=["engine/a.py"]),
+        _review_record("DF-1", findings=[_finding("tests")], changed=["engine/b.py"]),
+    ]
+
+    first = json.dumps(review_quality_report(records), sort_keys=True)
+    second = json.dumps(review_quality_report(records), sort_keys=True)
+
+    assert first == second
+    report = json.loads(first)
+    assert sorted(report["lanes"]) == ["DF", "GR"]
+    assert report["lanes"]["GR"]["runs"] == 2

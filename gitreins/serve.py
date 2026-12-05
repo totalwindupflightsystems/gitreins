@@ -67,6 +67,7 @@ from prometheus_client import (  # type: ignore[import-not-found]
 from engine import evidence, qa_ledger, usage
 from engine.job_store import list_jobs, worker_identified, worker_liveness
 from engine.persist import KIND_RESOLUTION, VerdictPersister
+from engine.quality_metrics import review_quality_report
 from engine.version import __version__
 from engine.repo_paths import (
     WorktreeResolutionError,
@@ -1064,6 +1065,13 @@ class Handler(BaseHTTPRequestHandler):
                     # silently short list.
                     "skipped_records": _skipped_records(skipped),
                     "usage": usage_summary,
+                    # GR-210: review-quality telemetry per lane — finding-rate
+                    # leniency outliers and slip-through — computed from the
+                    # SAME scanned records (no second walk, no LLM, no clock),
+                    # so a reader answers "how is the review doing" from the
+                    # API instead of importing the engine. Additive: a corpus
+                    # with no review facts yields a well-formed empty report.
+                    "review_quality": review_quality_report(vs),
                     "board": board_status(self.workdir),
                     "repo": os.path.basename(os.path.abspath(self.workdir)),
                     "path": os.path.abspath(self.workdir),

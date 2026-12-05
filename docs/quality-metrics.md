@@ -186,6 +186,69 @@ results, `gitreins doctor`, and the MCP `guard.run`, `judge.evaluate`,
 `judge.status` and `quality.status` responses — see
 [Reading the block](#reading-the-block-agents) above.
 
+## Review-quality telemetry (GR-210)
+
+The sections above are about metrics your repository produces. GitReins also
+measures *its own review*: did the judge look at the change, and did it find
+anything? That measurement is computed by GitReins (`engine/quality_metrics.py`),
+deterministically and with no LLM call, from data it already recorded — the
+verdict record plus the git change set. The first paragraph's "GitReins does
+not calculate coverage" still holds for *code* coverage and type hints; the
+numbers here are about review coverage and finding distribution.
+
+Per run, `build_verdict_data` attaches a `review_quality` block to the verdict
+record when — and only when — there is something to report, so a verdict with
+no review-quality facts serializes exactly as it did before:
+
+```json
+"review_quality": {
+  "diff_coverage": {
+    "status": "measured",
+    "changed_files": 3,
+    "cited_files": 2,
+    "fraction": 0.666667,
+    "uncovered_files": ["engine/never_looked.py"]
+  },
+  "finding_categories": {"correctness": 1, "tests": 1},
+  "findings": 2,
+  "finding_rate": 0.5
+}
+```
+
+* `diff_coverage` — the share of the reviewable change set (the same files the
+  prompt carried: harness state and data files excluded) that the verdict cites
+  with evidence: an item's `cited_path`, a second-pass finding's `file`, or a
+  reconciled finding's emitted file. `not_reviewed` areas never count — they
+  name what the review skipped. An empty change set scores `0.0` (status
+  `no_diff`), never a vacuous `1.0`.
+* `finding_categories` — the second-pass findings bucketed into one closed
+  vocabulary (`correctness`, `security`, `tests`, `performance`, `docs`,
+  `wiring`, `convention`, `other`). An explicit `category` is used when it is
+  in the vocabulary; otherwise the finding's own `detection` text is matched
+  (word-bounded keywords), and anything unmatched is `other` — findings are
+  never dropped.
+* `findings` / `finding_rate` — the finding count and that count per GRADED
+  criterion (`PASS`/`FAIL` items only), so runs of different sizes compare.
+
+Across a lane's records, `engine.quality_metrics.review_quality_report(records)`
+adds the two cross-run signals, both advisory (no gate reads them):
+
+* **Leniency outliers** — a run whose finding rate sits at or below
+  `LENIENCY_Z_THRESHOLD` (−2.0) standard deviations under the leave-one-out
+  baseline of its lane's other runs is flagged; the row names the rate, the
+  lane mean and the z-score. A lane that passed every judged run (≥
+  `LANE_MIN_RUNS`) with a median finding rate of zero is flagged too: a judge
+  that never finds anything is unverified, not clean.
+* **Slip-through** — per lane, failures a later run surfaced on files an
+  earlier PASSING run had in scope but did not flag: `surfaced_by: "verdict"`
+  with the overlapping files, or `surfaced_by: "ci"` (empty file list) when the
+  later run's tier-1 lanes failed without citing a file. A file the earlier
+  review already reported is not a slip-through, and a run with no recorded
+  scope is never accused.
+
+Lane is the leading identifier of the task id (`GR-210` → `GR`) unless a
+record sets its own `lane` field.
+
 ## Commit path vs. push path
 
 The producer does **not** block the commit. The `pre-commit` hook runs
