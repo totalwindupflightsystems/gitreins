@@ -1507,3 +1507,6 @@
 {"id":1794171000000000346,"timestamp":"2026-12-05 05:38:47.493558","event_type":"task_updated","task_id":"DF-GITREINS-POC-105","actor":"foreman","detail":"{\"status\":\"in_progress\"}","tick_number":null}
 {"id":1794171000000000347,"timestamp":"2026-12-05 05:38:49.733683","event_type":"task_updated","task_id":"JVIEW-010","actor":"foreman","detail":"{\"status\":\"in_progress\"}","tick_number":null}
 {"id":1794171000000000348,"timestamp":"2026-12-05 05:38:53.002496","event_type":"task_updated","task_id":"DF-GITREINS-MCP-1","actor":"foreman","detail":"{\"status\":\"in_progress\"}","tick_number":null}
+{"id":1794171000000000349,"timestamp":"2026-12-05 05:52:23.897694","event_type":"task_completed","task_id":"DF-GITREINS-MCP-1","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"1ad2a751\"}","tick_number":null}
+{"id":1794171000000000350,"timestamp":"2026-12-05 05:55:12.752628","event_type":"task_updated","task_id":"DF-GITREINS-POC-105","actor":"foreman","detail":"{\"status\":\"pending\"}","tick_number":null}
+{"id":1794171000000000351,"timestamp":"2026-12-05 05:55:15.49485","event_type":"task_updated","task_id":"JVIEW-010","actor":"foreman","detail":"{\"status\":\"pending\"}","tick_number":null}

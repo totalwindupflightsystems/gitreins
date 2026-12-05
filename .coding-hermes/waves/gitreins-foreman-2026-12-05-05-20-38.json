@@ -7,22 +7,36 @@
   "wave_budget": 12,
   "wave_size_declared": 3,
   "workers_dispatched": 0,
+  "dispatch_outcome": "FAILED — all 3 hermes chat workers exited 1 with 'Gateway did not answer session.create'; one hermes -z fallback exited 1 with 'Gateway connection failed; no local fallback'. Root cause INT-STATE-DB-001: ~/.hermes/state.db is 57G and the gateway session.create writer is unavailable. No worker ran any product command.",
   "worker_seat": {
     "requested_model": "morph-kimik31",
     "requested_provider": "morph",
-    "actual_model": "pending seat probe",
-    "actual_provider": "pending seat probe"
+    "actual_model": "none — dispatch plane never accepted a session",
+    "actual_provider": "none"
   },
   "rows": [
+    {
+      "id": "DF-GITREINS-MCP-1",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-MCP-1",
+      "branch": "wt/DF-GITREINS-MCP-1",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-DF-GITREINS-MCP-1.md",
+      "lifecycle": "complete — verification-only landing of pre-existing commit 466b5c56, rebased to 3f589b19; board evidence run 1ad2a751; judge overall PASS pass_class=degraded (z.ai 429)",
+      "files_seam": ["gitreins_mcp/server.py", "docs/mcp-api.md", "tests/test_mcp_server.py"],
+      "status": "landed",
+      "commit": "3f589b19424f1b9afe5caad86e84356fb24e99e0",
+      "independent_verification": "gitreins guard --full --scope tree PASS; tests/test_mcp_server.py 183 passed 1 pre-existing skip; -k ping 2 passed; SDK probe fresh extraction sdk_ping_ok=true"
+    },
     {
       "id": "DF-GITREINS-POC-105",
       "priority": "P2",
       "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-POC-105",
       "branch": "wt/DF-GITREINS-POC-105",
       "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-DF-GITREINS-POC-105.md",
-      "lifecycle": "in_progress (pre-existing task restarted this tick)",
+      "lifecycle": "pending — task start rolled back; no worker ran",
       "files_seam": ["engine/pipeline.py", "tests/test_pipeline.py", "tests/test_guard_manager.py"],
-      "status": "dispatch_pending"
+      "status": "dispatch_failed",
+      "note": "worktree clean and rebased at 0f434e81; brief retained; board row returned to pending"
     },
     {
       "id": "JVIEW-010",
@@ -30,25 +44,14 @@
       "worktree": "/home/kara/worktrees/gitreins-JVIEW-010",
       "branch": "wt/JVIEW-010",
       "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-JVIEW-010.md",
-      "lifecycle": "in_progress (pre-existing task restarted this tick)",
+      "lifecycle": "pending — task start rolled back; no worker ran",
       "files_seam": ["gitreins/serve.py", "docs/judgment-viewer.md", "tests/test_serve.py"],
-      "status": "dispatch_pending",
-      "carry_over": "worktree has uncommitted serve.py implementation from a prior attempt; preserve and finish"
-    },
-    {
-      "id": "DF-GITREINS-MCP-1",
-      "priority": "P2",
-      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-MCP-1",
-      "branch": "wt/DF-GITREINS-MCP-1",
-      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-DF-GITREINS-MCP-1.md",
-      "lifecycle": "in_progress (pre-existing task restarted this tick)",
-      "files_seam": ["gitreins_mcp/server.py", "docs/mcp-api.md", "tests/test_mcp_server.py"],
-      "status": "dispatch_pending",
-      "carry_over": "commit 466b5c56 already present after rebase; verify/fix rather than restart"
+      "status": "dispatch_failed",
+      "note": "pre-existing uncommitted serve.py work preserved untouched; row returned to pending"
     }
   ],
   "independence_proof": "All three rows have empty depends_on. They touch disjoint seams: tier-1 pipeline stage disclosure, judgment-viewer stats/census, and MCP protocol dispatch. No row depends on another ready row in this tick.",
-  "canonical_residue_policy": "Board in_progress updates and this manifest are the only canonical writes before dispatch; they are committed as bookkeeping so the control checkout stays clean for lifecycle/guard/merge operations.",
-  "dispatch_policy": "Wave mandatory: 3 independent ready rows, wave_budget 12. One worker per row, each in its own worktree, worker lane morph-kimik31@morph.",
-  "ci": "green at tick start: last 5 main runs all conclusion=success"
+  "canonical_residue_policy": "Board in_progress updates and this manifest were committed before dispatch; final board corrections and this outcome are committed after the tick.",
+  "dispatch_policy": "Wave mandatory: 3 independent ready rows, wave_budget 12. Dispatch attempted; blocked by INT-STATE-DB-001.",
+  "ci": "green at tick start and at close: last 5 main runs all conclusion=success; new commit 3f589b19 pushed"
 }
