@@ -835,11 +835,15 @@ class GitReinsMCPServer:
         cross-repo commit skipped the block entirely.
 
         The default workdir keeps its former shape: the same store manager
-        (``_task_manager_for``) and the guard manager of the Judge built at
-        server construction (``self.judge.guard_manager``). That manager is
-        now bound to the repo's guards config (DF-GITREINS-MCP-2), so this
-        gate grades the tests lane and budgets it configures. The ``configure``
-        tool rebuilds the Judge, re-reading the config.
+        (``_task_manager_for``). Its Tier 1 is resolved AT CALL TIME
+        (``_tier1_manager_for_call``, DF-GITREINS-MCP-2 rework): the repo's
+        guards config can be written or edited after server boot (``repo.init``,
+        a CLI ``gitreins init``, a hand edit), and a manager cached at boot
+        graded the built-in defaults (``test_timeout`` 1200 /
+        ``hook_timeout`` 1320) on a repo that had since configured 900/1020.
+        A config-less default workdir keeps the historical fallback — the boot
+        manager's defaults, because judging an unconfigured repo is not an
+        error; a config-less cross-repo target still refuses (GR-GAP-054).
         """
         refusal = self._workdir_error(workdir)
         if refusal is not None:
@@ -866,19 +870,17 @@ class GitReinsMCPServer:
                 "tasks": [t.id for t in in_progress],
             }
 
-        # Run guards after task check. The default workdir keeps the guard
-        # manager built at server construction — now bound to the repo's
-        # guards config (DF-GITREINS-MCP-2); a cross-repo target gets a fresh,
-        # config-bound GuardManager built the same way guard.run builds one —
-        # including its missing-config refusal, so a config-less repo can
-        # never report a false green here either.
-        if wd == self.workdir:
-            tier1 = self.judge.guard_manager.run_all()
-        else:
-            gm = self._guard_manager_for(wd)
-            if isinstance(gm, dict):
-                return gm
-            tier1 = gm.run_all()
+        # Run guards after task check. Tier 1 is resolved at CALL time
+        # (DF-GITREINS-MCP-2 rework): a config-bound manager for the target
+        # repo whenever it has a config — including the server's own workdir,
+        # whose config may have been written after boot — the boot manager's
+        # historical fallback for the server's own config-less workdir, and
+        # guard.run's missing-config refusal for a config-less cross-repo
+        # target, so a config-less repo can never report a false green here.
+        gm = self._tier1_manager_for_call(wd)
+        if isinstance(gm, dict):
+            return gm
+        tier1 = gm.run_all()
         if not tier1.passed:
             return {
                 "error": "Tier 1 guards failed — commit blocked",
@@ -900,6 +902,10 @@ class GitReinsMCPServer:
         except Exception as e:
             return {"error": str(e)}
 
+    def _has_guards_config(self, wd: str) -> bool:
+        """True when *wd* carries the repo's own ``.gitreins/config.yaml``."""
+        return os.path.isfile(os.path.join(wd, ".gitreins", "config.yaml"))
+
     def _guard_manager_for(self, wd: str) -> "GuardManager | dict[str, Any]":
         """Build a config-bound ``GuardManager`` for the repo at *wd*.
 
@@ -915,10 +921,11 @@ class GitReinsMCPServer:
 
         The config itself comes from ``tier1_guard_config`` — the same loader
         the judge/commit Tier 1 paths bind (DF-GITREINS-MCP-2), so ``guard.run``
-        and judge-driven Tier 1 can never read two different configs.
+        and judge-driven Tier 1 can never read two different configs. The
+        config is read on EVERY call, so a config written or edited after
+        server boot is honored by the next one.
         """
-        config_path = os.path.join(wd, ".gitreins", "config.yaml")
-        if not os.path.isfile(config_path):
+        if not self._has_guards_config(wd):
             return {
                 "error": (
                     f"no .gitreins/config.yaml in {wd} — run `gitreins init` first. "
@@ -928,6 +935,53 @@ class GitReinsMCPServer:
                 "workdir": wd,
             }
         return GuardManager(wd, config=tier1_guard_config(wd))
+
+    def _tier1_manager_for_call(self, wd: str) -> "GuardManager | dict[str, Any]":
+        """Resolve the Tier 1 manager a tool call must grade with — NOW.
+
+        The repo's ``.gitreins/config.yaml`` can appear or change while the
+        server runs: ``repo.init`` writes it, a CLI ``gitreins init`` writes
+        it, a human edits it. A manager cached at server construction grades
+        with whatever it read then, so the default-workdir ``commit`` kept the
+        built-in budgets (``test_timeout`` 1200 / ``hook_timeout`` 1320) on a
+        repo that had since configured 900/1020 — one gate grading two ways on
+        the same repo, one boot apart (DF-GITREINS-MCP-2 rework).
+
+        Three outcomes, one loader:
+
+        * the target has a config (a cross-repo target, or the server's own
+          workdir) — a fresh manager bound to it through ``_guard_manager_for``
+          / ``tier1_guard_config``, so this call grades the repo as it is now;
+        * the server's own workdir still has no config — the boot-time manager
+          (``GuardManager``'s built-in defaults): the historical fallback,
+          because judging an unconfigured repo is not an error;
+        * a config-less CROSS-REPO target — ``_guard_manager_for``'s refusal
+          dict, verbatim, so a config-less repo never reports a false green.
+        """
+        if wd != self.workdir or self._has_guards_config(wd):
+            return self._guard_manager_for(wd)
+        return self.judge.guard_manager
+
+    def _judge_for_call(self, wd: str, eval_cap: EvalCap | None = None) -> Judge:
+        """Build the Judge a synchronous grading call must use — NOW.
+
+        Same rule as ``_tier1_manager_for_call``, for the Judge's own Tier 1:
+        a Judge built at server construction carries the guards config read at
+        boot, so a config written mid-lifetime never reached
+        ``judge.evaluate(wait=True)`` on the server's own workdir — it graded
+        the built-in defaults while ``guard.run`` graded the config.
+
+        A fresh Judge bound to ``tier1_guard_config(wd)`` is built whenever the
+        workdir has a config, is not the server's own, or the caller passed an
+        explicit cap. The server's own config-less workdir keeps the boot-time
+        Judge — the historical fallback, unchanged. Reading the config HERE,
+        through the same loader ``guard.run`` uses, is what keeps one loader
+        and one truth across ``guard.run``, ``commit``, ``judge.evaluate`` and
+        ``task.complete``'s worker.
+        """
+        if wd == self.workdir and eval_cap is None and not self._has_guards_config(wd):
+            return self.judge
+        return Judge(self.llm, wd, guard_config=tier1_guard_config(wd), eval_cap=eval_cap)
 
     def _repo_init(self, workdir: str = None) -> dict[str, Any]:
         """Create .gitreins/config.yaml (default config) in a git repo.
@@ -1121,11 +1175,13 @@ class GitReinsMCPServer:
             if not task:
                 return {"error": f"Task not found: {id}"}
 
-        # Mirror the legacy judge construction: the shared self.judge
-        # (eval_cap=None → config-driven caps) is only equivalent when
-        # running on the server workdir with no explicit cap params.
-        # Jobs always build a FRESH Judge from the captured eval_cap —
-        # the shared self.judge is never touched from a worker thread.
+        # The shared self.judge is only equivalent when running on the server
+        # workdir with no explicit cap params — its eval_cap=None means
+        # config-driven caps. Jobs always build a FRESH Judge from the captured
+        # eval_cap; the shared self.judge is never touched from a worker thread.
+        # The synchronous path goes through _judge_for_call, which re-reads the
+        # repo's guards config at CALL time (DF-GITREINS-MCP-2 rework), so a
+        # config written after server boot governs this run too.
         has_cap_params = any(
             [
                 max_iterations is not None,
@@ -1139,16 +1195,7 @@ class GitReinsMCPServer:
         job_cap = cap if (wd != self.workdir or has_cap_params) else None
 
         if wait:
-            j = (
-                Judge(
-                    self.llm,
-                    wd,
-                    guard_config=tier1_guard_config(wd),
-                    eval_cap=job_cap,
-                )
-                if wd != self.workdir or has_cap_params
-                else self.judge
-            )
+            j = self._judge_for_call(wd, job_cap)
             result = j.evaluate_task(task)
             # DF-GITREINS-POC-23: the sync path persists through the same
             # shared helper as the async job and the CLI, so a `wait=true`

@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from engine.guard_manager import GuardManager, Tier1Result
 from engine.judge import Judge, JudgeResult
 from engine.task_manager import Task
 from engine.version import __version__
@@ -4129,6 +4130,22 @@ class _ConfigRecordingJudge(Judge):
         return result
 
 
+class _RecordingGuardManager(GuardManager):
+    """GuardManager that records every construction it took part in.
+
+    The commit path builds its Tier 1 manager per call (DF-GITREINS-MCP-2
+    rework); recording the instances lets a test prove the manager that
+    actually graded a commit was built at CALL time from the repo's current
+    config — not the one cached at server boot.
+    """
+
+    instances: list["_RecordingGuardManager"] = []
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        type(self).instances.append(self)
+
+
 def _write_mcp_tier1_config(workdir: str, extra: str = "") -> str:
     """Write a hermetic Tier 1 config (only the tests lane on) plus *extra*."""
     cfg_dir = os.path.join(workdir, ".gitreins")
@@ -4330,6 +4347,111 @@ class TestTier1GuardConfigBinding:
         assert status["result"]["tier1_passed"] is False
         judge = _ConfigRecordingJudge.instances[-1]
         assert judge.guard_config["guards"]["test_command"].startswith(self.BAD_INTERPRETER)
+        passed, output = self._tests_outcome(judge.last_result)
+        assert passed is False
+        assert self.BAD_INTERPRETER in output
+
+    def test_default_workdir_commit_rereads_config_written_after_boot(
+        self, tmp_workdir: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A config written mid-lifetime governs the NEXT default-workdir commit.
+
+        The verdict's live repro (ae363993): boot the server on a repo with NO
+        ``.gitreins/config.yaml``, then write one setting ``test_timeout: 900``
+        / ``hook_timeout: 1020``. The manager cached at server construction kept
+        grading the built-in pair (``test_timeout`` 1200 / ``hook_timeout``
+        1320), so the commit was default-graded on a repo that had configured
+        its own gate.
+
+        Both halves are asserted: the manager the commit actually built reads
+        the CONFIGURED budgets, and the tests lane ran the CONFIGURED command
+        (a nonexistent interpreter → FAIL → commit blocked). The boot manager
+        is left at its defaults, proving it was not the one that graded.
+        """
+        server = GitReinsMCPServer(tmp_workdir)
+        boot_manager = server.judge.guard_manager
+        # Premise: no config at boot ⇒ the built-in defaults (the stale pair).
+        assert not os.path.isfile(os.path.join(tmp_workdir, ".gitreins", "config.yaml"))
+        assert boot_manager._test_timeout == 1200
+        assert boot_manager._hook_timeout == 1320
+
+        # The repo's gate is configured AFTER the server is up.
+        _write_mcp_tier1_config(
+            tmp_workdir,
+            "  test_timeout: 900\n  hook_timeout: 1020\n" + self._bad_command_guards(),
+        )
+
+        monkeypatch.setattr(server_module, "GuardManager", _RecordingGuardManager)
+        _RecordingGuardManager.instances = []
+
+        result = _mcp_call(server, "commit", {"message": "graded after late config"})
+
+        assert result["error"] == "Tier 1 guards failed — commit blocked"
+        assert self.BAD_INTERPRETER in result["details"]
+        assert "committed" not in result
+        graded = _RecordingGuardManager.instances[-1]
+        assert graded is not boot_manager, "commit reused the boot-cached manager"
+        assert graded._test_timeout == 900
+        assert graded._hook_timeout == 1020
+        # The boot manager is untouched: the call re-read, it did not mutate.
+        assert boot_manager._test_timeout == 1200
+        assert boot_manager._hook_timeout == 1320
+
+    def test_default_workdir_commit_keeps_boot_manager_when_still_configless(
+        self, tmp_workdir: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """AC2: boot + call both config-less ⇒ historical fallback, no refusal.
+
+        Judging an unconfigured repo is not an error: the default-workdir
+        commit still runs Tier 1 through the boot manager's built-in defaults
+        and proceeds to ``git commit`` — the re-read must not turn a
+        config-less default workdir into ``guard.run``'s refusal.
+        """
+        server = GitReinsMCPServer(tmp_workdir)
+        ran: list[bool] = []
+        monkeypatch.setattr(
+            server.judge.guard_manager,
+            "run_all",
+            lambda *args, **kwargs: ran.append(True) or Tier1Result(passed=True),
+        )
+
+        result = _mcp_call(server, "commit", {"message": "config-less"})
+
+        assert ran == [True], "default-workdir commit skipped the boot manager"
+        assert "error" not in result, result
+        # Nothing is staged, so git itself refuses — the gate let the call
+        # through to git, which is the historical behavior.
+        assert result["committed"] is False
+
+    def test_judge_evaluate_wait_on_default_workdir_rereads_late_config(
+        self, mcp_server: GitReinsMCPServer, tmp_workdir: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A config written mid-lifetime governs judge.evaluate(wait=True) too.
+
+        The synchronous path on the SERVER's own workdir used to reuse the
+        boot-time Judge, whose guards config was read at construction — the
+        same stale-config hole as the commit path, on the other tier-1 surface.
+        """
+        monkeypatch.setenv("GITREINS_LLM_API_KEY", "sk-test")
+        monkeypatch.setattr(mcp_server.llm, "api_key", "sk-test")
+        monkeypatch.setattr(server_module, "Judge", _ConfigRecordingJudge)
+        _ConfigRecordingJudge.instances = []
+        _seed_python_marker(tmp_workdir)
+        _mcp_call(
+            mcp_server,
+            "task.create",
+            {"id": "late-cfg", "title": "late", "criteria": ["c1"]},
+        )
+
+        # A config that did not exist when the server booted.
+        _write_mcp_tier1_config(tmp_workdir, self._bad_command_guards())
+
+        result = _mcp_call(mcp_server, "judge.evaluate", {"id": "late-cfg", "wait": True})
+
+        judge = _ConfigRecordingJudge.instances[-1]
+        assert judge is not mcp_server.judge, "sync judge.evaluate reused the boot-time Judge"
+        assert judge.guard_config["guards"]["test_command"].startswith(self.BAD_INTERPRETER)
+        assert result["tier1_passed"] is False
         passed, output = self._tests_outcome(judge.last_result)
         assert passed is False
         assert self.BAD_INTERPRETER in output
