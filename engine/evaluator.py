@@ -1240,6 +1240,7 @@ class AgenticEvaluator:
         # evaluate() from the task dict. Initialize to None so _system_prompt()
         # is always safe to call (2026-08-08).
         self._system_prompt_override: str | None = None
+        self._overlay_instructions: tuple[str, ...] = ()
         self._task_index: dict[str, dict[str, Any]] = {}
         self._files_read: set[str] = set()
         self._commands_run: set[str] = set()
@@ -1915,7 +1916,7 @@ class AgenticEvaluator:
                 "anything else with `File not in scope: …`. If a criterion needs a file outside "
                 "that set, say so in its detail instead of guessing at its contents."
             )
-        return (
+        prompt = (
             base.replace(
                 "{token_budget}",
                 _fmt_tokens(self.eval_cap.max_input_tokens)
@@ -1943,6 +1944,9 @@ class AgenticEvaluator:
                 "including the entrypoint that reaches the change.",
             )
         )
+        from engine.config import append_overlay_instructions
+
+        return append_overlay_instructions(prompt, self._overlay_instructions)
 
     def _compact_context(
         self,
@@ -2042,6 +2046,7 @@ class AgenticEvaluator:
         # Custom system-prompt override from a pipeline prompt_template, if
         # any (2026-08-08 fix — was never wired through before).
         self._system_prompt_override = task.get("_system_prompt_override")
+        self._overlay_instructions = tuple(task.get("_overlay_instructions", ()))
 
         # ── Tier 1.5 pre-screen (JEVRES-004) ──
         # Resolve the criteria against the repo with ONE cheap Jev call

@@ -295,6 +295,7 @@ def test_merge_matrix_order_and_overlay_matching() -> None:
     assert policy.matched_overlay_ids == ("api",)
     assert policy.matched_globs == ("src/api/**",)
     assert policy.instructions == ("security-check", "api-check")
+    assert policy.overlay_instructions == ("api-check",)
     assert policy.effective_profile == "balanced"
     assert policy.effective_tools == ("diff", "tests", "contracts")
     assert policy.exclude_paths == ("**/fixtures/**",)

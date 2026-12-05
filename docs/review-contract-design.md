@@ -219,6 +219,18 @@ explainability:
   dry_run: {enabled: true, show_suppressed_rules: true, show_unavailable_passes: true}
 ```
 
+## Implemented path instruction overlays (GR-220)
+
+Declare `paths.overlays` in the protected-base `.gitreins/review.yaml` using
+`id`, `match.any` or `match.all` globs, and `instructions.append`, as in the
+sketch above. Matching uses the normalized changed paths, independently of
+`paths.include` and `paths.exclude`; matching multiple paths appends an overlay
+once, in declaration order. Instructions are appended to the evaluator system
+prompt, including when a pipeline supplies a custom prompt. An unmatched rule
+leaves the prompt unchanged. Profile, tool and gate values are resolved in the
+review policy independently of instruction text; their execution/enforcement is
+not implemented by this instruction-append change.
+
 ## Verdict contract: criteria, reviewers, on_pass/on_fail (GR-204)
 
 The same versioned file — `.gitreins/review.yaml`, loaded from the **protected
