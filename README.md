@@ -1016,7 +1016,7 @@ trusting a green run:
 - **MCP Transport:** stdio (15 tools)
 - **Config:** YAML in `.gitreins/` directory
 - **Evaluator Default Model:** DeepSeek V4 Flash (~$0.01/eval)
-- **Test suite:** 4133 tests collected across 143 test files (collection total; optional-tool skips vary)
+- **Test suite:** 4139 tests collected across 144 test files (collection total; optional-tool skips vary)
 
 ## Architecture & Docs
 
