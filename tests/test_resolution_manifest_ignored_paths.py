@@ -228,6 +228,48 @@ def test_tracked_source_under_a_build_directory_is_not_dropped(tmp_path: Path) -
     assert resolution._read_block(STALE, str(repo), bundle_rank=0) is None
 
 
+def test_excluded_search_results_do_not_consume_the_seed_limit(tmp_path: Path) -> None:
+    """Tier-2 rework #2 (judge run f887aaba): trace_question fetched exactly
+    SEED_LIMIT results and filtered afterward, so 12 higher-ranked ignored
+    build copies starved the seeds to ``[]`` while the tracked ``src/a.py``
+    sat unseen below them. Exclusions must not consume the limit.
+    """
+    repo = _make_repo(tmp_path)
+    tracked = "src/a.py"
+    (repo / "src").mkdir()
+    (repo / tracked).write_text("def a():\n    return 1\n", encoding="utf-8")
+    assert _check_ignore(repo, tracked).returncode == 1, "src/a.py must be owned"
+
+    ignored_page = "".join(
+        f"0.9{idx:02d}  build/lib/engine/copy{idx}.py  [lexical]\n         symbols: real_path\n"
+        for idx in range(12)
+    )
+    full_page = ignored_page + f"0.5000  {tracked}  [lexical]\n         symbols: a\n"
+
+    class _PagedHilo(_ScriptedHilo):
+        """First page: only the 12 ignored copies. Bigger pages: the truth."""
+
+        def __call__(self, args: object, workdir: str) -> tuple[int, str, str]:
+            argv = list(args)  # type: ignore[arg-type]
+            self.calls.append(argv)
+            if argv[:2] == ["graph", "search"]:
+                limit = int(argv[argv.index("--limit") + 1])
+                return 0, (ignored_page if limit <= 12 else full_page), ""
+            return 1, "", "unexpected invocation"
+
+    runner = _PagedHilo()
+    seeds = resolution.trace_question("where is a?", workdir=str(repo), runner=runner)
+
+    # The first page really was all-ignored (12 raw results, 0 survivors)...
+    first = runner.calls[0]
+    assert first[first.index("--limit") + 1] == "12"
+    # ...so the fix had to replenish, not hand back an empty seed list.
+    assert len(runner.calls) >= 2, "must over-fetch when exclusions eat the page"
+    assert [seed.file for seed in seeds] == [tracked], (
+        "tracked source must survive a wall of higher-ranked ignored copies"
+    )
+
+
 def test_bounded_read_refuses_the_ignored_build_copy(tmp_path: Path) -> None:
     """The last-resort read path cannot smuggle a stale copy in either."""
     repo = _make_repo(tmp_path)

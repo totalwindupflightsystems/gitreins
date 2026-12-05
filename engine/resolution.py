@@ -152,6 +152,14 @@ MEASURED_MIN_CHARS_PER_TOKEN = 1.39
 
 # ── Trace / assemble knobs ───────────────────────────────────────────────────
 SEED_LIMIT = 12
+#: Replenishment for excluded search results (tier-2 finding, run f887aaba):
+#: fetching exactly SEED_LIMIT results and filtering afterward lets
+#: higher-ranked ignored build copies starve the seeds to [] while real
+#: tracked source sits unseen below them. Over-fetch in bounded pages until
+#: the limit fills or the index runs out; rank order is preserved.
+_SEARCH_FETCH_PAGES = 3  # limit, limit*4, limit*16 (12 -> 48 -> 192)
+_SEARCH_FETCH_GROWTH = 4
+_SEARCH_FETCH_MAX = 256
 PRIMARY_BUNDLE_BUDGET = 16_000  # the tier that yields DETAIL on this repo
 MAX_SEED_BUNDLES = 3  # primary + at most this many targeted per-seed bundles
 RELATED_LIMIT = 8
@@ -957,32 +965,45 @@ def trace_question(
     Deterministic TF-IDF+BM25 — no embeddings, no API. Excluded paths (secrets,
     keys, caches, plus the config's ``resolution.egress_exclude`` patterns when
     *egress_exclude* is None) are dropped here so they are never candidates
-    downstream.
+    downstream. Excluded results do not consume the limit: the search
+    over-fetches in bounded pages (``_SEARCH_FETCH_PAGES``) until *limit*
+    survivors are collected or the index runs out, so a wall of ignored
+    ``build/lib`` copies ranked above real tracked source cannot starve the
+    seeds (tier-2 finding, run f887aaba).
     """
     run = runner or _default_hilo_runner
-    code, out, _err = run(["graph", "search", question, "--limit", str(limit)], workdir)
-    if code != 0:
-        return []
+    requested = max(limit, 1)
+    fetch = requested
     seeds: list[TraceSeed] = []
-    pending: TraceSeed | None = None
-    for line in out.splitlines():
-        match = _SEARCH_LINE_RE.match(line)
-        if match:
-            name = match.group("file")
-            if name.startswith("pkg:") or is_excluded_path_for_surface(
-                name, egress_exclude=egress_exclude, workdir=workdir
-            ):
-                pending = None
+    for _page in range(_SEARCH_FETCH_PAGES):
+        code, out, _err = run(["graph", "search", question, "--limit", str(fetch)], workdir)
+        if code != 0:
+            break  # page-1 failure leaves seeds empty, matching the old contract
+        seeds = []
+        raw = 0
+        pending: TraceSeed | None = None
+        for line in out.splitlines():
+            match = _SEARCH_LINE_RE.match(line)
+            if match:
+                raw += 1
+                name = match.group("file")
+                if name.startswith("pkg:") or is_excluded_path_for_surface(
+                    name, egress_exclude=egress_exclude, workdir=workdir
+                ):
+                    pending = None
+                    continue
+                pending = TraceSeed(file=name, score=float(match.group("score")))
+                seeds.append(pending)
                 continue
-            pending = TraceSeed(file=name, score=float(match.group("score")))
-            seeds.append(pending)
-            continue
-        symbols = _SEARCH_SYMBOLS_RE.match(line)
-        if symbols and pending is not None:
-            pending.symbols = [
-                sym.strip() for sym in symbols.group("symbols").split(",") if sym.strip()
-            ]
-    return seeds
+            symbols = _SEARCH_SYMBOLS_RE.match(line)
+            if symbols and pending is not None:
+                pending.symbols = [
+                    sym.strip() for sym in symbols.group("symbols").split(",") if sym.strip()
+                ]
+        if len(seeds) >= requested or raw < fetch:
+            break
+        fetch = min(fetch * _SEARCH_FETCH_GROWTH, _SEARCH_FETCH_MAX)
+    return seeds[:requested]
 
 
 def related_files(
