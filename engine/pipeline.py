@@ -1330,6 +1330,11 @@ class Pipeline:
         # the transcript is persisted ONCE, at ``stages.tier2.tool_calls``, by
         # build_verdict_data (Judge lifts it onto its JudgeResult).
         self._last_tool_transcript: dict[str, Any] | None = None
+        # GR-197: the proof material (bounded command outputs / tool results)
+        # of the last ai_eval step that ran an evaluator, or None. Built from
+        # the same in-run record as the transcript but keeping the OBSERVED
+        # text, so the persister can write it beside the verdict it supports.
+        self._last_proof_outputs: dict[str, Any] | None = None
 
     def run(self, task: dict[str, Any], trigger: str = "pre-eval") -> dict[str, Any]:
         """Run all stages that match the trigger.
@@ -1823,7 +1828,7 @@ class Pipeline:
             _parse_tokens,
             eval_cap_from_config,
         )
-        from engine.evaluator import AgenticEvaluator, tool_calls_transcript
+        from engine.evaluator import AgenticEvaluator, proof_outputs, tool_calls_transcript
 
         # Cap resolution: config.yaml evaluator: section is the base;
         # caps EXPLICITLY set in the step config override it. A step that
@@ -1912,8 +1917,10 @@ class Pipeline:
             task.pop("_system_prompt_override", None)
 
         # GR-195: a fresh step clears the slot so a previous ai_eval stage's
-        # transcript can never be mistaken for this one's.
+        # transcript can never be mistaken for this one's. GR-197 does the same
+        # for the proof slot.
         self._last_tool_transcript = None
+        self._last_proof_outputs = None
         try:
             verdict = evaluator.evaluate(task)
             # GR-195: the evaluator's in-run tool record (GR-179) becomes the
@@ -2063,6 +2070,13 @@ class Pipeline:
             # are distinguishable.
             self._append_judge_usage(evaluator, step_id, outcome="error")
             return StepResult(id=step_id, type="ai_eval", passed=False, error=str(e))
+        finally:
+            # GR-197: capture the proof material on EVERY exit — a run that
+            # raised (provider 500, decode error, cap trip) still observed what
+            # it observed, and those observations are exactly what its partial
+            # verdict cites. Built from the in-run record the evaluator kept up
+            # to the failure; None when it kept nothing (absent, never empty).
+            self._last_proof_outputs = proof_outputs(getattr(evaluator, "_tool_record", []))
 
     def _append_judge_usage(self, evaluator: Any, step_id: str, *, outcome: str) -> None:
         """Append this run's cost row to ``.gitreins/usage.jsonl`` — on any exit.

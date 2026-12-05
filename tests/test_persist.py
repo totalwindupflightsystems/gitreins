@@ -2208,3 +2208,154 @@ class TestProducerReapPersistence:
 
         data = build_verdict_data(str(tmp_path), _task(), _judge_result())
         assert "producer_reap" not in data
+
+
+# ── GR-197: proof outputs persist as an artifact beside the verdict ─────────
+#
+# The proof a verdict cites (the command output, the file read the judge really
+# observed) used to die with the process: GR-195 kept only an output hash. These
+# pin the converter that turns the in-run tool record into bounded proof
+# entries, and the persister's reference to the file they land in.
+
+
+def test_proof_outputs_carry_command_exit_code_and_observed_output() -> None:
+    """Each entry names the command AND the output text the judge saw."""
+    from engine.evaluator import proof_outputs
+
+    proofs = proof_outputs(_sample_tool_record())
+
+    assert proofs is not None
+    assert proofs["omitted"] == 0
+    first, second = proofs["entries"]
+    assert first["tool"] == "run_command"
+    assert first["command"] == "pytest -q tests/test_auth.py"
+    assert first["exit_code"] == 0
+    # The observed output survives — the hash alone could not be re-checked.
+    assert first["output"] == "1 passed in 0.02s"
+    assert first["output_truncated"] is False
+    assert second["tool"] == "read_file"
+    assert second["command"] == 'read_file {"limit": 20, "path": "engine/auth.py"}'
+    assert "def login()" in second["output"]
+    assert second["exit_code"] == 0
+
+
+def test_proof_outputs_include_stderr_and_refused_commands() -> None:
+    """A command that wrote to stderr or never completed is still proof."""
+    from engine.evaluator import proof_outputs
+
+    record = [
+        json.dumps(
+            {
+                "tool": "run_command",
+                "arguments": {"command": "pytest -q"},
+                "result": {"cmd": "pytest -q", "exit_code": 1, "stdout": "", "stderr": "boom"},
+            }
+        ),
+        json.dumps(
+            {
+                "tool": "run_command",
+                "arguments": {"command": "yes | head -1"},
+                "result": {"cmd": "yes | head -1", "error": "refused: busy-wait", "refused": True},
+            }
+        ),
+    ]
+
+    proofs = proof_outputs(record)
+
+    assert proofs is not None
+    first, second = proofs["entries"]
+    assert first["exit_code"] == 1
+    assert "boom" in first["output"]
+    assert second["exit_code"] == -1
+    assert "refused" in second["output"]
+
+
+def test_proof_outputs_bound_each_output_and_name_the_drop() -> None:
+    """A chatty tool result is bounded; the drop is named, never silent."""
+    from engine.evaluator import PROOF_OUTPUT_MAX_CHARS, proof_outputs
+
+    huge = "x" * (PROOF_OUTPUT_MAX_CHARS + 500)
+    record = [
+        json.dumps(
+            {
+                "tool": "read_file",
+                "arguments": {"path": "big.txt"},
+                "result": {"path": "big.txt", "content": huge},
+            }
+        )
+    ]
+
+    proofs = proof_outputs(record)
+
+    assert proofs is not None
+    (entry,) = proofs["entries"]
+    assert entry["output_truncated"] is True
+    assert "chars dropped" in entry["output"]
+    assert len(entry["output"]) < len(huge)
+
+
+def test_proof_outputs_cap_keeps_the_last_entries_and_records_omissions() -> None:
+    """A long run keeps the LAST observations — the ones closest to grading."""
+    from engine.evaluator import PROOF_MAX_ENTRIES, proof_outputs
+
+    total = PROOF_MAX_ENTRIES + 3
+    record = [
+        json.dumps(
+            {
+                "tool": "run_command",
+                "arguments": {"command": f"cmd-{i}"},
+                "result": {"cmd": f"cmd-{i}", "exit_code": 0, "stdout": f"out-{i}", "stderr": ""},
+            }
+        )
+        for i in range(total)
+    ]
+
+    proofs = proof_outputs(record)
+
+    assert proofs is not None
+    assert proofs["omitted"] == 3
+    assert len(proofs["entries"]) == PROOF_MAX_ENTRIES
+    assert proofs["entries"][0]["command"] == f"cmd-{total - PROOF_MAX_ENTRIES}"
+    assert proofs["entries"][-1]["command"] == f"cmd-{total - 1}"
+
+
+def test_proof_outputs_absent_when_tool_record_is_empty() -> None:
+    """No record → None, never an empty document (absent, never empty)."""
+    from engine.evaluator import proof_outputs
+
+    assert proof_outputs([]) is None
+
+
+def test_proof_outputs_skip_unparseable_entries() -> None:
+    """A malformed record entry is skipped; proof must never fail a verdict."""
+    from engine.evaluator import proof_outputs
+
+    proofs = proof_outputs(["not json", json.dumps({"tool": "read_file", "result": "ok"})])
+
+    assert proofs is not None
+    (entry,) = proofs["entries"]
+    assert entry["tool"] == "read_file"
+
+
+def test_persisted_proofs_reference_names_an_existing_artifact(tmp_path: Path) -> None:
+    """The writer adds a reference ONLY when the artifact it names was written."""
+    from engine.evaluator import proof_outputs
+    from engine.persist import build_verdict_data
+
+    proofs = proof_outputs(_sample_tool_record())
+    assert proofs is not None
+    p = VerdictPersister(str(tmp_path))
+    p.config["storage"] = "filesystem"
+    p.config["max_verdicts"] = 0
+
+    data = build_verdict_data(str(tmp_path), _task(), _judge_result())
+    assert "proofs" not in data  # the builder never guesses a path
+    assert p.persist("task-t", data, proof_outputs=proofs) == "dry-run"
+
+    entry = next((tmp_path / ".gitreins" / "history").glob("*/*"))
+    record = json.loads((entry / "verdict.json").read_text())
+    artifact = entry / record["proofs"]["path"]
+    assert artifact.is_file()
+    stored = json.loads(artifact.read_text())
+    assert stored["entries"][0]["output"] == "1 passed in 0.02s"
+    assert record["proofs"]["entries"] == 2
