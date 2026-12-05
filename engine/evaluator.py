@@ -83,6 +83,10 @@ DEFAULT_FILE_SCOPE = "full"
 # Default cap on a whole-file read (GR-170). Above this, read_file refuses the
 # whole-file read and asks for a range — see AgenticEvaluator.max_read_bytes.
 DEFAULT_MAX_READ_BYTES = 524_288
+# Aggregate repository context delivered over one evaluation, independent of
+# per-file limits and never reset by conversation compaction.
+MAX_TOTAL_CONTEXT_BUDGET_BYTES = 2_097_152
+DEFAULT_TOTAL_CONTEXT_BUDGET_BYTES = MAX_TOTAL_CONTEXT_BUDGET_BYTES
 # DF-INTCI-027: single run_command bound for tier-2 tool calls. 30 s is the
 # fleet-proven default; repos whose gate suite needs longer set
 # evaluator.command_timeout in .gitreins/config.yaml. The bound group-kills
@@ -1268,6 +1272,34 @@ class AgenticEvaluator:
         # worse than no read — the judge would grade against half a file and
         # believe it saw the whole thing. Range reads remain available.
         self.max_read_bytes: int = int(evaluator_cfg.get("max_read_bytes", DEFAULT_MAX_READ_BYTES))
+        budget = evaluator_cfg.get("total_context_budget_bytes", DEFAULT_TOTAL_CONTEXT_BUDGET_BYTES)
+        if (
+            isinstance(budget, bool)
+            or not isinstance(budget, int)
+            or not (0 < budget <= MAX_TOTAL_CONTEXT_BUDGET_BYTES)
+        ):
+            raise ValueError(
+                "evaluator.total_context_budget_bytes must be a positive integer "
+                f"at most {MAX_TOTAL_CONTEXT_BUDGET_BYTES}"
+            )
+        self.total_context_budget_bytes = budget
+        self._total_context_bytes = 0
+
+    def _consume_context(self, text: str) -> str | None:
+        size = len(text.encode("utf-8"))
+        if self._total_context_bytes + size > self.total_context_budget_bytes:
+            return (
+                "evaluator.total_context_budget_bytes exceeded "
+                f"({self._total_context_bytes} + {size} > {self.total_context_budget_bytes} bytes)"
+            )
+        self._total_context_bytes += size
+        self.context_stats["total_context_bytes"] = self._total_context_bytes
+        return None
+
+    def _context_cap_verdict(self, criteria: list[str], reason: str) -> Verdict:
+        verdict = self._cap_verdict(criteria, reason)
+        verdict.verdict = "INCOMPLETE"
+        return verdict
 
     def _resolve_command_timeout(self, command_timeout: float | int | str | None) -> float:
         """Resolve the run_command bound: explicit arg > config > 30 s default."""
@@ -2038,6 +2070,7 @@ class AgenticEvaluator:
         self._commands_run.clear()
         self._searches_done.clear()
         self.context_stats = {}
+        self._total_context_bytes = 0
 
         # Custom system-prompt override from a pipeline prompt_template, if
         # any (2026-08-08 fix — was never wired through before).
@@ -2129,6 +2162,11 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
         # so the LLM has relevant code upfront — reduces read_file() calls
         # and prevents context-bloat from accumulating tool results.
         code_context = self._build_code_context(config)
+        context_error = self._consume_context(code_context)
+        if context_error:
+            return attach_prescreen(
+                self._context_cap_verdict(criteria_list, context_error), prescreen
+            )
         if code_context:
             # Cap code context to configured budget (default 70% of input budget)
             ctx_budget = evaluator_cfg.get("code_context_budget", 0.70)
@@ -2356,6 +2394,19 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
             # Execute each tool call — with dedup hints
             for tc in response.tool_calls:
                 result, was_dup = self._execute_tool_with_dedup(tc)
+                # Charge repository reads and command/analysis output, including
+                # repeated and range reads. Do not send an over-budget result.
+                if tc.name not in ("get_task_item", "sandbox_read", "sandbox_write"):
+                    text = (
+                        result.get("content", "")
+                        if tc.name == "read_file" and "content" in result
+                        else json.dumps(result)
+                    )
+                    context_error = self._consume_context(text)
+                    if context_error:
+                        return attach_prescreen(
+                            self._context_cap_verdict(criteria_list, context_error), prescreen
+                        )
 
                 # GR-179: every executed tool call lands in the run record —
                 # the backing check for failure_modes[].detected_by resolves
