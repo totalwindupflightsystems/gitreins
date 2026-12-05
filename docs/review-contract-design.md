@@ -218,3 +218,64 @@ explainability:
               effective_model, effective_tools, config_hash, diff_range, gate_evaluation]
   dry_run: {enabled: true, show_suppressed_rules: true, show_unavailable_passes: true}
 ```
+
+## Verdict contract: criteria, reviewers, on_pass/on_fail (GR-204)
+
+The same versioned file — `.gitreins/review.yaml`, loaded from the **protected
+base** copy by `engine.review_contract` — carries the repository's declared
+verdict contract under a top-level `verdict:` block. There is no second file
+and no second loader: a repo that does not write the block behaves exactly as
+it did before the block existed.
+
+Accepted keys (anything else is refused, not ignored):
+
+| key | type | meaning |
+|---|---|---|
+| `verdict.on_pass` | `pass` \| `warn` \| `fail` | default effect when a criterion passes |
+| `verdict.on_fail` | `pass` \| `warn` \| `fail` | default effect when a criterion fails |
+| `verdict.on_unmapped` | `pass` \| `warn` \| `fail` | effect when a criterion was never graded (`unmapped`); defaults to `warn` |
+| `verdict.criteria[]` | list | named criteria: `id`, optional `description`, `blocking: true/false` (default `false`), `labels: [...]`, per-criterion `on_pass`/`on_fail` overrides |
+| `verdict.reviewers[]` | list | declared reviewers: `id`, `criteria: [...]` (must name declared criterion ids), `labels: [...]` |
+
+```yaml
+version: 1
+policy_source: {ref: base}
+
+verdict:
+  on_pass: pass
+  on_fail: fail
+  on_unmapped: warn
+  criteria:
+    - id: the full test suite passes
+      description: every test in the repository passes
+      blocking: true
+      labels: [ci, blocking]
+    - id: public API documented
+      blocking: false
+      labels: [docs]
+      on_fail: warn          # recorded, never fails the merge gate on its own
+  reviewers:
+    - id: security
+      criteria: [the full test suite passes]
+      labels: [security]
+```
+
+Semantics (enforced by `engine.review_contract.enforce_verdict_contract` and
+applied by the judge to the tier-2 verdict):
+
+- A criterion outcome is `pass`, `fail` or `unmapped` (never graded,
+  `skipped`, `NOT_VERIFIABLE`, or absent). Each maps to the declared effect
+  (`on_pass`, `on_fail`, `on_unmapped`).
+- The overall verdict is FAIL **only** when a criterion declared
+  `blocking: true` failed. Non-blocking failures are recorded with their
+  declared effect and do not fail the gate on their own.
+- Declared criteria are matched to the run's graded items by their `id` and
+  `description` text, so a criterion's `id` should read the way the judge
+  grades it (e.g. the task criterion text).
+- The decision (verdict, per-criterion outcomes/effects, blocking failures and
+  unmapped arms) is attached to the judge result as `verdict_contract`.
+
+Validate a contract before committing it: `gitreins config-validate` also
+validates `.gitreins/review.yaml` when the file exists, reporting an ERROR that
+names the **file** and the **offending key** (for example
+`verdict.criteria[0].blocking`). An absent file is never an issue.

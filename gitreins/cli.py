@@ -53,7 +53,12 @@ import yaml
 from engine.version import __version__
 from engine import install_manifest
 from engine import doctor
-from engine.config_schema import ConfigIssue, validate_config, validate_config_file
+from engine.config_schema import (
+    ConfigIssue,
+    validate_config,
+    validate_config_file,
+    validate_review_contract_file,
+)
 from engine.repo_paths import (
     WorktreeResolutionError,
     resolve_worktree_paths,
@@ -2021,6 +2026,11 @@ def cmd_config_validate(args: argparse.Namespace) -> None:
         )
         raise SystemExit(1)
     issues: list[ConfigIssue] = validate_config_file(config_path, strict=args.strict)
+    # GR-204: the review contract is the other in-repo config a repo declares.
+    # Validated through the same issue vocabulary (file + offending key), and
+    # absent is the supported default, so a repo without it is unchanged.
+    review_contract_path = os.path.join(workdir, ".gitreins", "review.yaml")
+    issues.extend(validate_review_contract_file(review_contract_path))
     if args.json:
         print(json.dumps([issue.to_dict() for issue in issues], indent=2))
     elif issues:
