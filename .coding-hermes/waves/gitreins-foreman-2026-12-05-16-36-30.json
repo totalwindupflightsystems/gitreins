@@ -121,5 +121,28 @@
     {"id": "PERF-4", "reason": "same gitreins/serve.py seam as JVIEW-008 in this wave"},
     {"id": "GR-199", "reason": "tier2 judge-orchestration seam saturated this wave (GR-204/212/236/216/197/210)"}
   ],
-  "outcomes": {}
+  "outcomes": {
+    "DF-GITREINS-RES-1-R2": {"status": "landed+judge-pending", "merge": "d0ce96ee", "product_commit": "cdb06aaf8e35aea281599f9ca2a322f0ef655ef2", "judge": "run pending (tasks.yaml had to be copied into worktree first)"},
+    "GR-210": {"status": "landed+judge-pending", "merge": "3ae63ce8", "product_commit": "bf727c13434cda18059fed2c0c08a2288f0ff80b", "note": "worker resumed after gateway restart, completed clean, pushed branch; full suite 4134 on worker tree"},
+    "GR-212": {"status": "landed+judge-pending", "merge": "443df339", "product_commit": "f2912a4e8f6fc0aedc40890c3a94a506daf67e7a", "note": "worker resumed after gateway restart, completed clean, pushed branch; full suite 4173 on worker tree"},
+    "DF-GITREINS-MCP-2": {"status": "closed", "verdict": "090fcef0 pass_class=judged (exact-tree regrade) + task complete d2c810e0 PASS", "row": "complete (board 8539d979)"},
+    "DF-GITREINS-POC-105": {"status": "ledger-stamped", "verdict": "d1431d90 PASS (task complete --force from judge worktree)", "row": "already complete; note added"},
+    "parked_next_tick": {
+      "reason": "dispatch plane wedge: 9 consecutive session.create/session.resume refusals 17:38-17:55 UTC, gateway.log writer-mutex storage failures (evidence on INT-STATE-DB-001)",
+      "rows": [
+        {"id": "GR-197", "state": "mid-work, session local-bfd0bd2b resumable, worktree 8 files dirty"},
+        {"id": "GR-204", "state": "mid-work, session local-44cdc26f resumable, worktree 7 files dirty"},
+        {"id": "GR-216", "state": "never started (3+ dispatch failures)"},
+        {"id": "GR-182", "state": "never started (3 dispatch failures)"},
+        {"id": "GR-208", "state": "never started (2 dispatch failures)"},
+        {"id": "GR-200", "state": "never started (3 dispatch failures)"},
+        {"id": "GR-203", "state": "never started (3 dispatch failures)"},
+        {"id": "GR-236", "state": "never started (3 dispatch failures)"},
+        {"id": "JVIEW-008", "state": "never started (3 dispatch failures)"}
+      ],
+      "resume_hint": "Next tick: retry via hermes chat --resume for GR-197/GR-204 session ids above; fresh launches for the rest, one at a time (slow-drip), ideally outside judge tier-1 windows; worktrees + venvs + briefs + lifecycle tasks already provisioned."
+    },
+    "worker_seat": {"requested": "morph-kimik31@morph", "actual": "deepseek-flash@deepseek", "reason": "morph daily-cap 429 (resets 00:00 UTC) - probe fell back to gpt-6.1-terra; qualifying rate-limited failure per doctrine; deepseek seat verified via session_model_usage (model=deepseek-flash, billing deepseek, no fallback lines)"},
+    "gateway_incident": "gateway restarted ~17:15-17:25 UTC under loadavg 29-36 (5 in-flight workers disconnected; 2 recovered via session.resume, 1 (RES-1-R2) had already committed+pushed)"
+  }
 }
