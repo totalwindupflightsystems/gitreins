@@ -1,0 +1,61 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-05-19-35-52",
+  "segment": 2,
+  "project": "gitreins",
+  "created_at_utc": "2026-12-05T21:24:00Z",
+  "base_ref": "github/main",
+  "base_sha": "2780d1d8",
+  "wave_budget": 12,
+  "wave_size_declared": 1,
+  "supersedes_segment": {
+    "path": ".coding-hermes/waves/gitreins-foreman-2026-12-05-19-35-52.json",
+    "content_still_in_git_at": "9747b3e6",
+    "summary": "segment 1 landed GR-197 + GR-204 merges, was refused at the dispatch plane twice (session.create wedge) and stood down from judging on a foreign judge in the same checkout"
+  },
+  "worker_seat": {
+    "authoritative_model": "morph-kimik31",
+    "authoritative_provider": "morph",
+    "requested_model": "morph-kimik31",
+    "requested_provider": "morph",
+    "actual_model": "deepseek-flash",
+    "actual_provider": "deepseek",
+    "lane_switch_evidence": "morph-kimik31@morph answered HTTP 429 twice on the seat probe (agent.log 16:09:19 'exceeded your subscription rate limits' via the GLM-5.3-Flash synthetic mirror, then 16:09:20 'You've reached your Ultra daily usage limit. It resets at 00:00 UTC' from api.morphllm.com), and the session fell through to openai-codex/gpt-6.1-terra. Qualifying unavailable/rate-limited failure per the dispatch instruction, so the lane was switched. deepseek-flash@deepseek verified live: agent.log 16:09:53 API call #1 model=deepseek-flash provider=deepseek."
+  },
+  "rows": [
+    {
+      "id": "REVIEW-GITREINS-20261205-LICENSE",
+      "priority": "P3",
+      "action": "dispatch",
+      "worktree": "/home/kara/worktrees/gitreins-REVIEW-GITREINS-20261205-LICENSE",
+      "branch": "wt/REVIEW-GITREINS-20261205-LICENSE",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-1205-1935/brief-REVIEW-GITREINS-20261205-LICENSE.md",
+      "worker_log": "/home/kara/.hermes/cache/scratch/gitreins-1205-1935/worker-REVIEW-LICENSE.log",
+      "files_seam": ["pyproject.toml"],
+      "base": "2780d1d8 (created this tick, .venv installed)",
+      "lifecycle": "gitreins task created + started this tick"
+    }
+  ],
+  "landed_this_segment": {
+    "GR-204": {
+      "kind": "verification-only closeout of inherited work",
+      "product_commit": "37c900cb",
+      "merge": "dfb858ac",
+      "verdict_dir": ".gitreins/history/2026-12-05/6a91f5f4",
+      "verdict": "overall PASS, pass_class=judged, tier2_skipped=false, tier1 lint+secrets+tests PASS, 5/5 graded items",
+      "graded_tip": "2780d1d8",
+      "note": "printed 'Verdict saved: f8e562e1' is not the history dir name"
+    }
+  },
+  "not_dispatched": [
+    {
+      "id": "GR-200",
+      "reason": "premise unverified: the row says worktrees bulk-copy .gitreins/history (mtime counts inflated ~8x) but the current tree has no copytree/shutil copy of any history directory (grep -rn 'copytree' --include='*.py' -> 0 hits outside .venv; engine/worktree_manager.py lists .gitreins/history/ under RUNTIME_ARTIFACT_PREFIXES, i.e. excluded rather than copied). Dispatching a worker would likely produce a zero diff (phantom work). Worktree + .venv are kept ready at 2780d1d8 for a premise-verified dispatch."
+    },
+    {
+      "id": "other pending rows",
+      "reason": "engine/judge.py and gitreins/serve.py seams belong to rows waiting on the judge/release chain (RELEASE-030); GR-157 is owner-gated on a Hugging Face token for the gated repo fdtn-ai/antares-350m."
+    }
+  ],
+  "independence_proof": "One dispatched row, so no inter-row dependency question arises. REVIEW-GITREINS-20261205-LICENSE touches only pyproject.toml (packaging metadata); the only other in-flight work in this checkout is the GR-204 lifecycle close, which touches no product file. A larger wave was not composed because the dispatch plane only recovered this segment (segment 1 lost nine consecutive session.create calls) and the two remaining candidate rows either own a seam held by the judge/release chain or have an unverified premise; a second stranded wave inside one tick id is the documented failure mode from segment 1.",
+  "canonical_residue_policy": "canonical checkout porcelain: only untracked .vfs/ (generated hilo marker tree, not gitignored). Left untouched; not staged."
+}
