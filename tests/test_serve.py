@@ -1188,6 +1188,26 @@ def test_stats_include_the_aggregate_judge_spend(live_server: object, repo_fixtu
     assert usage["model"] == ""
 
 
+def test_stats_expose_review_quality_per_lane(live_server: object, repo_fixture: dict) -> None:
+    """GR-210: /api/stats carries the review-quality telemetry, per lane.
+
+    The fixture records carry no review findings and no graded items, so no
+    run is measurable — the report must still be well-formed (a lane with its
+    run count and empty outlier/slip-through lists), never absent or invented.
+    """
+    status, body = get(live_server, "/api/stats")
+
+    assert status == 200
+    report = json_body(body)["review_quality"]
+    assert report["lanes_count"] == 1
+    lane = report["lanes"]["JVIEW"]
+    assert lane["runs"] == 2
+    assert lane["measured_runs"] == 0
+    assert lane["outliers"] == []
+    assert lane["slip_through"]["slip_through_count"] == 0
+    assert lane["slip_through"]["events"] == []
+
+
 def test_stats_report_a_priced_subtotal_next_to_the_unpriced_count(
     live_server: object, repo_fixture: str
 ) -> None:

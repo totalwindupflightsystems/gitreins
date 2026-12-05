@@ -1444,6 +1444,18 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
     # Summary text
     verdict_data["summary"] = result.summary
 
+    # GR-210: review-quality telemetry — how much of the change set the review
+    # cited with evidence and which kinds of defects it reported — computed
+    # from the record just built plus the repository's real diff (no LLM, no
+    # constant) and attached ONLY when there is something to report. A verdict
+    # with no citation, no change set and no findings gains no key, so every
+    # pre-GR-210 shape serializes byte-identically. Best-effort: a git read
+    # that fails degrades to "not measured" (coverage absent), never an error
+    # in the persistence path.
+    from engine.quality_metrics import attach_review_quality, collect_changed_files
+
+    attach_review_quality(verdict_data, changed_files=collect_changed_files(workdir))
+
     return verdict_data
 
 
