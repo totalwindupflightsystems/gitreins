@@ -32,6 +32,75 @@ def _mock_verdict_response(content: str) -> mock.MagicMock:
     return mock.MagicMock(content=content, tool_calls=None, usage=usage)
 
 
+class TestTotalContextBudget:
+    def test_multifile_reads_end_incomplete(self, tmp_workdir, llm_client):
+        import yaml
+        from engine.evaluator import AgenticEvaluator
+        from engine.llm import LLMResponse, ToolCall
+
+        root = Path(tmp_workdir)
+        (root / ".gitreins").mkdir(exist_ok=True)
+        (root / ".gitreins/config.yaml").write_text(
+            yaml.safe_dump({"evaluator": {"total_context_budget_bytes": 100, "prescreen": False}})
+        )
+        (root / "a.txt").write_text("a" * 60)
+        (root / "b.txt").write_text("b" * 60)
+        evaluator = AgenticEvaluator(llm_client, tmp_workdir, max_iterations=5)
+        calls = [
+            ToolCall(id="a", name="read_file", arguments={"path": "a.txt"}),
+            ToolCall(id="b", name="read_file", arguments={"path": "b.txt"}),
+        ]
+        with (
+            patch.object(evaluator, "_build_code_context", return_value=""),
+            patch.object(
+                llm_client, "chat", return_value=LLMResponse(content=None, tool_calls=calls)
+            ) as chat,
+        ):
+            verdict = evaluator.evaluate({"id": "t", "criteria": ["c"]})
+        assert verdict.verdict == "INCOMPLETE"
+        assert "total_context_budget_bytes" in verdict.summary
+        assert chat.call_count == 1
+
+    def test_initial_context_exceeds_budget_before_llm(self, tmp_workdir, llm_client):
+        import yaml
+        from engine.evaluator import AgenticEvaluator
+
+        root = Path(tmp_workdir) / ".gitreins"
+        root.mkdir(exist_ok=True)
+        (root / "config.yaml").write_text(
+            yaml.safe_dump({"evaluator": {"total_context_budget_bytes": 10, "prescreen": False}})
+        )
+        evaluator = AgenticEvaluator(llm_client, tmp_workdir)
+        with (
+            patch.object(evaluator, "_build_code_context", return_value="é" * 6),
+            patch.object(llm_client, "chat") as chat,
+        ):
+            verdict = evaluator.evaluate({"id": "t", "criteria": ["c"]})
+        assert verdict.verdict == "INCOMPLETE"
+        assert "total_context_budget_bytes" in verdict.summary
+        chat.assert_not_called()
+
+    def test_context_cap_remains_incomplete_even_if_all_criteria_graded(self, evaluator):
+        evaluator._sandbox["verified_0"] = "PASS: verified"
+        verdict = evaluator._context_cap_verdict(["c"], "total_context_budget_bytes exceeded")
+        assert verdict.verdict == "INCOMPLETE"
+        assert "total_context_budget_bytes" in verdict.summary
+
+    def test_repo_config_cannot_raise_ceiling(self, tmp_workdir, llm_client):
+        import yaml
+        from engine.evaluator import AgenticEvaluator, MAX_TOTAL_CONTEXT_BUDGET_BYTES
+
+        root = Path(tmp_workdir) / ".gitreins"
+        root.mkdir(exist_ok=True)
+        (root / "config.yaml").write_text(
+            yaml.safe_dump(
+                {"evaluator": {"total_context_budget_bytes": MAX_TOTAL_CONTEXT_BUDGET_BYTES + 1}}
+            )
+        )
+        with pytest.raises(ValueError, match="total_context_budget_bytes"):
+            AgenticEvaluator(llm_client, tmp_workdir)
+
+
 # ── Phase 1-5-1: JudgeResult, legacy path ────────────────────────────────────
 
 

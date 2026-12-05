@@ -147,6 +147,7 @@ _EVALUATOR_KEYS = (
     "file_scope",
     "max_file_bytes",
     "max_read_bytes",
+    "total_context_budget_bytes",
     "max_input_tokens",
     "max_iterations",
     "max_output_tokens",
