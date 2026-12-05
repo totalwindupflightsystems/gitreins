@@ -28,11 +28,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -966,13 +967,17 @@ class ReflectionScore:
     reason: str = ""
 
 
-def reflection_score_from_dict(data: Any) -> tuple[ReflectionScore | None, str | None]:
-    """Validate one parsed score entry. Returns (score, None) or (None, reason).
+def legacy_reflection_score_from_dict(
+    data: Any,
+) -> tuple[ReflectionScore | None, str | None]:
+    """Validate one parsed LEGACY correctness/evidence score entry (GR-180).
 
-    Fail-closed like :func:`second_pass_finding_from_dict`: a score missing a
-    dimension, carrying a non-numeric value, or falling outside [0.0, 1.0]
-    validates to None — the caller DROPS the finding, never guesses a
-    passing value for it.
+    Kept under its own name because the module-level
+    :func:`reflection_score_from_dict` name now belongs to GR-212's single
+    integer score shape. Fail-closed like the rest of the module: a score
+    missing a dimension, carrying a non-numeric value, or falling outside
+    [0.0, 1.0] validates to None — the caller DROPS the finding, never guesses
+    a passing value for it.
     """
     if not isinstance(data, dict):
         return None, f"not an object ({type(data).__name__})"
@@ -1134,6 +1139,35 @@ class FindingReflector:
 
     # ── The pass itself ──────────────────────────────────────────────────
 
+    @staticmethod
+    def _single_score_dimensions(
+        raw: Any, finding: SecondPassFinding
+    ) -> tuple[float, float, str] | None:
+        """(correctness, evidence, note) for a GR-212 single-score row, or None.
+
+        The compatibility adapter (R20) maps a new 0-10 integer score onto the
+        legacy float dimensions after the declared category cap is applied —
+        a capped 7 of 10 is 0.70 on both dimensions. Anything that is not the
+        new shape returns None so the caller records the original failure.
+        """
+        if not isinstance(raw, dict) or "score" not in raw:
+            return None
+        if "correctness" in raw or "evidence" in raw:
+            return None
+        raw_score = raw.get("score")
+        capped, cap_reason = clamp_reflection_score(raw_score, finding.category)
+        if capped is None or not isinstance(raw_score, int) or isinstance(raw_score, bool):
+            return None
+        note = str(raw.get("reason", "") or "").strip()
+        if cap_reason is not None:
+            note = f"{note} — {cap_reason}" if note else cap_reason
+        elif capped < raw_score:
+            category = normalize_reflection_category(finding.category)
+            cap_note = f"category cap applied ({category}: raw {raw_score} -> {capped})"
+            note = f"{note} — {cap_note}" if note else cap_note
+        value = capped / REFLECTION_SCORE_MAX
+        return value, value, note
+
     def reflect(
         self, findings: list[SecondPassFinding], diff_text: str | None = None
     ) -> ReflectionResult:
@@ -1192,21 +1226,30 @@ class FindingReflector:
                     )
                 )
                 continue
-            score, why = reflection_score_from_dict(raw)
+            score, why = legacy_reflection_score_from_dict(raw)
             if score is None:
-                result.dropped.append(
-                    DroppedFinding(
-                        index=i,
-                        finding=finding,
-                        reason=f"unusable reflection score for finding {i}: {why}",
+                # GR-212 R20: the adapter also reads the new single-score
+                # shape ({"index": n, "score": 0-10}), applying the declared
+                # category cap before comparing against this float threshold.
+                dimensions = self._single_score_dimensions(raw, finding)
+                if dimensions is None:
+                    result.dropped.append(
+                        DroppedFinding(
+                            index=i,
+                            finding=finding,
+                            reason=f"unusable reflection score for finding {i}: {why}",
+                        )
                     )
-                )
-                continue
+                    continue
+                correctness, evidence, note = dimensions
+            else:
+                correctness, evidence = score.correctness, score.evidence
+                note = score.reason
             below = [
                 name
                 for name, value in (
-                    ("correctness", score.correctness),
-                    ("evidence", score.evidence),
+                    ("correctness", correctness),
+                    ("evidence", evidence),
                 )
                 if value < self.threshold
             ]
@@ -1217,8 +1260,8 @@ class FindingReflector:
                         finding=finding,
                         reason=(
                             f"{' and '.join(below)} below threshold "
-                            f"{self.threshold:.2f} (correctness {score.correctness:.2f}, "
-                            f"evidence {score.evidence:.2f})"
+                            f"{self.threshold:.2f} (correctness {correctness:.2f}, "
+                            f"evidence {evidence:.2f})" + (f" — {note}" if note else "")
                         ),
                     )
                 )
@@ -1227,3 +1270,608 @@ class FindingReflector:
         for dropped in result.dropped:
             logger.warning("Reflection dropped finding %d: %s", dropped.index, dropped.reason)
         return result
+
+
+# ════════════════════════════════════════════════════════════════
+# GR-212: deterministic reflection scoring with category caps
+# ════════════════════════════════════════════════════════════════
+#
+# The GR-180 reflection pass scored findings on two free-form dimensions and
+# let the caller's float threshold decide. GR-212 replaces that policy for the
+# scored path with a single 0-10 integer score per candidate plus a rubric
+# table of per-category CAPS declared HERE, in code. The model never supplies
+# or amends a cap: it returns a score, and Python clamps it before any
+# threshold comparison. A category capped at 0 is a hard-zero category — one
+# violation forces that category to 0 regardless of how strong its positives
+# are, so a model that answers 10 for a docstring still keeps nothing.
+#
+# Two layers live here:
+#   * per-candidate scoring (ReflectionScorer) — model score → clamped score →
+#     keep/drop at an integer threshold; fail-closed on every broken reply.
+#   * per-category aggregation (aggregate_reflection_scores) — the rubric sum
+#     a receipt can carry: every category contributes at most its cap, so the
+#     aggregate can never exceed the sum of the caps.
+#
+# ``FindingReflector`` (GR-180) stays as the compatibility adapter: it keeps
+# its float threshold and its correctness/evidence records readable, and it
+# also accepts the new single-score shape (cap applied first).
+
+#: A reflection score is an integer in this inclusive range.
+REFLECTION_SCORE_MIN = 0
+REFLECTION_SCORE_MAX = 10
+
+#: Default keep threshold for the scored path — a cap-compliant integer.
+DEFAULT_FINDING_THRESHOLD = 5
+
+#: Category used when a finding carries none (pre-GR-211 records).
+REFLECTION_DEFAULT_CATEGORY = "unknown"
+
+#: The diff portion of a scoring request never exceeds this many characters;
+#: an oversized diff is truncated in-value so the request stays bounded.
+REFLECTION_DIFF_CHAR_CAP = 15_000
+
+#: The deterministic reflection rubric (GR-212). Each value is the maximum
+#: score a finding in that category can attain; ``0`` marks a hard-zero
+#: category (one violation forces the category to 0 regardless of other
+#: positives). A category absent from this table is uncapped: its findings
+#: score exactly as they did before GR-212 (cap == REFLECTION_SCORE_MAX).
+REFLECTION_CATEGORY_CAPS: dict[str, int] = {
+    "verify-only": 7,
+    "error-handling": 8,
+    "docstring": 0,
+    "type-hint": 0,
+    "exception-narrowing": 0,
+    "question-a-declaration": 0,
+}
+
+#: The hard-zero categories, derived — never hand-maintained.
+REFLECTION_HARD_ZERO_CATEGORIES: frozenset[str] = frozenset(
+    name for name, cap in REFLECTION_CATEGORY_CAPS.items() if cap == 0
+)
+
+_CATEGORY_SEPARATORS = re.compile(r"[\s_]+|-+")
+
+
+def normalize_reflection_category(category: Any) -> str:
+    """Canonical category key: lower-case words joined by single hyphens.
+
+    Case-insensitive, and ``_``, ``-`` and any whitespace run are equivalent
+    (GR-212 R29), so ``"Error Handling"``, ``"error_handling"`` and
+    ``"ERROR-HANDLING"`` all resolve to the same rubric entry. A missing or
+    blank category is :data:`REFLECTION_DEFAULT_CATEGORY`.
+    """
+    text = str(category or "").strip().lower()
+    if not text:
+        return REFLECTION_DEFAULT_CATEGORY
+    parts = [part for part in _CATEGORY_SEPARATORS.split(text) if part]
+    return "-".join(parts) if parts else REFLECTION_DEFAULT_CATEGORY
+
+
+def reflection_category_cap(category: str) -> int:
+    """The declared maximum score for *category* (uncapped → 10, unknown → 10).
+
+    Unknown categories are NOT zero: a category the rubric has never heard of
+    keeps the pre-GR-212 behaviour instead of silently dropping every finding
+    that names it.
+    """
+    return REFLECTION_CATEGORY_CAPS.get(
+        normalize_reflection_category(category), REFLECTION_SCORE_MAX
+    )
+
+
+def clamp_reflection_score(raw_score: Any, category: str) -> tuple[int | None, str | None]:
+    """Apply the category cap to *raw_score*.
+
+    Returns ``(clamped_score, None)`` for a valid integer score (clamped to
+    the cap when it exceeds it), ``(0, reason)`` when the category is
+    hard-capped at zero, and ``(None, reason)`` when the value is not a plain
+    integer in [0, 10]. Booleans, floats, numeric strings, NaN/infinity and
+    missing values never become scores. No cap can ever raise a score.
+    """
+    if isinstance(raw_score, bool) or not isinstance(raw_score, int):
+        return None, f"score {raw_score!r} is not an integer"
+    if not REFLECTION_SCORE_MIN <= raw_score <= REFLECTION_SCORE_MAX:
+        return (
+            None,
+            f"score {raw_score!r} outside [{REFLECTION_SCORE_MIN}, {REFLECTION_SCORE_MAX}]",
+        )
+    key = normalize_reflection_category(category)
+    cap = REFLECTION_CATEGORY_CAPS.get(key, REFLECTION_SCORE_MAX)
+    if cap <= 0:
+        return 0, (
+            f"category {key!r} is hard-capped at 0 — one rubric violation zeroes "
+            f"the category regardless of other positives"
+        )
+    if raw_score > cap:
+        return cap, None
+    return raw_score, None
+
+
+@dataclass(frozen=True)
+class ReflectionFindingScore:
+    """One candidate's scored reflection entry (GR-212).
+
+    ``raw_score`` is what the model claimed; ``score`` is what Python allowed
+    after the category cap. ``cap`` and ``category`` make a cap visible, and
+    ``score_unassigned`` distinguishes a broken/failed score (0 by default,
+    never keepable) from a genuine model score of 0.
+    """
+
+    index: int
+    score: int
+    raw_score: int
+    cap: int
+    category: str
+    reason: str = ""
+    score_unassigned: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "index": self.index,
+            "score": self.score,
+            "raw_score": self.raw_score,
+            "cap": self.cap,
+            "category": self.category,
+            "reason": self.reason,
+            "score_unassigned": self.score_unassigned,
+        }
+
+
+def reflection_score_from_dict(data: Any) -> tuple[ReflectionFindingScore | None, str | None]:
+    """Validate one parsed score entry: ``(score, None)`` or ``(None, reason)``.
+
+    Fail-closed like the rest of the module: the index must be a non-negative
+    integer and the score a plain integer in [0, 10]. Category and cap are
+    filled in by the scorer, which is the only place that knows the candidate
+    the index refers to.
+    """
+    if not isinstance(data, dict):
+        return None, f"not an object ({type(data).__name__})"
+    index = data.get("index")
+    if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+        return None, f"index {index!r} is not a non-negative integer"
+    raw_score = data.get("score")
+    if isinstance(raw_score, bool) or not isinstance(raw_score, int):
+        return None, f"score {raw_score!r} is not an integer"
+    if not REFLECTION_SCORE_MIN <= raw_score <= REFLECTION_SCORE_MAX:
+        return (
+            None,
+            f"score {raw_score!r} outside [{REFLECTION_SCORE_MIN}, {REFLECTION_SCORE_MAX}]",
+        )
+    return (
+        ReflectionFindingScore(
+            index=index,
+            score=raw_score,
+            raw_score=raw_score,
+            cap=REFLECTION_SCORE_MAX,
+            category=REFLECTION_DEFAULT_CATEGORY,
+            reason=str(data.get("reason", "") or "").strip(),
+        ),
+        None,
+    )
+
+
+@dataclass
+class ReflectionScoringResult:
+    """The GR-212 scoring outcome, in the shape the review block persists."""
+
+    kept: list[SecondPassFinding] = field(default_factory=list)
+    scores: list[ReflectionFindingScore] = field(default_factory=list)
+    dropped: list[DroppedFinding] = field(default_factory=list)
+    threshold: int = DEFAULT_FINDING_THRESHOLD
+    error: str | None = None
+
+    def to_dict(self) -> dict[str, Any] | None:
+        """The ``reflection`` block, or None when nothing was dropped/failed.
+
+        Same absence contract as GR-180: a clean scoring pass adds no key, so
+        a review without drops serializes byte-identically to the pre-GR-212
+        shape. A failure is never serialized as a clean empty result — every
+        candidate carries ``score_unassigned: true`` and the error is named.
+        """
+        if not self.dropped and self.error is None:
+            return None
+        d: dict[str, Any] = {
+            "threshold": self.threshold,
+            "scores": [score.to_dict() for score in self.scores],
+            "dropped": len(self.dropped),
+            "dropped_findings": [entry.to_dict() for entry in self.dropped],
+            "score_unassigned": any(score.score_unassigned for score in self.scores),
+        }
+        if self.error is not None:
+            d["error"] = self.error
+        return d
+
+
+def validated_reflection_threshold(value: Any) -> int:
+    """*value* as a threshold integer, or the default with a warning.
+
+    Integer-token semantics (GR-212 R11): booleans, floats, strings and
+    out-of-range values fall back to :data:`DEFAULT_FINDING_THRESHOLD` — the
+    filter is never widened by bad config. Public so the judge wiring can pass
+    a raw config value through one validated seam.
+    """
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not REFLECTION_SCORE_MIN <= value <= REFLECTION_SCORE_MAX
+    ):
+        logger.warning(
+            "reflection_threshold_invalid: %r is not an integer in [%d, %d] — using %d",
+            value,
+            REFLECTION_SCORE_MIN,
+            REFLECTION_SCORE_MAX,
+            DEFAULT_FINDING_THRESHOLD,
+        )
+        return DEFAULT_FINDING_THRESHOLD
+    return value
+
+
+REFLECTION_SCORING_SYSTEM_PROMPT = """\
+You are an independent reflection scorer auditing another reviewer's candidate findings before they are written into a verdict. For EACH candidate finding, assign ONE integer score from 0-10 and nothing else — you are a filter, not a second reviewer: never add, remove, or rewrite findings.
+
+## YOUR INPUT
+
+You receive the diff under review and the candidate findings (each with an index, a severity, a file:line, a detection rule, a detail and a category). That is all. You do not receive or see the task's acceptance criteria, and you must not guess at them.
+
+## SCORE EACH CANDIDATE (0-10)
+
+- 10 = the claimed defect is real in this diff and the cited evidence shows exactly what the detection names.
+- 7-9 = real and evidenced, with a minor overreach in wording.
+- 4-6 = partially checkable: the code shape may be there, but the citation does not prove the claim.
+- 0-3 = the claim contradicts the diff, cites a line that is not in it, or cannot be evidenced at all.
+
+A score of 0 says "do not keep this"; a high score is only justified by what the diff actually shows.
+
+## OUTPUT FORMAT
+
+When done, output EXACTLY this JSON with no surrounding text, no markdown fences:
+
+{"scores":[{"index":0,"score":8,"reason":"one line: what you checked"},{"index":1,"score":2,"reason":"the cited line is not in this diff"}],"summary":"<one sentence>"}
+
+Rules:
+- Exactly one score entry per candidate finding, keyed by its given "index"; never add, remove or rewrite a finding.
+- "score" MUST be a JSON integer from 0-10 — never a float, a numeric string or a boolean.
+- A candidate you cannot assess scores 0 — you may NOT skip an entry or leave it unscored.
+- Per-category score caps are applied deterministically AFTER your reply; do not attempt to pre-apply them.
+- NEVER invent scores, findings or files beyond the candidates given."""
+
+
+def _bounded_reflection_diff(diff_text: str) -> str:
+    """*diff_text* capped at :data:`REFLECTION_DIFF_CHAR_CAP`, truncation noted."""
+    if len(diff_text) <= REFLECTION_DIFF_CHAR_CAP:
+        return diff_text
+    note = f"\n... [diff truncated at {REFLECTION_DIFF_CHAR_CAP} chars]"
+    return diff_text[: REFLECTION_DIFF_CHAR_CAP - len(note)] + note
+
+
+class ReflectionScorer:
+    """GR-212: one independent 0-10 score per candidate finding, capped in code.
+
+    The scorer never sees the task's acceptance criteria (no parameter exists
+    for them), never receives the generator's conversation, and never adds or
+    rewrites findings. Every request is a fresh two-message call. Caps and the
+    keep/drop threshold are applied in Python after parsing — a model reply of
+    10 for a capped category is stored as the cap.
+    """
+
+    def __init__(
+        self,
+        llm: Any,
+        workdir: str,
+        threshold: int = DEFAULT_FINDING_THRESHOLD,
+    ) -> None:
+        self.llm = llm
+        self.workdir = workdir
+        self.threshold = validated_reflection_threshold(threshold)
+
+    # ── Prompt assembly ──────────────────────────────────────────────────
+
+    def _system_prompt(self) -> str:
+        return REFLECTION_SCORING_SYSTEM_PROMPT
+
+    def _build_user_prompt(self, findings: Sequence[SecondPassFinding], diff_text: str) -> str:
+        """The scoring request: diff first, then one JSON candidate per index."""
+        candidates = [
+            {
+                "index": index,
+                "severity": finding.severity,
+                "file": finding.file,
+                "line": finding.line,
+                "detection": finding.detection,
+                "detail": finding.detail,
+                "category": normalize_reflection_category(finding.category),
+            }
+            for index, finding in enumerate(findings)
+        ]
+        return (
+            "## DIFF UNDER REVIEW\n\n"
+            f"{_bounded_reflection_diff(diff_text)}\n\n"
+            "## CANDIDATE FINDINGS TO SCORE\n\n"
+            f"{json.dumps(candidates, ensure_ascii=False)}\n\n"
+            "Score each candidate per your instructions and output the JSON scores."
+        )
+
+    # ── Parsing ──────────────────────────────────────────────────────────
+
+    def _parse_scores(self, content: str) -> tuple[dict[int, Any] | None, set[int], str | None]:
+        """(index → raw entry, duplicated indexes, error reason).
+
+        ``_extract_json_object`` consumes exactly one JSON value, so trailing
+        commentary cannot poison the parse. Entries whose index is not a plain
+        non-negative integer are skipped; a duplicate index is recorded so the
+        candidate it names is DROPPED rather than resolved by last-write-wins.
+        """
+        data = _extract_json_object(content)
+        if data is None:
+            return None, set(), f"no parseable JSON object in reply: {content[:200]!r}"
+        rows = data.get("scores")
+        if not isinstance(rows, list):
+            return None, set(), "reply carries no 'scores' list"
+        by_index: dict[int, Any] = {}
+        duplicates: set[int] = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            index = row.get("index")
+            if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+                continue
+            if index in by_index:
+                duplicates.add(index)
+                continue
+            by_index[index] = row
+        return by_index, duplicates, None
+
+    # ── The pass itself ──────────────────────────────────────────────────
+
+    def score(
+        self, findings: Sequence[SecondPassFinding], diff_text: str
+    ) -> ReflectionScoringResult:
+        """Score *findings* against *diff_text*; keep what clears the threshold.
+
+        Fail-closed everywhere: an LLM failure, an unparseable reply, a missing
+        or malformed score, or a duplicated index leaves the affected
+        candidate(s) ``score_unassigned`` and dropped — never promoted, never
+        raising out of the judge run. Ordering is preserved in ``scores``,
+        ``kept`` and ``dropped``.
+        """
+        result = ReflectionScoringResult(threshold=self.threshold)
+        ordered = list(findings)
+        if not ordered:
+            return result  # nothing to score — no LLM call, no record (R26)
+        messages = [
+            {"role": "system", "content": self._system_prompt()},
+            {"role": "user", "content": self._build_user_prompt(ordered, diff_text)},
+        ]
+        try:
+            response = self.llm.chat(messages, max_tokens=4096)
+        except Exception as e:
+            logger.warning(
+                "Reflection scoring LLM call failed: %s — dropping %d finding(s) fail-closed",
+                e,
+                len(ordered),
+            )
+            result.error = f"reflection LLM call failed: {e}"
+            for index, finding in enumerate(ordered):
+                self._record_unassigned(result, index, finding, f"reflection LLM call failed: {e}")
+            return result
+        content = getattr(response, "content", "") or ""
+        by_index, duplicates, parse_error = self._parse_scores(content)
+        if by_index is None:
+            logger.warning(
+                "Reflection scoring reply unparseable — dropping %d finding(s) fail-closed",
+                len(ordered),
+            )
+            result.error = f"unparseable reflection reply: {parse_error}"
+            for index, finding in enumerate(ordered):
+                self._record_unassigned(result, index, finding, str(parse_error))
+            return result
+        for index, finding in enumerate(ordered):
+            category = normalize_reflection_category(finding.category)
+            cap = reflection_category_cap(category)
+            if index in duplicates:
+                self._record_unassigned(
+                    result,
+                    index,
+                    finding,
+                    f"duplicate score entry for finding {index}",
+                    category,
+                    cap,
+                )
+                continue
+            raw = by_index.get(index)
+            if raw is None:
+                self._record_unassigned(
+                    result,
+                    index,
+                    finding,
+                    f"reflection returned no score for finding {index}",
+                    category,
+                    cap,
+                )
+                continue
+            parsed, why = reflection_score_from_dict(raw)
+            if parsed is None:
+                self._record_unassigned(
+                    result,
+                    index,
+                    finding,
+                    f"unusable reflection score for finding {index}: {why}",
+                    category,
+                    cap,
+                )
+                continue
+            capped, cap_reason = clamp_reflection_score(parsed.raw_score, category)
+            assert capped is not None  # parsed.raw_score already validated
+            reason = parsed.reason
+            if cap_reason is not None:
+                reason = f"{reason} — {cap_reason}" if reason else cap_reason
+            elif capped < parsed.raw_score:
+                note = f"category cap applied ({category}: raw {parsed.raw_score} -> {capped})"
+                reason = f"{reason} — {note}" if reason else note
+            result.scores.append(
+                ReflectionFindingScore(
+                    index=index,
+                    score=capped,
+                    raw_score=parsed.raw_score,
+                    cap=cap,
+                    category=category,
+                    reason=reason,
+                )
+            )
+            if capped >= self.threshold:
+                result.kept.append(finding)
+                continue
+            drop_reason = f"score {capped} below threshold {self.threshold}"
+            if cap_reason is not None:
+                drop_reason += f" ({cap_reason})"
+            result.dropped.append(DroppedFinding(index=index, finding=finding, reason=drop_reason))
+        for dropped in result.dropped:
+            logger.warning(
+                "Reflection scoring dropped finding %d: %s", dropped.index, dropped.reason
+            )
+        return result
+
+    @staticmethod
+    def _record_unassigned(
+        result: ReflectionScoringResult,
+        index: int,
+        finding: SecondPassFinding,
+        reason: str,
+        category: str | None = None,
+        cap: int | None = None,
+    ) -> None:
+        """Record a candidate as unassigned + dropped (never keepable)."""
+        category = category or normalize_reflection_category(finding.category)
+        cap = reflection_category_cap(category) if cap is None else cap
+        result.scores.append(
+            ReflectionFindingScore(
+                index=index,
+                score=0,
+                raw_score=0,
+                cap=cap,
+                category=category,
+                reason=reason,
+                score_unassigned=True,
+            )
+        )
+        result.dropped.append(
+            DroppedFinding(index=index, finding=finding, reason=f"score unassigned: {reason}")
+        )
+
+
+# ── Aggregate rubric scoring (per-category caps) ─────────────────────────────
+
+
+@dataclass(frozen=True)
+class ReflectionCategoryScore:
+    """One category's capped contribution to a reflection aggregate.
+
+    ``raw_score`` is the positive content the reflection earned in this
+    category; ``score`` is that value after the declared cap. ``hard_zero``
+    marks a category whose cap is 0 — a single violation in it forces the
+    category to 0 regardless of other positives.
+    """
+
+    category: str
+    raw_score: int
+    score: int
+    cap: int
+    hard_zero: bool = False
+    violations: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "category": self.category,
+            "raw_score": self.raw_score,
+            "score": self.score,
+            "cap": self.cap,
+            "hard_zero": self.hard_zero,
+            "violations": self.violations,
+        }
+
+
+@dataclass(frozen=True)
+class ReflectionAggregateScore:
+    """The rubric sum: ``score`` can never exceed ``max_score`` (sum of caps)."""
+
+    categories: tuple[ReflectionCategoryScore, ...]
+    score: int
+    max_score: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "categories": [entry.to_dict() for entry in self.categories],
+            "score": self.score,
+            "max_score": self.max_score,
+        }
+
+
+def _non_negative_int(value: Any, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{what} {value!r} is not a non-negative integer")
+    return value
+
+
+def score_reflection_category(
+    category: str, raw_score: Any, violations: int = 0
+) -> ReflectionCategoryScore:
+    """Score one category's reflection content under its declared cap.
+
+    A hard-zero category scores 0 whenever it is present at all (and always
+    when ``violations`` > 0) — other positives cannot lift it. Every other
+    category scores ``min(raw_score, cap)``. Deterministic: the table is the
+    only input that can change a cap.
+    """
+    raw = _non_negative_int(raw_score, "raw_score")
+    _non_negative_int(violations, "violations")
+    key = normalize_reflection_category(category)
+    cap = reflection_category_cap(key)
+    hard_zero = cap == 0
+    score = 0 if hard_zero else min(raw, cap)
+    return ReflectionCategoryScore(
+        category=key,
+        raw_score=raw,
+        score=score,
+        cap=cap,
+        hard_zero=hard_zero,
+        violations=violations,
+    )
+
+
+def aggregate_reflection_scores(
+    category_scores: Mapping[str, int],
+    violations: Mapping[str, int] | None = None,
+) -> ReflectionAggregateScore:
+    """Sum per-category reflection scores under the declared caps.
+
+    ``category_scores`` maps a category to the positive score its reflection
+    content earned; ``violations`` maps a category to the number of rubric
+    violations observed. Category spellings are normalized, so
+    ``"error_handling"`` and ``"Error Handling"`` are one entry (their content
+    is summed). Each entry is capped individually and then summed, therefore
+    ``aggregate.score <= aggregate.max_score`` is structural, not a promise:
+    no amount of strong content can push a capped category past its cap, and a
+    hard-zero category contributes exactly 0. Category order follows
+    first-appearance order in ``category_scores``.
+    """
+    merged: dict[str, list[int]] = {}
+    for name, raw in category_scores.items():
+        key = normalize_reflection_category(name)
+        raw_value = _non_negative_int(raw, f"category {key!r} raw_score")
+        bucket = merged.setdefault(key, [0, 0])
+        bucket[0] += raw_value
+    for name, count in (violations or {}).items():
+        key = normalize_reflection_category(name)
+        merged.setdefault(key, [0, 0])[1] += _non_negative_int(
+            count, f"category {key!r} violations"
+        )
+    categories = tuple(
+        score_reflection_category(key, raw, violation_count)
+        for key, (raw, violation_count) in merged.items()
+    )
+    return ReflectionAggregateScore(
+        categories=categories,
+        score=sum(entry.score for entry in categories),
+        max_score=sum(entry.cap for entry in categories),
+    )
