@@ -1,0 +1,78 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-05-19-35-52",
+  "project": "gitreins",
+  "created_at_utc": "2026-12-05T19:35:52Z",
+  "base_ref": "github/main",
+  "base_sha": "cbdd6994",
+  "wave_budget": 12,
+  "wave_size_declared": 2,
+  "worker_seat": {
+    "requested_model": "morph-kimik31",
+    "requested_provider": "morph",
+    "actual_model": "deepseek-flash",
+    "actual_provider": "deepseek",
+    "lane_switch_reason": "morph-kimik31@morph resolves to a synthetic/hf:zai-org/GLM-5.3-Flash seat, which answered HTTP 429 'exceeded your subscription rate limits' (agent.log 14:45:42 for session local-04e8067); the task's own one-token probes on that lane returned no LANE_OK and fell back to openai-codex. Qualifying rate-limited failure, so the lane was switched per dispatch doctrine. deepseek-flash@deepseek probe: 'LANE_OK' RC=0, agent.log 'API call #1: model=deepseek-flash provider=deepseek' for session local-5bf81a63, no Fallback line."
+  },
+  "rows": [
+    {
+      "id": "GR-200",
+      "priority": "P3",
+      "action": "dispatch",
+      "worktree": "/home/kara/worktrees/gitreins-GR-200",
+      "branch": "wt/GR-200",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-GR-200.md",
+      "files_seam": ["engine/worktree_manager.py", "engine/worktree_fleet.py", "engine/worktree_disposable.py"],
+      "base": "cbdd6994 (ff-only advanced from 39a7ec86 this tick; .venv present)",
+      "lifecycle": "existing task in .gitreins/tasks.yaml (id GR-200), started this tick"
+    },
+    {
+      "id": "JVIEW-008",
+      "priority": "P3",
+      "action": "dispatch",
+      "worktree": "/home/kara/worktrees/gitreins-JVIEW-008",
+      "branch": "wt/JVIEW-008",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-16-36-30/brief-JVIEW-008.md",
+      "files_seam": ["gitreins/serve.py (viewer markup/CSS)", "tests/test_serve.py"],
+      "base": "cbdd6994 (ff-only advanced from 39a7ec86 this tick; .venv present)",
+      "lifecycle": "existing task in .gitreins/tasks.yaml (id JVIEW-008), started this tick"
+    }
+  ],
+  "resumed_from_crashed_wave": {
+    "wave": "gitreins-foreman-2026-12-05-16-36-30",
+    "reason": "clause 15: previous tick parked seven rows after 9 consecutive session.create/session.resume refusals; two workers had already committed before the wedge",
+    "rows": [
+      {"id": "GR-197", "worktree": "/home/kara/worktrees/gitreins-GR-197-2", "branch": "wt/GR-197-2", "tip": "cfb46bd4", "state": "COMMITTED (clean tree), 1 commit ahead of main, 10 files; foreman lands it this tick (merge + gate + judge)"},
+      {"id": "GR-204", "worktree": "/home/kara/worktrees/gitreins-GR-204", "branch": "wt/GR-204", "tip": "37c900cb", "state": "COMMITTED (clean tree), 1 commit ahead of main, 7 files; foreman lands it this tick (merge + gate + judge)"}
+    ]
+  },
+  "not_in_wave": [
+    {"id": "GR-216", "reason": "engine/persist.py + engine/judge.py seam owned by resumed GR-197 this wave"},
+    {"id": "GR-182", "reason": "engine/persist.py + engine/judge.py seam owned by resumed GR-197 this wave"},
+    {"id": "GR-208", "reason": "engine/persist.py seam owned by resumed GR-197 this wave"},
+    {"id": "GR-203", "reason": "engine/persist.py reconcile seam owned by resumed GR-197 this wave"},
+    {"id": "GR-236", "reason": "engine/judge.py seam owned by resumed GR-197 this wave"},
+    {"id": "GR-210-R2", "reason": "engine/persist.py + gitreins/serve.py seams both in flight (GR-197 resume, JVIEW-008 dispatch); ready next wave"},
+    {"id": "PERF-4", "reason": "same gitreins/serve.py seam as JVIEW-008"}
+  ],
+  "independence_proof": "Both dispatched rows have empty depends_on (boardctl ready --json) and disjoint file seams (engine/worktree_* vs gitreins/serve.py). Each runs in its own git worktree cut from cbdd6994, so they are independent by construction. The two resumed rows are already committed and are landed serially by the foreman, gating each merge.",
+  "canonical_residue_policy": "canonical checkout porcelain at tick start: only untracked .vfs/.dirty (6-byte generated marker written 14:35 by the post-commit hilo hook, not gitignored; same class as .vfs/graph/.symbols_cache.json). Stale REBASE_HEAD (content 73490517, mtime 13:46:55; rebase finished 13:49:40 per reflog; op dirs absent; two later commits pushed) recorded as stale, left untouched. No live foreign writer: the two gitreins_mcp/server.py processes are the stable MCP bridge observers.",
+  "workers_dispatched": 2,
+  "outcomes": {
+    "dispatched": {
+      "GR-200": "REFUSED at dispatch plane: 'Gateway did not answer session.create' (worker log /home/kara/.hermes/cache/scratch/gitreins-f1205/worker-GR-200.log). Seat deepseek-flash@deepseek verified live by LANE_OK probe. Worktree advanced to cbdd6994 with .venv; lifecycle started; row pending with foreman note.",
+      "JVIEW-008": "REFUSED at dispatch plane: same session.create wedge (worker log worker-JVIEW-008.log). Worktree advanced to cbdd6994 with .venv; lifecycle started; row pending with foreman note."
+    },
+    "resumed_and_landed": {
+      "GR-197": {"merge": "e72f599a", "product_commit": "cfb46bd4", "conflicts": "README.md + CONTRIBUTING.md test counts only (re-derived 4229/146 at that step)", "focused": "119 passed (test_gr197_proof_artifacts, test_persist, test_mcp_verdict_persistence)", "full_suite": "4212 passed, 17 skipped (RC=0)", "judge": "PENDING — see judge_stand_down"},
+      "GR-204": {"merge": "dfb858ac", "product_commit": "37c900cb", "conflicts": "engine/judge.py dataclass anchor — resolved additively (proof_outputs + verdict_contract both kept)", "focused": "153 passed (test_verdict_contract, test_config_schema, test_judge)", "full_suite": "4231 passed, 17 skipped (RC=0)", "docs_drift": "check_docs_drift.py OK (4248/147)", "judge": "PENDING — see judge_stand_down"}
+    },
+    "judge_stand_down": "A foreign sibling session launched `gitreins judge INT-CI-020` (pid 426468, cwd /home/kara/gitreins, parent = the gateway) ~1 min after this tick's own `gitreins judge GR-197` started. Judge serialization law forbids two concurrent judges in one checkout, so this tick KILLED ITS OWN judge (no run directory was minted) and yields the plane. GR-197 and GR-204 stay pending with their merges pushed; the next tick runs judge -> boardctl close -> task complete on a free plane.",
+    "pushed": "github main cbdd6994..dfb858ac (parity 0 after fetch)",
+    "ci": "github/main last 4 runs all success; no new CI row filed"
+  },
+  "residue_receipt": {
+    "untracked": ".vfs/.dirty (6 B, mtime 14:35 local, generated by the post-commit hilo hook; .vfs is not tracked and only graph/edges.jsonl is in the index) — preserved, not deleted",
+    "stale_marker": "REBASE_HEAD content 73490517, mtime 13:46:55; reflog shows rebase (continue)+(finish) at 13:49:40 followed by two later pushed commits; rebase-merge/rebase-apply/sequencer all absent; no live writer — classified STALE, left in place",
+    "observers": "2x gitreins_mcp/server.py (pid 2323455, 2323897) hold the checkout as stable MCP bridge processes with no board/Git write evidence — observers, not writers"
+  }
+}
