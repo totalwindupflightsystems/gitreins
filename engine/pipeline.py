@@ -1074,6 +1074,13 @@ def _record_runtime_skips(stage: StageResult) -> None:
     # timeout lane above: the step's own data field, never a parse of its
     # captured output. Idempotent with the lanes above via the same
     # already-found/already-recorded checks.
+    # DF-GITREINS-POC-105: the marker has a second producer — the
+    # runner-missing branch of :meth:`_run_script_step` stamps it too, so a
+    # judged PASS whose tests step never ran for lack of pytest cannot
+    # serialize the declared ``coverage: secrets+lint+tests`` unqualified.
+    # Reading one machine key for both producers keeps the reason verbatim
+    # from each step's own ``skip_reason`` (a runner fix line vs. a
+    # contention note) instead of inventing a classification here.
     for step in stage.steps:
         if step.id in stage.skipped_steps or step.id in [sid for sid, _ in found]:
             continue
@@ -1713,6 +1720,26 @@ class Pipeline:
                     passed = True
                     data["skipped"] = True
                     data["skip_reason"] = runner_missing
+                    # DF-GITREINS-POC-105: a skip that graded NOTHING must be
+                    # machine-readable, not only console-readable. The
+                    # ``skipped_tests`` marker is the key
+                    # ``_record_runtime_skips`` folds (INT-FLAKE-6 introduced
+                    # it for the contention lane); stamped here it makes
+                    # stages.tier1 carry ``degraded``/``skipped_steps``/
+                    # ``degradation_reason`` for an unresolvable test runner.
+                    # Without it a judged PASS persisted the declared
+                    # ``coverage: secrets+lint+tests`` with no degradation
+                    # marker while the tests gate never ran — the exact
+                    # unqualified-full-coverage claim TRUST-001/POC-16 exists
+                    # to prevent, and the record
+                    # ``worktree_manager._tier1_skipped_steps`` reads.
+                    # Deliberately NOT stamped on the no-tests-collected
+                    # branch above: a repo whose suite genuinely has no tests
+                    # must stay un-degraded (POC-49 — a stage skip there would
+                    # HOLD every merge-back in a test-less repo), whereas a
+                    # runner this machine cannot resolve is an unprovisioned
+                    # environment the verdict has to disclose.
+                    data["skipped_tests"] = True
             # INT-FLAKE-6: a tier1 tests step whose pytest failure carries NO
             # recognized classification (unknown kind — typically truncated or
             # interleaved output under heavy load) is recorded as

@@ -2096,6 +2096,136 @@ class TestPytestRunnerMissingSkip:
         assert step.data["pytest_outcome"]["kind"] in ("failed", "maxfail")
 
 
+# ── DF-GITREINS-POC-105: a skipped tests lane degrades the tier-1 record ─────
+
+
+class TestRunnerMissingSkipDegradesTier1Stage:
+    """A tier-1 tests step that graded NOTHING must not serialize full coverage.
+
+    DF-GITREINS-POC-105 (dogfood tick 2026-11-30-22-01-19): in a fresh consumer
+    repo whose configured interpreter had no pytest, `gitreins task complete`
+    printed the honest `~ tests: skipped (...)` line but persisted
+    `stages.tier1.coverage: secrets+lint+tests` with NO `degraded`, NO
+    `skipped_steps` and NO `degradation_reason`. A JSON reader — the only
+    consumer of the coverage contract (TRUST-001 / POC-16) — saw a full tier-1
+    pass while the tests gate never ran, and
+    ``worktree_manager._tier1_skipped_steps`` (the record a merge-back refuses)
+    could not see the skip either. `_run_script_step` recorded the skip only in
+    the human ``skipped``/``skip_reason`` fields, which `_record_runtime_skips`
+    never reads.
+
+    Pinned here through `Pipeline.run` — the same path `task complete` takes,
+    whose ``stages`` dict is persisted verbatim into verdict.json
+    (engine/persist.py:1278) — NOT a hand-built helper string: the
+    runner-missing skip folds into ``degraded``/``skipped_steps``/
+    ``degradation_reason``; the negative control (pytest installed, suite
+    passing) keeps the un-degraded historical shape; and the failure direction
+    is untouched (a genuinely failing suite still FAILS the stage).
+    """
+
+    def _config(self, run: str) -> dict:
+        return {
+            "pipeline": {
+                "stages": [
+                    {
+                        "id": "tier1",
+                        "parallel": True,
+                        "on": ["pre-eval"],
+                        # The marker the default plan declares — the string the
+                        # bug let a skipped gate claim unqualified.
+                        "coverage": "secrets+lint+tests",
+                        "steps": [{"id": "tests", "type": "script", "run": run}],
+                    }
+                ]
+            }
+        }
+
+    def _run(self, tmp_workdir: str, run: str) -> dict:
+        return Pipeline(self._config(run), str(tmp_workdir)).run(
+            {"id": "DF-GITREINS-POC-105", "title": "t", "criteria": []},
+            trigger="pre-eval",
+        )
+
+    def test_missing_runner_degrades_the_persisted_stage(self, tmp_workdir: str) -> None:
+        """AC1: skipped-for-missing-runner → degraded=true + skipped_steps=[tests]."""
+        # The real shape POC-51 pinned: a pinned `.venv` that was never created
+        # → shell 127 → the guard's own runner-missing classifier fires.
+        result = self._run(tmp_workdir, ".venv/bin/python -m pytest -x --tb=short")
+
+        assert result["passed"] is True
+        tier1 = result["stages"]["tier1"]
+        tests_step = tier1["steps"][0]
+        # The step itself still names the runner and the fix (nothing hidden).
+        assert tests_step["passed"] is True
+        assert tests_step["data"]["skipped"] is True
+        assert ".venv/bin/python" in tests_step["data"]["skip_reason"]
+        assert "uv sync" in tests_step["data"]["skip_reason"]
+        # AC1: the persisted stage record discloses the degradation BESIDE the
+        # declared coverage instead of claiming all three gates ran.
+        assert tier1["coverage"] == "secrets+lint+tests"
+        assert tier1["degraded"] is True
+        assert "tests" in tier1["skipped_steps"]
+        assert "tests" in tier1["degradation_reason"]
+        assert ".venv/bin/python" in tier1["degradation_reason"]
+        # The machine seam: the step-data key `_record_runtime_skips` folds
+        # (the human `skipped`/`skip_reason` fields alone are what the bug left
+        # in place — console-only, invisible to a JSON reader).
+        assert tests_step["data"]["skipped_tests"] is True
+        # The console register stays the DEGRADED one — never a ✓.
+        assert "~ tests: skipped" in tier1["summary"]
+        # And the merge-back record refuses exactly like a lint sentinel would.
+        from engine.worktree_manager import _tier1_skipped_steps
+
+        assert _tier1_skipped_steps({"stages": {"tier1": tier1}}) == ["tests"]
+
+    def test_pytest_installed_keeps_the_undegraded_full_coverage_shape(
+        self, tmp_workdir: str
+    ) -> None:
+        """AC2 control: a real passing suite → no degradation keys at all."""
+        Path(tmp_workdir, "test_poc105_ok.py").write_text("def test_ok():\n    assert 1 + 1 == 2\n")
+        result = self._run(
+            tmp_workdir,
+            f"{shlex.quote(sys.executable)} -m pytest -q -p no:cacheprovider test_poc105_ok.py",
+        )
+
+        tier1 = result["stages"]["tier1"]
+        tests_step = tier1["steps"][0]
+        assert result["passed"] is True
+        assert tests_step["passed"] is True
+        # Neither skip marker exists on a suite that actually ran.
+        assert "skipped" not in tests_step["data"]
+        assert "skipped_tests" not in tests_step["data"]
+        # The historical shape: coverage declared, no degradation keys.
+        assert tier1["coverage"] == "secrets+lint+tests"
+        assert "degraded" not in tier1
+        assert "skipped_steps" not in tier1
+        assert "degradation_reason" not in tier1
+        assert "✓ tests" in tier1["summary"]
+
+    def test_real_failing_test_still_fails_the_stage(self, tmp_workdir: str) -> None:
+        """AC3: the real failure direction is untouched — a red suite is a FAIL."""
+        Path(tmp_workdir, "test_poc105_boom.py").write_text(
+            "def test_boom():\n    assert 1 + 1 == 3\n"
+        )
+        result = self._run(
+            tmp_workdir,
+            f"{shlex.quote(sys.executable)} -m pytest -q -p no:cacheprovider test_poc105_boom.py",
+        )
+
+        tier1 = result["stages"]["tier1"]
+        tests_step = tier1["steps"][0]
+        assert result["passed"] is False
+        assert tier1["passed"] is False
+        assert tier1["any_failed"] is True
+        assert tests_step["passed"] is False
+        assert "skipped" not in tests_step["data"]
+        assert "skipped_tests" not in tests_step["data"]
+        # A FAIL is not a degradation — the degradation marker stays absent so
+        # the two registers cannot be confused.
+        assert "degraded" not in tier1
+        assert "✗ tests" in tier1["summary"]
+
+
 # ── INT-FLAKE-6: the contention-degraded PASS records skipped_tests ──────────
 
 
