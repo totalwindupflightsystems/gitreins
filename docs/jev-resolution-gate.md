@@ -150,6 +150,13 @@ includes independent false-premise fixtures for the exact Go and Rust guard-engi
 3. **Egress:** the bundle leaves the host for OpenRouter → TypeSafe. Anything assembled is
    third-party-bound; respect the existing secret-scanning posture (never bundle `.env`, keys, or
    anything the secrets guard would block). Add an explicit exclusion filter.
+   The filter also refuses paths the repository does not own as source: a path git ignores
+   (`git check-ignore` semantics) and a path under a build-output directory (`build/**`,
+   `dist/**`) are never seeds, `related` paths, `understand` blocks or bounded reads. Measured
+   cause (DF-GITREINS-RES-1-R2): a local build left `build/lib/**` copies beside the real
+   modules, the graph index ranked them, and one preflight record claimed 6 of its 11 manifest
+   slots from copies HEAD does not contain. Findings must cite the real source, never its
+   build copy — so the exclusion is structural, not a scoring preference.
 4. **Calibration drifts between Jev builds** — log the returned model id with every verdict.
 5. **This is a signal, not a gate** — `RESOLVED` may skip *dispatch*, but it must never be the sole
    authority for a merge/commit. Same doctrine as the injection guard's "routing signal" rule.
