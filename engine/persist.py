@@ -1523,7 +1523,10 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
     # in the persistence path.
     from engine.quality_metrics import attach_review_quality, collect_changed_files
 
-    attach_review_quality(verdict_data, changed_files=collect_changed_files(workdir))
+    changed_files = collect_changed_files(workdir)
+    if changed_files:
+        verdict_data["changed_files"] = changed_files
+    attach_review_quality(verdict_data, changed_files=changed_files)
 
     return verdict_data
 
