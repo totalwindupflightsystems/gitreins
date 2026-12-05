@@ -1,0 +1,54 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-05-05-20-38",
+  "created_at_utc": "2026-12-05T05:45:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "0f434e8132642511ece152b2731221c7e48c5ea2",
+  "wave_budget": 12,
+  "wave_size_declared": 3,
+  "workers_dispatched": 0,
+  "worker_seat": {
+    "requested_model": "morph-kimik31",
+    "requested_provider": "morph",
+    "actual_model": "pending seat probe",
+    "actual_provider": "pending seat probe"
+  },
+  "rows": [
+    {
+      "id": "DF-GITREINS-POC-105",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-POC-105",
+      "branch": "wt/DF-GITREINS-POC-105",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-DF-GITREINS-POC-105.md",
+      "lifecycle": "in_progress (pre-existing task restarted this tick)",
+      "files_seam": ["engine/pipeline.py", "tests/test_pipeline.py", "tests/test_guard_manager.py"],
+      "status": "dispatch_pending"
+    },
+    {
+      "id": "JVIEW-010",
+      "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-JVIEW-010",
+      "branch": "wt/JVIEW-010",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-JVIEW-010.md",
+      "lifecycle": "in_progress (pre-existing task restarted this tick)",
+      "files_seam": ["gitreins/serve.py", "docs/judgment-viewer.md", "tests/test_serve.py"],
+      "status": "dispatch_pending",
+      "carry_over": "worktree has uncommitted serve.py implementation from a prior attempt; preserve and finish"
+    },
+    {
+      "id": "DF-GITREINS-MCP-1",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-MCP-1",
+      "branch": "wt/DF-GITREINS-MCP-1",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-DF-GITREINS-MCP-1.md",
+      "lifecycle": "in_progress (pre-existing task restarted this tick)",
+      "files_seam": ["gitreins_mcp/server.py", "docs/mcp-api.md", "tests/test_mcp_server.py"],
+      "status": "dispatch_pending",
+      "carry_over": "commit 466b5c56 already present after rebase; verify/fix rather than restart"
+    }
+  ],
+  "independence_proof": "All three rows have empty depends_on. They touch disjoint seams: tier-1 pipeline stage disclosure, judgment-viewer stats/census, and MCP protocol dispatch. No row depends on another ready row in this tick.",
+  "canonical_residue_policy": "Board in_progress updates and this manifest are the only canonical writes before dispatch; they are committed as bookkeeping so the control checkout stays clean for lifecycle/guard/merge operations.",
+  "dispatch_policy": "Wave mandatory: 3 independent ready rows, wave_budget 12. One worker per row, each in its own worktree, worker lane morph-kimik31@morph.",
+  "ci": "green at tick start: last 5 main runs all conclusion=success"
+}
