@@ -44,6 +44,21 @@ from gitreins_mcp.server import (
 CI_GENEROUS_ASYNC_SECONDS = 3.0
 
 
+@pytest.fixture(autouse=True)
+def _strip_gitreins_llm_env(monkeypatch):
+    """Keep these tests hermetic against a harness-provided GITREINS_LLM_* env.
+
+    A judge/tier-1 harness exports GITREINS_LLM_BASE_URL/_MODEL/_PROVIDER/
+    _API_KEY for its own evaluator; nested evaluators spun up inside these
+    tests (task.complete background workers, judge.evaluate wait paths) then
+    make REAL calls to that endpoint — observed as 401s inside guard runs
+    (DF-GITREINS-MCP-2 rework 2). The tests must grade the repo's guards
+    block, not whatever lane the harness happened to export.
+    """
+    for key in [k for k in os.environ if k.startswith("GITREINS_LLM_")]:
+        monkeypatch.delenv(key, raising=False)
+
+
 @pytest.fixture
 def mcp_server(tmp_workdir: str) -> GitReinsMCPServer:
     """Create an MCP server pointed at a temp git repo."""
@@ -4186,8 +4201,14 @@ def _seed_python_marker(workdir: str) -> None:
         f.write('[project]\nname = "mcp2-probe"\nversion = "0.1.0"\n')
 
 
-def _poll_mcp_job(server: GitReinsMCPServer, job_id: str, deadline: float = 30.0) -> dict[str, Any]:
-    """Poll judge.status until the job is terminal (or fail on the deadline)."""
+def _poll_mcp_job(server: GitReinsMCPServer, job_id: str, deadline: float = 90.0) -> dict[str, Any]:
+    """Poll judge.status until the job is terminal (or fail on the deadline).
+
+    90s: the polled job runs a nested tier-1 grading; under the repo's xdist
+    addopts (-n 4) that grading competes for CPU and can exceed 30s —
+    observed 3/3 under judge tier-1 runs (runs 769c36d6/b86c1361) while
+    passing solo. 90s stays under the repo's 120s pytest-timeout cap.
+    """
     end = time.monotonic() + deadline
     last = None
     while time.monotonic() < end:
