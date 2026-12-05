@@ -544,8 +544,12 @@ def is_build_output_path(path: str) -> bool:
     components are checked (never the file name, so ``engine/build.py`` stays
     eligible), and the comparison is case-insensitive for checkouts written on a
     case-insensitive filesystem. This is the structural half of the
-    build-output exclusion: it holds when git is unavailable, when the path is
-    tracked-but-generated, and in the hermetic test fixtures.
+    build-output exclusion: on its own it is only the FLOOR — when git can
+    answer for the workdir, :func:`_git_check_ignore_state` outranks it, so a
+    TRACKED file under ``build/`` or ``dist/`` is never dropped (the tier-2
+    finding on cdb06aaf: ``src/build/compiler.py`` in the index was dropped
+    from seeds and manifest). The structural rule stands alone exactly when
+    git is unavailable — no repository, no binary, or a probe timeout.
     """
     cleaned = path.strip().strip("'\"")
     if not cleaned:
@@ -554,25 +558,20 @@ def is_build_output_path(path: str) -> bool:
     return any(part in _BUILD_OUTPUT_DIR_PARTS for part in parts[:-1])
 
 
-def is_git_ignored_path(path: str, *, workdir: str = ".") -> bool:
-    """True when git would ignore *path* in *workdir* (``git check-ignore`` semantics).
+def _git_check_ignore_state(path: str, *, workdir: str = ".") -> str:
+    """Tri-state ``git check-ignore`` for *path* in *workdir*.
 
-    This is the authority for "is this file source the repository owns?" — the
-    measured defect was a manifest half-full of ``build/lib/**`` copies that
-    ``.gitignore`` already excluded, so no consumer could ever see them as HEAD
-    content. Anything git cannot answer (no repository, no git binary, a
-    timeout, a malformed path) is NOT an exclusion here: the structural
-    :func:`is_build_output_path` check still applies, and this filter must never
-    drop real source because a probe failed.
-
-    ``git check-ignore`` consults the index, so a TRACKED file reports as not
-    ignored even when a pattern matches it. That is deliberate: a tracked file
-    IS source the repository owns, and the build-output rule is what covers the
-    tracked-but-generated case.
+    Returns ``"ignored"`` (git says the path is ignored), ``"not_ignored"``
+    (git answered and the path is not ignored — this includes TRACKED files,
+    because ``git check-ignore`` consults the index), or ``"unknown"`` (no
+    repository, no git binary, a timeout, a malformed path, or any exit code
+    other than 0/1). ``"unknown"`` is never treated as ``"ignored"``: a probe
+    failure must not silently become an exclusion, and it must not silently
+    become an inclusion either — callers decide which floor applies.
     """
     cleaned = path.strip().strip("'\"")
     if not cleaned:
-        return True
+        return "unknown"
     # A ``file.py:120-160`` spec names lines inside a file, not a different file:
     # ask git about the file itself.
     target, _start, _end = _split_file_spec(cleaned)
@@ -584,8 +583,33 @@ def is_git_ignored_path(path: str, *, workdir: str = ".") -> bool:
             timeout=GIT_CHECK_IGNORE_TIMEOUT_S,
         )
     except (OSError, subprocess.SubprocessError):
-        return False
-    return proc.returncode == 0
+        return "unknown"
+    if proc.returncode == 0:
+        return "ignored"
+    if proc.returncode == 1:
+        return "not_ignored"
+    return "unknown"
+
+
+def is_git_ignored_path(path: str, *, workdir: str = ".") -> bool:
+    """True when git would ignore *path* in *workdir* (``git check-ignore`` semantics).
+
+    This is the authority for "is this file source the repository owns?" — the
+    measured defect was a manifest half-full of ``build/lib/**`` copies that
+    ``.gitignore`` already excluded, so no consumer could ever see them as HEAD
+    content. Anything git cannot answer (no repository, no git binary, a
+    timeout, a malformed path) is NOT an exclusion here: the structural
+    :func:`is_build_output_path` check is the floor for exactly that unknown
+    case, and this filter must never drop real source because a probe failed.
+
+    ``git check-ignore`` consults the index, so a TRACKED file reports as not
+    ignored even when a pattern matches it. That is deliberate: a tracked file
+    IS source the repository owns — even when it sits under a build-output
+    directory, the row's FAILIF forbids dropping it, so the caller consults
+    :func:`_git_check_ignore_state` and lets the git answer outrank the
+    structural shape.
+    """
+    return _git_check_ignore_state(path, workdir=workdir) == "ignored"
 
 
 def is_excluded_path_for_surface(
@@ -601,7 +625,13 @@ def is_excluded_path_for_surface(
     order:
 
     * build-output directories (:func:`is_build_output_path`) — ``build/lib/**``
-      copies the repository does not own;
+      copies the repository does not own. The path's shape alone is only the
+      floor: when git answers for the workdir the answer outranks the shape, so
+      a build-output path is excluded here only when git confirms it is ignored
+      or when git cannot answer at all (no repository, no binary, timeout). A
+      TRACKED file under ``build/`` or ``dist/`` is real source and flows
+      through (tier-2 rework on cdb06aaf: ``src/build/compiler.py`` in the
+      index was dropped from seeds and manifest);
     * git-ignored paths (:func:`is_git_ignored_path`) — the repository's own
       statement that a path is not source (DF-GITREINS-RES-1-R2);
     * the operator's ``resolution.egress_exclude`` patterns (JEVRES-006): a
@@ -613,8 +643,14 @@ def is_excluded_path_for_surface(
     if is_excluded_path(path):
         return True
     if is_build_output_path(path):
-        return True
-    if is_git_ignored_path(path, workdir=workdir):
+        state = _git_check_ignore_state(path, workdir=workdir)
+        if state in ("ignored", "unknown"):
+            # Confirmed non-source, or git cannot vouch either way and the
+            # structural shape is all we have: do not bundle build output.
+            return True
+        # state == "not_ignored": git vouches for the path (tracked, or at
+        # least not excluded by .gitignore). Never drop it for its shape.
+    elif is_git_ignored_path(path, workdir=workdir):
         return True
     patterns = (
         egress_exclude
