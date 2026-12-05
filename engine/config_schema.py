@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import dataclasses
 import difflib
+import os
 from typing import Any
 
 import yaml
@@ -469,3 +470,69 @@ def validate_config_file(path: str, *, strict: bool = False) -> list[ConfigIssue
 def format_issues(issues: list[ConfigIssue], *, source: str = "config") -> str:
     """One line per issue, prefixed by the source path."""
     return "\n".join(f"{source}: {issue.render()}" for issue in issues)
+
+
+# ── .gitreins/review.yaml — the GR-219 / GR-204 contract file ────────────────
+# The review contract has its own strict validator (engine.review_contract):
+# unknown keys, wrong types and unsupported effects are already refused there.
+# This adapter is the ONE bridge between that validator and the config-issue
+# vocabulary, so `gitreins config-validate` reports a broken review contract as
+# an ERROR naming the file AND the offending key — instead of the historical
+# silence where a typo in `verdict.criteria[0].blocking` merely meant the
+# verdict contract was never in force.
+_REVIEW_HINTS = {
+    "REVIEW_UNKNOWN_KEY": "this key is ignored; remove it or fix the spelling",
+    "REVIEW_YAML_TYPE": "fix the value type — a contract that does not load denies every run",
+    "REVIEW_UNKNOWN_EFFECT": "effects must be one of: pass, warn, fail",
+    "REVIEW_UNKNOWN_CRITERION": "declare the criterion under verdict.criteria first",
+    "REVIEW_CONFLICT": "remove the duplicate entry; conflicts deny the contract",
+    "REVIEW_YAML_UNPARSEABLE": "fix the YAML syntax — the whole contract is refused",
+    "REVIEW_YAML_DUPLICATE_KEY": "one value per key; a duplicate is refused, not last-wins",
+}
+
+
+def _review_hint(code: str) -> str:
+    return _REVIEW_HINTS.get(code, "fix this key; a broken review contract denies every judged run")
+
+
+def validate_review_contract_text(
+    text: str, *, source: str = ".gitreins/review.yaml"
+) -> list[ConfigIssue]:
+    """Validate one ``.gitreins/review.yaml`` document (GR-219 + GR-204).
+
+    Returns an ERROR ``ConfigIssue`` naming *source* and the offending key when
+    the contract does not load. An empty list means the contract is valid
+    (including an empty document, which the loader treats as "no contract").
+    """
+    from engine.review_contract import ReviewContractError, parse_review_contract
+
+    if not text.strip():
+        return []
+    try:
+        parse_review_contract(text, source_ref="worktree", source_commit="")
+    except ReviewContractError as exc:
+        return [
+            ConfigIssue(
+                ERROR,
+                exc.path or "<root>",
+                f"{source}: {exc.message}",
+                _review_hint(exc.code),
+            )
+        ]
+    return []
+
+
+def validate_review_contract_file(path: str) -> list[ConfigIssue]:
+    """Validate ``path`` when it exists; an absent contract file is not an issue.
+
+    Absence must stay warning-free: no ``.gitreins/review.yaml`` is the
+    supported default and behaves exactly as it did before the file existed.
+    """
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path) as handle:
+            text = handle.read()
+    except OSError as exc:
+        return [ConfigIssue(ERROR, path, f"cannot read: {exc}")]
+    return validate_review_contract_text(text, source=path)

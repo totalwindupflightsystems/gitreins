@@ -44,7 +44,7 @@ There are **26 top-level subcommands**:
 | 18 | `push-check` | Refuse outgoing commit history containing credentials |
 | 19 | `quality-ensure` | Run the repo's quality producer to completion and enforce block-mode (pre-push) |
 | 20 | `fingerprint` | Hash final Git-visible workspace content without mutating the checkout or real index |
-| 21 | `config-validate` | Check `.gitreins/config.yaml` for unknown keys, wrong types and bad values |
+| 21 | `config-validate` | Check `.gitreins/config.yaml` (and `.gitreins/review.yaml` when present) for unknown keys, wrong types and bad values |
 | 22 | `setup` | Guided setup: smart config → hooks → health check that decides done (`--json`, `--with-tools`) |
 | 23 | `disable` | Disarm the managed hooks without removing config or history |
 | 24 | `enable` | Re-arm the hooks `disable` removed |

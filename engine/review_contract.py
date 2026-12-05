@@ -35,6 +35,19 @@ MergeKind = Literal[
     "scalar", "maps", "instructions", "passes", "ignores", "include_paths", "exclude_paths"
 ]
 
+# ── GR-204: declarative verdict contract vocabulary ─────────────────────────
+# A criterion outcome is one of three normalized states. Anything the contract
+# cannot recognise (a missing outcome, "skipped", "not_verifiable", None) is
+# UNMAPPED — a declared, first-class state, never silently a pass or a fail.
+OUTCOME_PASS = "pass"
+OUTCOME_FAIL = "fail"
+OUTCOME_UNMAPPED = "unmapped"
+#: The effects an ``on_pass``/``on_fail``/``on_unmapped`` key may declare. The
+#: set is closed so a typo (``on_fail: fial``) is a load error, not a silently
+#: inert mapping — the same class of lie config-schema validation exists for.
+_ALLOWED_EFFECTS = frozenset({"pass", "fail", "warn"})
+
+
 _REQUIRED_LAYERS: tuple[LayerName, ...] = (
     "defaults",
     "organization",
@@ -254,6 +267,101 @@ class ExplainabilityConfig:
 
 
 @dataclass(frozen=True)
+class CriterionConfig:
+    """One named verdict criterion declared by the repository (GR-204).
+
+    ``id`` is the criterion's stable name and the text the judge's graded items
+    are matched against (``description`` is matched too when present). A
+    ``blocking`` criterion whose outcome is FAIL forces the overall verdict to
+    FAIL; a non-blocking failure is recorded with its declared effect but never
+    fails the gate on its own.
+    """
+
+    id: str
+    description: str = ""
+    blocking: bool = False
+    labels: tuple[str, ...] = ()
+    on_pass: str = "pass"
+    on_fail: str = "fail"
+
+    @property
+    def texts(self) -> tuple[str, ...]:
+        """The strings a graded item may echo for this criterion."""
+        values = [self.id]
+        if self.description and self.description not in values:
+            values.append(self.description)
+        return tuple(values)
+
+
+@dataclass(frozen=True)
+class ReviewerConfig:
+    """A declared reviewer and the criteria it owns (GR-204)."""
+
+    id: str
+    criteria: tuple[str, ...] = ()
+    labels: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VerdictContractConfig:
+    """The ``verdict:`` block: criteria, reviewers and outcome mapping (GR-204).
+
+    Empty (no criteria, no reviewers) is the default and means "no contract":
+    enforcement is a no-op and every existing repository behaves exactly as it
+    did before this block existed.
+    """
+
+    on_pass: str = "pass"
+    on_fail: str = "fail"
+    on_unmapped: str = "warn"
+    criteria: tuple[CriterionConfig, ...] = ()
+    reviewers: tuple[ReviewerConfig, ...] = ()
+
+
+@dataclass(frozen=True)
+class CriterionEffect:
+    """One criterion's outcome and the effect the contract maps it to."""
+
+    criterion_id: str
+    blocking: bool
+    outcome: str
+    effect: str
+    labels: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "criterion": self.criterion_id,
+            "blocking": self.blocking,
+            "outcome": self.outcome,
+            "effect": self.effect,
+            "labels": list(self.labels),
+        }
+
+
+@dataclass(frozen=True)
+class VerdictDecision:
+    """The enforced result of a declared verdict contract."""
+
+    verdict: str
+    effects: tuple[CriterionEffect, ...] = ()
+    blocking_failures: tuple[str, ...] = ()
+    unmapped: tuple[str, ...] = ()
+
+    @property
+    def passed(self) -> bool:
+        return self.verdict == "pass"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "verdict": self.verdict,
+            "passed": self.passed,
+            "blocking_failures": list(self.blocking_failures),
+            "unmapped": list(self.unmapped),
+            "effects": [effect.to_dict() for effect in self.effects],
+        }
+
+
+@dataclass(frozen=True)
 class PathOverlayConfig:
     id: str
     match: Mapping[str, Any] = field(default_factory=dict)
@@ -297,6 +405,7 @@ class ReviewContract:
     gates: GateConfig
     labels: LabelConfig
     explainability: ExplainabilityConfig
+    verdict: VerdictContractConfig = field(default_factory=VerdictContractConfig)
 
 
 @dataclass(frozen=True)
@@ -341,6 +450,7 @@ class ResolvedReviewPolicy:
     normalized_paths_digest: str = ""
     changed_files_digest: str = ""
     diff_digest: str = ""
+    verdict: VerdictContractConfig = field(default_factory=VerdictContractConfig)
 
     @property
     def passed(self) -> bool:
@@ -670,6 +780,135 @@ def _parse_labels(value: Any, path: str) -> LabelConfig:
     )
 
 
+def _parse_effect(value: Any, path: str, default: str) -> str:
+    """Validate one declared verdict effect (GR-204)."""
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise ReviewContractError(
+            "REVIEW_YAML_TYPE", f"{path} must be a string, found {_kind(value)}", path
+        )
+    if value not in _ALLOWED_EFFECTS:
+        allowed = ", ".join(sorted(_ALLOWED_EFFECTS))
+        raise ReviewContractError(
+            "REVIEW_UNKNOWN_EFFECT",
+            f"{path} must be one of: {allowed}; found {value!r}",
+            path,
+        )
+    return value
+
+
+def _parse_verdict(value: Any, path: str) -> VerdictContractConfig:
+    """Parse the GR-204 ``verdict:`` block: criteria, reviewers, outcome mapping."""
+    data = _require_mapping(value, path)
+    _unknown(data, {"on_pass", "on_fail", "on_unmapped", "criteria", "reviewers"}, path)
+    on_pass = _parse_effect(data.get("on_pass"), f"{path}.on_pass", OUTCOME_PASS)
+    on_fail = _parse_effect(data.get("on_fail"), f"{path}.on_fail", OUTCOME_FAIL)
+    on_unmapped = _parse_effect(data.get("on_unmapped"), f"{path}.on_unmapped", "warn")
+
+    criteria_raw = data.get("criteria", [])
+    if not isinstance(criteria_raw, list):
+        raise ReviewContractError(
+            "REVIEW_YAML_TYPE", f"{path}.criteria must be a list", f"{path}.criteria"
+        )
+    criteria: list[CriterionConfig] = []
+    for index, item in enumerate(criteria_raw):
+        item_path = f"{path}.criteria[{index}]"
+        entry = _require_mapping(item, item_path)
+        _unknown(
+            entry,
+            {"id", "description", "blocking", "labels", "on_pass", "on_fail"},
+            item_path,
+        )
+        criterion_id = entry.get("id")
+        if not isinstance(criterion_id, str) or not criterion_id.strip():
+            raise ReviewContractError(
+                "REVIEW_YAML_TYPE",
+                f"{item_path}.id must be a non-empty string",
+                f"{item_path}.id",
+            )
+        description = entry.get("description", "")
+        if not isinstance(description, str):
+            raise ReviewContractError(
+                "REVIEW_YAML_TYPE",
+                f"{item_path}.description must be a string",
+                f"{item_path}.description",
+            )
+        blocking = entry.get("blocking", False)
+        if not isinstance(blocking, bool):
+            raise ReviewContractError(
+                "REVIEW_YAML_TYPE",
+                f"{item_path}.blocking must be a boolean, found {_kind(blocking)}",
+                f"{item_path}.blocking",
+            )
+        labels = _tuple_strings(entry["labels"], f"{item_path}.labels") if "labels" in entry else ()
+        criteria.append(
+            CriterionConfig(
+                id=criterion_id,
+                description=description,
+                blocking=blocking,
+                labels=labels,
+                on_pass=_parse_effect(entry.get("on_pass"), f"{item_path}.on_pass", on_pass),
+                on_fail=_parse_effect(entry.get("on_fail"), f"{item_path}.on_fail", on_fail),
+            )
+        )
+    criterion_ids = [criterion.id for criterion in criteria]
+    if len(criterion_ids) != len(set(criterion_ids)):
+        raise ReviewContractError(
+            "REVIEW_CONFLICT",
+            "duplicate criterion ids are not merge-compatible",
+            f"{path}.criteria",
+        )
+
+    reviewers_raw = data.get("reviewers", [])
+    if not isinstance(reviewers_raw, list):
+        raise ReviewContractError(
+            "REVIEW_YAML_TYPE", f"{path}.reviewers must be a list", f"{path}.reviewers"
+        )
+    declared = set(criterion_ids)
+    reviewers: list[ReviewerConfig] = []
+    for index, item in enumerate(reviewers_raw):
+        item_path = f"{path}.reviewers[{index}]"
+        entry = _require_mapping(item, item_path)
+        _unknown(entry, {"id", "criteria", "labels"}, item_path)
+        reviewer_id = entry.get("id")
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
+            raise ReviewContractError(
+                "REVIEW_YAML_TYPE",
+                f"{item_path}.id must be a non-empty string",
+                f"{item_path}.id",
+            )
+        owned = (
+            _tuple_strings(entry["criteria"], f"{item_path}.criteria")
+            if "criteria" in entry
+            else ()
+        )
+        for owned_index, criterion_id in enumerate(owned):
+            if criterion_id not in declared:
+                raise ReviewContractError(
+                    "REVIEW_UNKNOWN_CRITERION",
+                    f"reviewer {reviewer_id!r} names an undeclared criterion {criterion_id!r}",
+                    f"{item_path}.criteria[{owned_index}]",
+                )
+        labels = _tuple_strings(entry["labels"], f"{item_path}.labels") if "labels" in entry else ()
+        reviewers.append(ReviewerConfig(id=reviewer_id, criteria=owned, labels=labels))
+    reviewer_ids = [reviewer.id for reviewer in reviewers]
+    if len(reviewer_ids) != len(set(reviewer_ids)):
+        raise ReviewContractError(
+            "REVIEW_CONFLICT",
+            "duplicate reviewer ids are not merge-compatible",
+            f"{path}.reviewers",
+        )
+
+    return VerdictContractConfig(
+        on_pass=on_pass,
+        on_fail=on_fail,
+        on_unmapped=on_unmapped,
+        criteria=tuple(criteria),
+        reviewers=tuple(reviewers),
+    )
+
+
 def _parse_overlay(value: Any, index: int) -> PathOverlayConfig:
     path = f"paths.overlays[{index}]"
     data = _require_mapping(value, path)
@@ -764,6 +1003,7 @@ def parse_review_contract(yaml_text: str, *, source_ref: str, source_commit: str
         "gates",
         "labels",
         "explainability",
+        "verdict",
     }
     _unknown(root, allowed, "")
     if "version" not in root:
@@ -981,6 +1221,11 @@ def parse_review_contract(yaml_text: str, *, source_ref: str, source_commit: str
         if isinstance(explain_data.get("dry_run", {}), Mapping)
         else {},
     )
+    verdict = (
+        _parse_verdict(root["verdict"], "verdict")
+        if "verdict" in root
+        else (VerdictContractConfig())
+    )
     return ReviewContract(
         1,
         policy_source,
@@ -993,6 +1238,7 @@ def parse_review_contract(yaml_text: str, *, source_ref: str, source_commit: str
         gates,
         labels,
         explainability,
+        verdict,
     )
 
 
@@ -1014,6 +1260,109 @@ def contract_hash(contract: ReviewContract) -> str:
         _canonical(contract), ensure_ascii=False, sort_keys=True, separators=(",", ":")
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _normalise_text(value: Any) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def normalize_outcome(value: Any) -> str:
+    """Normalize one criterion outcome to pass / fail / unmapped (GR-204).
+
+    Accepts booleans, the verdict gate's status vocabulary (``PASS``,
+    ``FAIL``, ``NOT_VERIFIABLE``, ``UNVERIFIED``) and the common aliases.
+    Everything else — including a missing outcome and ``skipped`` — is
+    ``unmapped``: the contract declares what that means, it is never guessed.
+    """
+    if isinstance(value, bool):
+        return OUTCOME_PASS if value else OUTCOME_FAIL
+    text = _normalise_text(value)
+    if text in {"pass", "passed", "ok", "success", "succeeded", "green"}:
+        return OUTCOME_PASS
+    if text in {"fail", "failed", "failure", "red", "error", "errors"}:
+        return OUTCOME_FAIL
+    return OUTCOME_UNMAPPED
+
+
+def criterion_outcomes_from_coverage(
+    verdict_contract: VerdictContractConfig,
+    *,
+    graded: Sequence[str] = (),
+    failing: Sequence[str] = (),
+    not_verifiable: Sequence[str] = (),
+) -> dict[str, str]:
+    """Map a verdict's graded criteria onto declared criterion outcomes (GR-204).
+
+    ``graded``/``failing``/``not_verifiable`` are the sets
+    ``engine.gate.check_coverage`` reports for the texts the contract declares.
+    A declared criterion with no matching entry is ``unmapped``. This is the
+    one bridge between the gate's coverage vocabulary and the contract's
+    declared outcomes; the judge uses it, tests use it directly.
+    """
+    failed = {_normalise_text(text) for text in failing}
+    human = {_normalise_text(text) for text in not_verifiable}
+    seen = {_normalise_text(text) for text in graded}
+    outcomes: dict[str, str] = {}
+    for criterion in verdict_contract.criteria:
+        texts = {_normalise_text(text) for text in criterion.texts}
+        if texts & failed:
+            outcomes[criterion.id] = OUTCOME_FAIL
+        elif texts & seen:
+            outcomes[criterion.id] = OUTCOME_PASS
+        elif texts & human:
+            outcomes[criterion.id] = OUTCOME_UNMAPPED
+        else:
+            outcomes[criterion.id] = OUTCOME_UNMAPPED
+    return outcomes
+
+
+def enforce_verdict_contract(
+    verdict_contract: VerdictContractConfig, outcomes: Mapping[str, Any]
+) -> VerdictDecision:
+    """Apply a declared verdict contract to criterion outcomes (GR-204).
+
+    Each criterion's outcome (``pass`` / ``fail`` / ``unmapped``, normalized)
+    selects its declared effect: ``on_pass``, ``on_fail`` or the contract-level
+    ``on_unmapped``. The overall verdict is FAIL only when a criterion declared
+    ``blocking: true`` has outcome ``fail`` — a non-blocking failure is
+    recorded with its declared effect but never fails the gate on its own.
+
+    An empty contract (no criteria) returns ``pass`` with no effects: the
+    no-contract path is indistinguishable from today's behaviour.
+    """
+    if not isinstance(outcomes, Mapping):
+        raise ReviewContractError(
+            "REVIEW_YAML_TYPE", "criterion outcomes must be a mapping", "outcomes"
+        )
+    effects: list[CriterionEffect] = []
+    blocking_failures: list[str] = []
+    unmapped: list[str] = []
+    for criterion in verdict_contract.criteria:
+        outcome = normalize_outcome(outcomes.get(criterion.id))
+        if outcome == OUTCOME_PASS:
+            effect = criterion.on_pass
+        elif outcome == OUTCOME_FAIL:
+            effect = criterion.on_fail
+        else:
+            effect = verdict_contract.on_unmapped
+            unmapped.append(criterion.id)
+        if criterion.blocking and outcome == OUTCOME_FAIL:
+            blocking_failures.append(criterion.id)
+        effects.append(
+            CriterionEffect(
+                criterion_id=criterion.id,
+                blocking=criterion.blocking,
+                outcome=outcome,
+                effect=effect,
+                labels=criterion.labels,
+            )
+        )
+    return VerdictDecision(
+        verdict=OUTCOME_FAIL if blocking_failures else OUTCOME_PASS,
+        effects=tuple(effects),
+        blocking_failures=tuple(blocking_failures),
+        unmapped=tuple(unmapped),
+    )
 
 
 def _default_contract() -> ReviewContract:
@@ -1086,7 +1435,20 @@ def load_review_contract(context: ReviewLoadContext) -> LoadedReviewContract:
     try:
         contract = parse_review_contract(text, source_ref=context.base_ref, source_commit=protected)
     except ReviewContractError as exc:
-        return _loaded_denial(context.base_ref, protected, exc.diagnostic())
+        # GR-204: name the FILE as well as the offending key. The diagnostic's
+        # ``path`` stays the key (so machine consumers can still locate it),
+        # and the human-readable message carries both.
+        diagnostic = exc.diagnostic()
+        return _loaded_denial(
+            context.base_ref,
+            protected,
+            ReviewDiagnostic(
+                diagnostic.code,
+                "error",
+                f".gitreins/review.yaml: {diagnostic.message}",
+                diagnostic.path or ".gitreins/review.yaml",
+            ),
+        )
     return LoadedReviewContract(
         contract, context.base_ref, protected, contract_hash(contract), False, ()
     )
@@ -1431,4 +1793,5 @@ def resolve_review_policy(
         normalized_paths_digest=digest(normalized_payload),
         changed_files_digest=digest(changed_payload),
         diff_digest=digest(diff_payload),
+        verdict=contract.verdict,
     )

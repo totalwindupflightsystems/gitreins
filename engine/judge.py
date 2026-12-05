@@ -24,6 +24,8 @@ from engine.pipeline import Pipeline, degradation_warning, load_pipeline_config
 from engine.review_contract import (
     GitPolicySource,
     ReviewLoadContext,
+    criterion_outcomes_from_coverage,
+    enforce_verdict_contract,
     load_review_contract,
     resolve_review_policy,
 )
@@ -167,6 +169,14 @@ class Judge:
             result = self._run_legacy_skip_tier2(task)
         else:
             result = self._run_legacy(task)
+        # GR-204: apply the repository's DECLARED verdict contract, when the
+        # protected-base review contract carries a ``verdict:`` block with
+        # criteria. This is a policy layer over the tier-2 grades: a declared
+        # ``blocking: true`` criterion that FAILED forces the overall verdict
+        # to FAIL; a non-blocking failure keeps its declared effect but never
+        # fails the gate. No block (or no criteria) is a no-op, so every repo
+        # without one behaves exactly as before.
+        self._apply_verdict_contract(task, result)
         # GR-175: stamp the review scope the run judged under — the file
         # scope from the SAME config the evaluator reads (the fallback paths
         # above and the review-contract denial return before this point carry
@@ -209,6 +219,46 @@ class Judge:
                 ReviewLoadContext(Path(self.workdir), base_ref, head_ref, protected, source)
             )
         return resolve_review_policy(loaded, changed_files=changed_files)
+
+    def _apply_verdict_contract(self, task: Task, result: "JudgeResult") -> None:
+        """Enforce the repo's declared verdict contract on a run (GR-204).
+
+        The contract is loaded from the protected base copy of
+        ``.gitreins/review.yaml`` (``resolve_review_policy`` already put it on
+        the task as ``_review_policy``). When it declares no criteria this is a
+        no-op, so a repo without a ``verdict:`` block is untouched.
+
+        Declared criteria are matched against the run's graded items by their
+        id/description text (the same normalized text matching the coverage
+        gate uses). A ``blocking: true`` criterion graded FAIL forces
+        ``result.passed`` to False; non-blocking failures only carry their
+        declared effect. The full decision is attached to
+        ``result.verdict_contract`` so a reader sees every criterion's outcome
+        and mapped effect.
+        """
+        policy = getattr(task, "_review_policy", None)
+        declared = getattr(policy, "verdict", None)
+        if declared is None or not getattr(declared, "criteria", ()):
+            return
+        source = result.tier2 if result.tier2 is not None else result.pipeline_result
+        if not source:
+            return
+        from engine.gate import check_coverage
+
+        texts = [text for criterion in declared.criteria for text in criterion.texts]
+        coverage = check_coverage(source, texts)
+        decision = enforce_verdict_contract(
+            declared,
+            criterion_outcomes_from_coverage(
+                declared,
+                graded=coverage.graded,
+                failing=coverage.failing,
+                not_verifiable=coverage.not_verifiable,
+            ),
+        )
+        result.verdict_contract = decision.to_dict()
+        if not decision.passed:
+            result.passed = False
 
     @staticmethod
     def _review_policy_failure(task: Task, policy: Any) -> "JudgeResult":
@@ -1020,6 +1070,10 @@ class JudgeResult:
         # ``stages.tier2.tool_calls`` by build_verdict_data; absent from every
         # persisted shape otherwise.
         self.tool_calls: dict[str, Any] | None = None
+        # GR-204: the repository's declared verdict contract decision — verdict,
+        # per-criterion outcomes/effects, blocking failures and unmapped arms.
+        # None unless the protected-base review contract declares criteria.
+        self.verdict_contract: dict[str, Any] | None = None
         # GR-175: the review scope this run judged under — ReviewScope.REPO_READ
         # (whole worktree) or ReviewScope.DIFF_ONLY (changed files + mapped
         # tests + common config) — and the file classes that scope left out.
