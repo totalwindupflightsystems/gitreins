@@ -1,0 +1,53 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-05-14-29-13",
+  "created_at_utc": "2026-12-05T14:45:00Z",
+  "project": "gitreins",
+  "base_ref": "github/main",
+  "base_sha": "a10a9ef2",
+  "wave_budget": 12,
+  "wave_size_declared": 3,
+  "workers_dispatched": 3,
+  "worker_seat": {
+    "requested_model": "morph-kimik31",
+    "requested_provider": "morph",
+    "actual_model": "deepseek-flash",
+    "actual_provider": "deepseek",
+    "lane_switch_reason": "morph-kimik31 probe answered from a FALLBACK seat (hf:zai-org/GLM-5.3-Flash synthetic) after HTTP 429 'Ultra daily usage limit ... resets at 00:00 UTC' at 09:31:44 local; qualifying rate-limited failure per dispatch doctrine. deepseek-flash@deepseek probe: API call #1 model=deepseek-flash provider=deepseek, no fallback line, LANE_OK."
+  },
+  "rows": [
+    {
+      "id": "DF-GITREINS-POC-105",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-POC-105",
+      "branch": "wt/DF-GITREINS-POC-105",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-DF-GITREINS-POC-105.md",
+      "lifecycle": "created + started 2026-12-05 (fresh; prior tick's start was rolled back)",
+      "files_seam": ["engine/pipeline.py", "tests/test_pipeline.py", "tests/test_guard_manager.py"],
+      "base": "a10a9ef2 (ff-only advanced from 0f434e81, zero prior commits)"
+    },
+    {
+      "id": "DF-GITREINS-MCP-2",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-MCP-2",
+      "branch": "wt/DF-GITREINS-MCP-2",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-14-29-13/brief-DF-GITREINS-MCP-2.md",
+      "lifecycle": "created + started 2026-12-05",
+      "files_seam": ["gitreins_mcp/server.py", "engine/judge.py", "docs/mcp-api.md", "tests/test_mcp_server.py", "tests/test_judge.py"],
+      "base": "a10a9ef2 (fresh worktree, venv provisioned)"
+    },
+    {
+      "id": "JVIEW-010",
+      "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-JVIEW-010",
+      "branch": "wt/JVIEW-010",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-05-05-20-38/brief-JVIEW-010.md",
+      "lifecycle": "created + started 2026-12-05 (fresh; prior tick's start was rolled back)",
+      "files_seam": ["gitreins/serve.py", "docs/judgment-viewer.md", "tests/test_serve.py"],
+      "base": "93ab9d80 (inherited uncommitted serve.py residue = partial implementation of this row's goal; brief directs verify-and-finish; foreman rebases at merge)"
+    }
+  ],
+  "independence_proof": "All three rows have empty depends_on. Disjoint seams: tier-1 pipeline stage persistence (engine/pipeline.py), MCP guard-config binding (gitreins_mcp/server.py + engine/judge.py), judgment-viewer stats census (gitreins/serve.py). No row depends on another ready row in this tick.",
+  "foreman_direct_parallel": "RELEASE-031 (P2 chore, host-state pipx engine refresh) runs foreman-direct during the wave; no code change, no worker.",
+  "dispatch_policy": "Wave mandatory: 3 independent ready rows, wave_budget 12. Dispatch plane verified live via one-token probes (chat session.create wedge from 2026-12-01..05 appears recovered; -z probes bind and answer).",
+  "canonical_residue_policy": "Board in_progress updates and this manifest are committed before dispatch; final board corrections and outcomes are committed after the tick."
+}
