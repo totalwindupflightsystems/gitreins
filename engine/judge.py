@@ -262,9 +262,11 @@ class Judge:
         from engine.review_profiles import (
             DEFAULT_REFLECTION_THRESHOLD,
             FindingReflector,
+            ReflectionScorer,
             SecondPassReviewer,
             collect_review_diff,
             diff_scope_files,
+            validated_reflection_threshold,
         )
 
         max_findings = review_cfg.get("max_findings", 10)
@@ -285,16 +287,35 @@ class Judge:
         # true``; with reflection off — or when nothing is dropped — the
         # review block is byte-identical to the pre-GR-180 shape.
         if review_cfg.get("reflection", False) is True:
-            reflector = FindingReflector(
-                self.llm,
-                self.scan_root,
-                threshold=review_cfg.get("reflection_threshold", DEFAULT_REFLECTION_THRESHOLD),
-            )
-            reflection = reflector.reflect(review.findings)
-            review.findings = reflection.kept
-            record = reflection.to_dict()
-            if record is not None:
-                review.reflection = record
+            if "reflection_score_threshold" in review_cfg:
+                # GR-212 scored path: a single 0-10 integer score per finding,
+                # clamped by the category rubric declared in
+                # engine.review_profiles. Selection is by its OWN config key so
+                # the pre-GR-212 float adapter below keeps its exact behaviour
+                # (and its records stay readable) whenever the key is absent.
+                scorer = ReflectionScorer(
+                    self.llm,
+                    self.scan_root,
+                    threshold=validated_reflection_threshold(
+                        review_cfg.get("reflection_score_threshold")
+                    ),
+                )
+                scoring = scorer.score(review.findings, collect_review_diff(self.scan_root))
+                review.findings = scoring.kept
+                record = scoring.to_dict()
+                if record is not None:
+                    review.reflection = record
+            else:
+                reflector = FindingReflector(
+                    self.llm,
+                    self.scan_root,
+                    threshold=review_cfg.get("reflection_threshold", DEFAULT_REFLECTION_THRESHOLD),
+                )
+                reflection = reflector.reflect(review.findings)
+                review.findings = reflection.kept
+                record = reflection.to_dict()
+                if record is not None:
+                    review.reflection = record
         # Ephemeral judges promise a read-only evaluation surface.  They do
         # not persist review state or create the lock sidecar.
         if not self.persist_review_state:

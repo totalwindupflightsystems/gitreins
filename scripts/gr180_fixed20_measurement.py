@@ -325,7 +325,7 @@ CASES: list[dict] = [
         None,
     ),
     # 18 — fabricated with an UNUSABLE score (non-numeric correctness):
-    # per-finding fail-closed drop via reflection_score_from_dict.
+    # per-finding fail-closed drop via legacy_reflection_score_from_dict.
     _case(
         "case-18",
         "fabricated",
