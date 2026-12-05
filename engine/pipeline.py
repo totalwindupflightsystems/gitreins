@@ -94,6 +94,8 @@ MAX_STEP_EVIDENCE_CHARS = _MAX_STEP_EVIDENCE_CHARS
 
 if TYPE_CHECKING:
     from engine.evaluator import VerdictItem
+    from engine.prescreen import TriggeredPass
+    from engine.review_contract import ResolvedReviewPolicy
 
 logger = logging.getLogger("gitreins.pipeline")
 
@@ -1335,6 +1337,19 @@ class Pipeline:
         # the same in-run record as the transcript but keeping the OBSERVED
         # text, so the persister can write it beside the verdict it supports.
         self._last_proof_outputs: dict[str, Any] | None = None
+        self.triggered_passes: list["TriggeredPass"] = []
+
+    def launch_triggered_passes(
+        self,
+        policy: "ResolvedReviewPolicy",
+        changed_paths: list[str],
+        diff_signals: dict[str, list[str]],
+    ) -> list["TriggeredPass"]:
+        """Replace this run's queued pass contracts; no specialist is executed."""
+        from engine.prescreen import select_triggered_passes
+
+        self.triggered_passes = select_triggered_passes(policy, changed_paths, diff_signals)
+        return self.triggered_passes
 
     def run(self, task: dict[str, Any], trigger: str = "pre-eval") -> dict[str, Any]:
         """Run all stages that match the trigger.
