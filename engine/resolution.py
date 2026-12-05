@@ -88,6 +88,8 @@ __all__ = [
     "graph_index_state",
     "is_excluded_path",
     "is_excluded_path_for_surface",
+    "is_build_output_path",
+    "is_git_ignored_path",
     "order_blocks",
     "pack_blocks",
     "parse_answers",
@@ -498,6 +500,21 @@ _EXCLUDED_DIR_PARTS = frozenset(
     {".git", ".venv", "venv", "node_modules", "__pycache__", ".gitreins", "sandbox"}
 )
 
+#: Directory names whose contents are BUILD OUTPUT, never authoring source.
+#: ``build/lib/**`` is the measured case (DF-GITREINS-RES-1-R2): a local
+#: ``python -m build`` / ``pip install`` leaves a full copy of the package under
+#: ``build/lib/``, the graph index ranked those copies beside the files they
+#: shadow, and a preflight record claimed 6 of its 11 manifest slots from them.
+#: ``dist`` is the same class of output. Matched against DIRECTORY components
+#: only, so a module named ``build.py`` (or ``engine/build/``'s siblings) stays
+#: eligible — a file whose *name* looks generated is still source.
+_BUILD_OUTPUT_DIR_PARTS = frozenset({"build", "dist"})
+
+#: Hard cap on one ``git check-ignore`` probe. The filter runs per candidate
+#: path during assembly, so a wedged git must never become the reason a resolve
+#: hangs — the structural build check still holds without it.
+GIT_CHECK_IGNORE_TIMEOUT_S = 10
+
 
 def is_excluded_path(path: str) -> bool:
     """True when *path* must never be bundled (secrets, keys, databases, caches).
@@ -520,6 +537,57 @@ def is_excluded_path(path: str) -> bool:
     return lowered.endswith(_EXCLUDED_SUFFIXES)
 
 
+def is_build_output_path(path: str) -> bool:
+    """True when *path* resolves under a build-output directory.
+
+    Pure and filesystem-free: the decision is the path's own shape. Directory
+    components are checked (never the file name, so ``engine/build.py`` stays
+    eligible), and the comparison is case-insensitive for checkouts written on a
+    case-insensitive filesystem. This is the structural half of the
+    build-output exclusion: it holds when git is unavailable, when the path is
+    tracked-but-generated, and in the hermetic test fixtures.
+    """
+    cleaned = path.strip().strip("'\"")
+    if not cleaned:
+        return True
+    parts = [part for part in re.split(r"[/\\]", cleaned.lower()) if part]
+    return any(part in _BUILD_OUTPUT_DIR_PARTS for part in parts[:-1])
+
+
+def is_git_ignored_path(path: str, *, workdir: str = ".") -> bool:
+    """True when git would ignore *path* in *workdir* (``git check-ignore`` semantics).
+
+    This is the authority for "is this file source the repository owns?" — the
+    measured defect was a manifest half-full of ``build/lib/**`` copies that
+    ``.gitignore`` already excluded, so no consumer could ever see them as HEAD
+    content. Anything git cannot answer (no repository, no git binary, a
+    timeout, a malformed path) is NOT an exclusion here: the structural
+    :func:`is_build_output_path` check still applies, and this filter must never
+    drop real source because a probe failed.
+
+    ``git check-ignore`` consults the index, so a TRACKED file reports as not
+    ignored even when a pattern matches it. That is deliberate: a tracked file
+    IS source the repository owns, and the build-output rule is what covers the
+    tracked-but-generated case.
+    """
+    cleaned = path.strip().strip("'\"")
+    if not cleaned:
+        return True
+    # A ``file.py:120-160`` spec names lines inside a file, not a different file:
+    # ask git about the file itself.
+    target, _start, _end = _split_file_spec(cleaned)
+    try:
+        proc = subprocess.run(
+            ["git", "-C", workdir, "check-ignore", "-q", "--", target],
+            capture_output=True,
+            text=True,
+            timeout=GIT_CHECK_IGNORE_TIMEOUT_S,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
 def is_excluded_path_for_surface(
     path: str,
     *,
@@ -527,16 +595,26 @@ def is_excluded_path_for_surface(
     workdir: str = ".",
     defaults: Any = None,  # noqa: ANN401
 ) -> bool:
-    """:func:`is_excluded_path` PLUS the config's egress exclusion patterns.
+    """:func:`is_excluded_path` PLUS build output, git-ignored paths, and config.
 
-    The built-in filter above is the floor and is never weakened; this adds the
-    operator's ``resolution.egress_exclude`` patterns on top (JEVRES-006): a
-    pattern matches when the path itself or any ``/``-separated part of it
-    matches (``fnmatch`` semantics, case-insensitive), so ``internal`` blocks
-    ``internal/keys.py`` and ``vendor/*`` blocks everything under ``vendor/``.
+    The built-in filter above is the floor and is never weakened; this adds, in
+    order:
+
+    * build-output directories (:func:`is_build_output_path`) — ``build/lib/**``
+      copies the repository does not own;
+    * git-ignored paths (:func:`is_git_ignored_path`) — the repository's own
+      statement that a path is not source (DF-GITREINS-RES-1-R2);
+    * the operator's ``resolution.egress_exclude`` patterns (JEVRES-006): a
+      pattern matches when the path itself or any ``/``-separated part of it
+      matches (``fnmatch`` semantics, case-insensitive), so ``internal`` blocks
+      ``internal/keys.py`` and ``vendor/*`` blocks everything under ``vendor/``.
     A wrong-typed or empty pattern list is ignored — the floor always holds.
     """
     if is_excluded_path(path):
+        return True
+    if is_build_output_path(path):
+        return True
+    if is_git_ignored_path(path, workdir=workdir):
         return True
     patterns = (
         egress_exclude
@@ -1263,7 +1341,13 @@ def assemble_bundle(
             else []
         )
     )
-    trace_seeds = [seed for seed in trace_seeds if not is_excluded_path(seed.file)]
+    trace_seeds = [
+        seed
+        for seed in trace_seeds
+        if not is_excluded_path_for_surface(
+            seed.file, egress_exclude=egress_exclude, workdir=workdir
+        )
+    ]
     if traced and not trace_seeds:
         notes.append("hilo graph search returned no seed (assembly did not use the graph)")
 
