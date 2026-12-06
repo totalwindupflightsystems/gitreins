@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 
@@ -1766,6 +1767,53 @@ def run_viewer_js(script: str, tmp_path: Path, fixture: dict, call: str) -> dict
     )
     assert result.returncode == 0, f"node failed to run the viewer JS:\n{result.stderr}"
     return json.loads(result.stdout)
+
+
+class _ActionParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.actions: list[tuple[str, dict]] = []
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        attributes = dict(attrs)
+        if "data-f" in attributes or "row" in attributes.get("class", "").split():
+            self.actions.append((tag, attributes))
+
+
+def test_keyboard_filter_buttons_and_focus_style(live_server: object) -> None:
+    status, body = get(live_server, "/")
+    assert status == 200
+    page = body.decode("utf-8")
+    parser = _ActionParser()
+    parser.feed(page)
+    assert [attrs["data-f"] for _, attrs in parser.actions] == ["all", "pass", "fail"]
+    assert all(tag == "button" and attrs.get("type") == "button" for tag, attrs in parser.actions)
+    assert [attrs["aria-pressed"] for _, attrs in parser.actions] == ["true", "false", "false"]
+    assert "setAttribute('aria-pressed','true')" in page
+    assert "setAttribute('aria-pressed','false')" in page
+    assert re.search(r":focus-visible[^{}]*\{[^}]*outline:\s*2px\s+solid", page)
+    assert 'id="evlist"' in page and 'id="qalist"' in page
+
+
+def test_keyboard_verdict_rows_render_as_action_buttons(
+    live_server: object, tmp_path: Path
+) -> None:
+    status, body = get(live_server, "/api/verdicts")
+    assert status == 200
+    rows = json_body(body)["verdicts"]
+    assert len(rows) == 2
+    panes = run_viewer_js(
+        viewer_script(live_server),
+        tmp_path,
+        {"rows": rows},
+        "V=FIXTURE.rows;render();process.stdout.write(dumpPanes());",
+    )
+    parser = _ActionParser()
+    parser.feed(panes["list"])
+    assert len(parser.actions) == 2
+    for (tag, attrs), row in zip(parser.actions, rows):
+        assert tag == "button" and attrs.get("type") == "button"
+        assert attrs.get("onclick") == f"show('{row['date']}','{row['hash']}')"
 
 
 _SHOW_CALL = """\
