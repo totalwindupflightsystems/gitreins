@@ -1,0 +1,42 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-06-14-06-20",
+  "composed_at": "2026-12-06T14:10:08Z",
+  "wave_budget": 12,
+  "worker_model": "morph-kimik31",
+  "worker_provider": "morph",
+  "base_ref": "github/main",
+  "base_sha": "dfd394ad12ca32d4cac9419444e7ea72c7e2ce36",
+  "independence": {
+    "depends_on_edges": "none between the three rows (verified from canonical rows: depends_on=null on all)",
+    "seams": "PERF-4-FU: gitreins/serve.py + tests/test_serve.py | JVIEW-009: engine/evidence.py + docs/judgment-viewer.md + tests/test_judgment_viewer_script.py + tests/test_evidence*.py | QA-GITREINS-RELENG-1-R2: no product code, battery on bunker host + .coding-hermes/evidence/ artifacts",
+    "known_conflict_point": "README.md/CONTRIBUTING.md test-count line touched by both code workers (unavoidable: commit gate chains docs-drift). Workers sync counts in THEIR OWN trees; foreman recounts on the merged tree with pytest --collect-only and check_docs_drift.py before the wave-close commit.",
+    "host_resources": "one bunker battery worker (QA row) + two local code workers; no shared local scratch dirs"
+  },
+  "workers": [
+    {
+      "row": "PERF-4-FU",
+      "worktree": "/home/kara/worktrees/gitreins-PERF-4-FU",
+      "branch": "wt/PERF-4-FU",
+      "brief": "/tmp/gitreins-brief-PERF-4-FU-20261206T140608.md",
+      "title": "verdict-history snapshot cache staleness window (same-tick same-size in-place rewrite)"
+    },
+    {
+      "row": "JVIEW-009",
+      "worktree": "/home/kara/worktrees/gitreins-JVIEW-009",
+      "branch": "wt/JVIEW-009",
+      "brief": "/tmp/gitreins-brief-JVIEW-009-20261206T140608.md",
+      "title": "GR-202 evidence artifact mislabeled as the task fix (stamped docs-sync commit shown instead)"
+    },
+    {
+      "row": "QA-GITREINS-RELENG-1-R2",
+      "worktree": "/home/kara/worktrees/gitreins-QA-GITREINS-RELENG-1-R2",
+      "branch": "wt/QA-GITREINS-RELENG-1-R2",
+      "brief": "/tmp/gitreins-brief-QA-GITREINS-RELENG-1-R2-20261206T140608.md",
+      "title": "full QA battery on first qualifying clean bunker host"
+    }
+  ],
+  "merge_plan": "serial merge after all workers exit: rebase each wt branch in its OWN worktree onto then-current github/main, gate each merge (pytest tests/test_serve.py or row-focused set + check_docs_drift.py + collection recount), foreman recounts test counts on merged tree, rebase-then-ff (no merge commits), then canonical gitreins judge per row (ONE at a time), board close order: judge -> boardctl complete --evidence-run-id --commit-hash -> gitreins task complete",
+  "presolve": {
+    "PERF-4-FU": "off-by-one answer 6469 (class go-test-mtime-fingerprint-granularity-false-red) discovered 2026-12-06T14:09Z via /api/v1/problems/discover: metadata-only cache keys (path+size+mtime) are defeated by same-size rewrites with pinned mtime; fold a content digest into the key; hermetic test pins mtime via utime/Chtimes after a same-length rewrite"
+  }
+}
