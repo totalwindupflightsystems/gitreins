@@ -1,0 +1,47 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-06-17-18-21",
+  "created_utc": "2026-12-06T17:40:00Z",
+  "wave_budget": 12,
+  "wave_size": 3,
+  "cos_ruling": "CHANGES (proceed with conditions): (1) OPS-GITREINS-002 gate lifts only if the full scan of the exact ref tip to be pushed is independently verified and no live or prohibited secrets remain reachable; if the ref moves, re-scan changed reachable history before pushing; credential values stay out of the artifact; unresolved candidates keep the gate closed. (2) Cite initiative t_e54ad735 in GR-205 foreman note; cite owning cards for GR-203/OPS-002 after confirming links. (3) Serialize shared README/CONTRIBUTING updates at merge and serialize judge runs.",
+  "workers": [
+    {
+      "row": "GR-205",
+      "lifecycle_task": "GR-205",
+      "worktree": "/home/kara/worktrees/gitreins-GR-205",
+      "branch": "wt/GR-205",
+      "base": "github/main",
+      "base_sha": "4183ce084e733a24e8d8dd1f011681500663c9e4",
+      "brief": "/tmp/gitreins-wave-20261206-171821-GR-205.md",
+      "seat": {"model": "morph-kimik31", "provider": "morph"},
+      "scope": "engine/ tier-2 grading rubric bands + tests/test_judge_tier2_grading.py",
+      "status": "ready"
+    },
+    {
+      "row": "OPS-GITREINS-002",
+      "lifecycle_task": "OPS-GITREINS-002-CLASSIFY",
+      "worktree": "/home/kara/worktrees/gitreins-OPS-GITREINS-002-CLASSIFY",
+      "branch": "wt/OPS-GITREINS-002-CLASSIFY",
+      "base": "github/main",
+      "base_sha": "4183ce084e733a24e8d8dd1f011681500663c9e4",
+      "brief": "/tmp/gitreins-wave-20261206-171821-OPS-CLASSIFY.md",
+      "seat": {"model": "morph-kimik31", "provider": "morph"},
+      "scope": "evidence-only: classify 77 credential candidate pairs + full reachable-blob scan at re-pinned refs/gitreins/history tip; no product code; no push",
+      "status": "ready"
+    },
+    {
+      "row": "GR-203",
+      "lifecycle_task": "GR-203",
+      "worktree": "/home/kara/worktrees/gitreins-GR-203",
+      "branch": "wt/GR-203",
+      "base": "github/main",
+      "base_sha": "4183ce084e733a24e8d8dd1f011681500663c9e4",
+      "brief": "/tmp/gitreins-wave-20261206-171821-GR-203.md",
+      "seat": {"model": "morph-kimik31", "provider": "morph"},
+      "scope": "engine/worktree_manager.py claim-before-write ownership gate + foreign-tree fixture test",
+      "status": "ready"
+    }
+  ],
+  "excluded_rows_reasons": "GR-173: engine/judge.py seam shared with GR-205 + external warpfs/hilo dependency + complexity-4 measurement protocol (serialize next tick). GR-182/199/206/207/208/212/215/217: engine/judge.py seam shared with GR-205 (judge runs are serial). GR-223: independent seam but held to keep serial judge windows inside the tick clock. QA-GITREINS-18/19 + QA-GITREINS-RELENG-1-R2: qa-lane-owned. RELEASE-030/031: releng/foreman-owned evidence rows. INT-STATE-DB-001 + INT-GATEWAY-SECRET-SCOPE-1: owner-gated. SKIPPED-install-bunker-2026-10-09-las-03: remote ops leg on fleet-infra host. OBS-GITREINS-4: fleet-monitor host (monitoring lane). PERF-3-R2-R2: measurement row. GR-188/190/192: large service features, held.",
+  "recovery_note": "Stale zero-diff worktree /home/kara/worktrees/gitreins-GR-203 (from parked wave gitreins-foreman-2026-12-05-16-36-30, 0 commits ahead, clean) was reaped and re-cut at base 4183ce08. Pre-existing lifecycle task GR-203 (created 2026-12-05T16:51, in_progress) is steward-owned by this tick; its thinner criterion is supplemented by foreman-side red-at-parent verification at closeout."
+}

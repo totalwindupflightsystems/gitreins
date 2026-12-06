@@ -1560,3 +1560,6 @@
 {"id":1794171000000000399,"timestamp":"2026-12-06 14:00:12.303804","event_type":"task_created","task_id":"PERF-4-FU","actor":"foreman","detail":"{\"id\":\"PERF-4-FU\",\"status\":\"pending\"}","tick_number":null}
 {"id":1794171000000000400,"timestamp":"2026-12-06 15:00:54.635823","event_type":"task_completed","task_id":"PERF-4-FU","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"54732b7c\"}","tick_number":null}
 {"id":1794171000000000401,"timestamp":"2026-12-06 15:01:06.352914","event_type":"task_completed","task_id":"JVIEW-009","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"439b1ec0\"}","tick_number":null}
+{"id":1794171000000000402,"timestamp":"2026-12-06 17:29:24.278578","event_type":"task_updated","task_id":"GR-205","actor":"foreman","detail":"{\"status\":\"in_progress\"}","tick_number":null}
+{"id":1794171000000000403,"timestamp":"2026-12-06 17:29:24.397822","event_type":"task_updated","task_id":"OPS-GITREINS-002","actor":"foreman","detail":"{\"status\":\"in_progress\"}","tick_number":null}
+{"id":1794171000000000404,"timestamp":"2026-12-06 17:29:24.526278","event_type":"task_updated","task_id":"GR-203","actor":"foreman","detail":"{\"status\":\"in_progress\"}","tick_number":null}
