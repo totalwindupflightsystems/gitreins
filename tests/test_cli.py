@@ -34,6 +34,78 @@ from engine.judge import Judge
 from collections.abc import Callable, Collection
 
 
+def test_explain_config_preview(monkeypatch, capsys):
+    """CLI exposes the same protected contract hash as the policy resolver."""
+    from engine.review_contract import GitPolicySource, ReviewLoadContext, load_review_contract
+    from gitreins import cli
+
+    root = Path(REPO_ROOT)
+    source = GitPolicySource(root)
+    expected = load_review_contract(ReviewLoadContext(root, "HEAD", "HEAD", "HEAD", source))
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(sys, "argv", ["gitreins", "judge", "--explain", "--base", "HEAD"])
+    cli.main()
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["config_hash"] == expected.config_hash
+    assert preview["review_policy"]["layers"]
+    assert "matched_globs" in preview["review_policy"]
+    assert "instructions" in preview["review_policy"]
+    assert preview["model"] and preview["provider"]
+    gates = preview["gate_evaluations"]
+    assert gates[0]["id"] == "review_policy"
+    assert gates[0]["status"] == "pass"
+    assert all(gate["reason"] for gate in gates)
+    steps = [
+        step["id"]
+        for stage in preview["pipeline"]["stages"]
+        for step in (stage.get("steps") or [stage])
+    ]
+    assert [gate["id"] for gate in gates if "stage" in gate] == steps
+    assert all(gate["status"] in {"skip", "unknown"} for gate in gates if "stage" in gate)
+
+
+def test_explain_config_no_provider_calls(monkeypatch, capsys):
+    """Exercise the real CLI in-process so the provider tripwires apply."""
+    from engine.llm import LLMClient
+    from gitreins import cli
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("provider or judge called")
+
+    for method in ("chat", "_chat_openai", "_chat_anthropic", "verify_probe", "validate_lane"):
+        monkeypatch.setattr(LLMClient, method, forbidden)
+    monkeypatch.setattr(Judge, "evaluate_task", forbidden)
+    monkeypatch.chdir(REPO_ROOT)
+    monkeypatch.setattr(sys, "argv", ["gitreins", "judge", "--explain", "--base", "HEAD"])
+    assert cli.main() is None
+    assert json.loads(capsys.readouterr().out)["config_hash"]
+
+
+def test_explain_config_gate_conditions(monkeypatch):
+    from engine import explain
+
+    monkeypatch.setattr(
+        explain,
+        "load_pipeline_config",
+        lambda _: {
+            "pipeline": {
+                "stages": [
+                    {"id": "active", "steps": [{"id": "lint"}, {"id": "tests"}]},
+                    {"id": "disabled", "condition": "false", "steps": [{"id": "secret"}]},
+                    {"id": "later", "condition": "stage.active.passed", "type": "ai_eval"},
+                    {"id": "commit-only", "on": ["pre-commit"], "type": "script"},
+                ]
+            }
+        },
+    )
+    preview = explain.explain_config(REPO_ROOT, "HEAD")
+    gates = {entry["id"]: entry for entry in preview["gate_evaluations"]}
+    assert gates["lint"]["status"] == gates["tests"]["status"] == "unknown"
+    assert gates["secret"]["status"] == gates["commit-only"]["status"] == "skip"
+    assert gates["later"]["status"] == "unknown"
+    assert "prior stage" in gates["later"]["reason"]
+
+
 # Get the path to the cli module
 CLI_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gitreins")
 CLI_SCRIPT = os.path.join(CLI_DIR, "cli.py")

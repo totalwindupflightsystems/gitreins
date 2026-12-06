@@ -3842,6 +3842,13 @@ def _validate_judge_lane_or_exit(llm: LLMClient, *, json_output: bool = False) -
         sys.exit(1)
 
 
+def cmd_explain(args: argparse.Namespace) -> None:
+    """Preview configuration without running the judge."""
+    from engine.explain import explain_config
+
+    print(json.dumps(explain_config(get_workdir(), args.base, args.head), indent=2, default=str))
+
+
 def cmd_judge(args: argparse.Namespace) -> None:
     """Evaluate a task — sync (default), ephemeral, or dispatch a background job.
 
@@ -3854,6 +3861,17 @@ def cmd_judge(args: argparse.Namespace) -> None:
     ``--ephemeral`` (EVID-003) evaluates criteria supplied inline and persists
     nothing at all — see ``_cmd_judge_ephemeral``.
     """
+    if getattr(args, "explain", False):
+        if (
+            getattr(args, "id", None)
+            or getattr(args, "skip_tier2", False)
+            or getattr(args, "ephemeral", False)
+        ):
+            _judge_usage_error(
+                "--explain does not yet support a task ID, --ephemeral, or --skip-tier2"
+            )
+        cmd_explain(args)
+        return
     ephemeral = getattr(args, "ephemeral", False)
     persist_verdict = getattr(args, "persist_verdict", False)
     _judge_validate_flags(args, ephemeral, persist_verdict)
@@ -5621,6 +5639,11 @@ def _add_judge_parser(sub: _SubParsers) -> None:
             "persisted — no task entry, no verdict history, no branch or stash."
         ),
     )
+    judge_p.add_argument(
+        "--explain", action="store_true", help="Preview configuration without running the judge"
+    )
+    judge_p.add_argument("--base", default="origin/main", help="Protected base ref for --explain")
+    judge_p.add_argument("--head", default="HEAD", help="Head ref for --explain")
     # Optional ONLY so `judge --ephemeral --title ...` can name a task that
     # exists nowhere (EVID-003); cmd_judge enforces the requirement for every
     # other mode with argparse's own usage error and exit code 2.
