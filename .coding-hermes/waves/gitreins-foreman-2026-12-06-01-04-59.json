@@ -1,0 +1,66 @@
+{
+  "wave_id": "gitreins-foreman-2026-12-06-01-04-59",
+  "tick": "gitreins-foreman-2026-12-06-01-04-59",
+  "created_utc": "2026-12-06T06:20:00Z",
+  "budget": 12,
+  "size": 4,
+  "worker_model": "morph-kimik31",
+  "worker_provider": "morph",
+  "lane_probe": {
+    "command": "env -u HERMES_SUPERVISED_CHILD hermes -z 'Reply with exactly: LANE_OK' -m morph-kimik31 --provider morph",
+    "attempt1": "EXIT=1 Gateway connection failed; no local fallback (transient, no session.create storage-failure line at probe time)",
+    "attempt2": "EXIT=0 LANE_OK; seat proof: session_model_usage model=morph-kimik31 billing_provider=custom billing_base_url=https://api.morphllm.com/v1 api_call_count=1; agent.log API call #1 model=morph-kimik31 provider=custom, no Fallback activated for that session id"
+  },
+  "base_sha": "de8bef35",
+  "canonical_head_at_composition": "de8bef35",
+  "parity": "0 ahead / 0 behind github/main",
+  "ci_at_composition": "3/3 recent runs success on main (last: de8bef35 harvest commit, 2026-12-06T01:02:49Z)",
+  "workers": [
+    {
+      "row": "GR-236",
+      "title": "fixed prompt-style rule stage: one tier2 stage enforces a FROZEN prompt style/format rule set (first consumer: coding-hermes/skills)",
+      "worktree": "/home/kara/worktrees/gitreins-GR-236-w2",
+      "branch": "wt/GR-236-w2",
+      "base_sha": "de8bef35",
+      "brief": "/tmp/gitreins-brief-GR-236-2026-12-06-01-04-59.md",
+      "lifecycle_task": "GR-236",
+      "seam": "engine tier-2 stages (pipeline.py/security_stages.py pattern) + tests/test_prompt_style_rules.py",
+      "independence": "no depends_on edges; disjoint files from other wave rows"
+    },
+    {
+      "row": "DF-GITREINS-RES-2",
+      "title": "resolve: question-named egress-excluded paths vanish silently",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-2",
+      "branch": "wt/DF-GITREINS-RES-2",
+      "base_sha": "de8bef35",
+      "brief": "/tmp/gitreins-brief-DF-GITREINS-RES-2-2026-12-06-01-04-59.md",
+      "lifecycle_task": "DF-GITREINS-RES-2",
+      "seam": "engine/resolution.py + resolve verdict builders (CLI+MCP) + docs/mcp-api.md, docs/jev-resolution-gate.md + tests/test_resolution_egress_disclosure.py",
+      "independence": "no depends_on edges; disjoint files from other wave rows"
+    },
+    {
+      "row": "DF-GITREINS-POC-57-R2",
+      "title": "serve header counts vs PASS/FAIL tabs disagree silently (resolution records)",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-POC-57-R2",
+      "branch": "wt/DF-GITREINS-POC-57-R2",
+      "base_sha": "de8bef35",
+      "brief": "/tmp/gitreins-brief-DF-GITREINS-POC-57-R2-2026-12-06-01-04-59.md",
+      "lifecycle_task": "DF-GITREINS-POC-57-R2",
+      "seam": "gitreins/serve.py header/tab rendering + tests/test_serve.py regression node",
+      "independence": "no depends_on edges; disjoint files from other wave rows"
+    },
+    {
+      "row": "DF-GITREINS-POC-63-R2-R2",
+      "title": "onboarding install contract still says pre-commit only and exactly eleven exclusions",
+      "worktree": "/home/kara/worktrees/gitreins-POC-63-R2-R2-w2",
+      "branch": "wt/POC-63-R2-R2-w2",
+      "base_sha": "de8bef35",
+      "brief": "/tmp/gitreins-brief-DF-GITREINS-POC-63-R2-R2-2026-12-06-01-04-59.md",
+      "lifecycle_task": "DF-GITREINS-POC-63-R2-R2",
+      "seam": "docs/onboarding.md only",
+      "independence": "no depends_on edges; disjoint files from other wave rows"
+    }
+  ],
+  "merge_plan": "serial rebase-then-ff per branch in its own worktree; full gate on merged tree per merge; single serialized gitreins judge per row (never two concurrent in this checkout); judge -> board close -> lifecycle close order",
+  "residue_note": "stale REBASE_HEAD (73490517) removed at tick start per clause 8; .vfs/.dirty is hilo hook marker, untouched; old zero-ahead branches wt/GR-236 (worktree /home/kara/worktrees/gitreins-GR-236) and wt/DF-GITREINS-POC-63-R2-R2 left for hygiene cron"
+}
