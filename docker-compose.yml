@@ -1,0 +1,21 @@
+services:
+  webhook:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?Set GITHUB_WEBHOOK_SECRET}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:?Set GITHUB_APP_ID}
+      GITHUB_APP_PRIVATE_KEY_PATH: /run/secrets/github-app.pem
+      GITHUB_API_URL: ${GITHUB_API_URL:-https://api.github.com}
+      GITREINS_LLM_API_KEY: ${GITREINS_LLM_API_KEY:?Set GITREINS_LLM_API_KEY}
+      GITREINS_LLM_BASE_URL: ${GITREINS_LLM_BASE_URL:-https://api.deepseek.com/v1}
+      GITREINS_LLM_MODEL: ${GITREINS_LLM_MODEL:-deepseek-v4-flash}
+      GITREINS_LLM_PROVIDER: ${GITREINS_LLM_PROVIDER:-openai}
+    secrets:
+      - source: github_app_private_key
+        target: github-app.pem
+
+secrets:
+  github_app_private_key:
+    file: ${GITHUB_APP_PRIVATE_KEY_FILE:?Set GITHUB_APP_PRIVATE_KEY_FILE}

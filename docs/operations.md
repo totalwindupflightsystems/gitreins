@@ -13,8 +13,9 @@ Two surfaces exist and they are different animals:
 | `gitreins serve` | live judgment browser: an HTTP server over `.gitreins/history/` | long-lived, operator-launched |
 | `gitreins mcp-server` | stdio MCP bridge for an agent harness (no port, no daemon) | lives as long as the harness that spawned it |
 
-Only `serve` is a resident network service. Nothing in this repository starts it
-for you — see *Supervision*.
+The separate GitHub App webhook receiver is also a resident network service;
+see *Hosting the webhook service* below. The judgment viewer remains an
+operator-launched service — see *Supervision*.
 
 ## Seeded-defect canary runner
 
@@ -52,6 +53,49 @@ exit; recall `0.0` is therefore a real result only when at least one verified
 record was judged missed.
 
 Trace: ch:trace row=GR-209-R2 spec=.coding-hermes/board/tasks.jsonl#GR-209 wave=none:serial test=tests/test_canary.py::test_multiple_defects_append_one_record_each doc=docs/operations.md evidence=scripts/canary.py witness=none:worker-local-external-binary-test verdict=none:foreman-judge-after-merge commit=none:foreman-final-sha memory=none:foreman-managed
+
+## Hosting the webhook service
+
+This service is `python -m apps.github_app`, not `gitreins serve` (the
+judgment viewer). It listens on container port 8080. The root
+`docker-compose.yml` publishes it only on host loopback port 8080; place a
+TLS-terminating reverse proxy in front of it for GitHub delivery. The bundled
+WSGI server is single-threaded and has no durable delivery deduplication;
+restarts or multiple replicas can process a delivery again. See
+[the GitHub App guide](../apps/github_app/README.md) for permissions and events.
+
+Configure these environment variables before starting Compose:
+
+| Variable | Purpose |
+|---|---|
+| `GITHUB_WEBHOOK_SECRET` | Required nonempty GitHub webhook HMAC secret. |
+| `GITHUB_APP_ID` | Required GitHub App ID. |
+| `GITHUB_APP_PRIVATE_KEY_FILE` | Required host path of the App PEM file; Compose mounts it at `/run/secrets/github-app.pem` and sets the receiver's required `GITHUB_APP_PRIVATE_KEY_PATH` to that path. |
+| `GITREINS_LLM_API_KEY` | Required by this Compose deployment for the configured LLM provider. |
+| `GITREINS_LLM_BASE_URL` | Optional provider endpoint; defaults to `https://api.deepseek.com/v1`. |
+| `GITREINS_LLM_MODEL` | Optional model; defaults to `deepseek-v4-flash`. |
+| `GITREINS_LLM_PROVIDER` | Optional protocol, `openai` or `anthropic`; Compose defaults to `openai`. Match it to your endpoint. |
+| `GITHUB_API_URL` | Optional GitHub API endpoint, default `https://api.github.com`. |
+
+Inject credentials at runtime from your secret manager or protected environment;
+no secret is baked into the image or compose file. Keep the PEM outside the build
+context and restrict its host permissions. This build uses explicit COPY sources,
+but the repository has no `.dockerignore`: build from a clean checkout without
+credentials or unrelated sensitive files in the build context, especially when
+using a remote Docker builder. Docker administrators can inspect container
+environment variables; use a trusted host and rotate exposed credentials.
+
+```bash
+docker compose build
+docker compose up -d
+# Check logs without printing environment variables:
+docker compose logs webhook
+```
+
+The receiver checks the webhook signature, but does not provide TLS itself.
+Configure your proxy to forward GitHub requests to loopback port 8080 and limit
+access appropriately. A successful process start or CLI version check does not
+prove a GitHub installation or provider credential is usable.
 
 ## Run it: start the judgment viewer
 

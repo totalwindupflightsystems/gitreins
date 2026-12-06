@@ -3,8 +3,10 @@ import hashlib
 import hmac
 import io
 import json
+from pathlib import Path
 
 import pytest
+import yaml
 
 from apps.github_app.service import (
     GitHubAppWSGI,
@@ -15,6 +17,26 @@ from apps.github_app.service import (
     ReviewSummary,
     WebhookService,
 )
+
+
+def assert_container_deployment_targets_webhook_and_requires_runtime_secrets():
+    root = Path(__file__).resolve().parents[1]
+    compose = yaml.safe_load((root / "docker-compose.yml").read_text())
+    webhook = compose["services"]["webhook"]
+    environment = webhook["environment"]
+    assert webhook["build"] == "."
+    assert webhook["ports"] == ["127.0.0.1:8080:8080"]
+    assert environment["GITHUB_WEBHOOK_SECRET"].startswith("${GITHUB_WEBHOOK_SECRET:?")
+    assert environment["GITHUB_APP_ID"].startswith("${GITHUB_APP_ID:?")
+    assert environment["GITREINS_LLM_API_KEY"].startswith("${GITREINS_LLM_API_KEY:?")
+    assert environment["GITHUB_APP_PRIVATE_KEY_PATH"] == "/run/secrets/github-app.pem"
+    assert compose["secrets"]["github_app_private_key"]["file"].startswith(
+        "${GITHUB_APP_PRIVATE_KEY_FILE:?"
+    )
+    dockerfile = (root / "Dockerfile").read_text()
+    assert 'CMD ["python", "-m", "apps.github_app"]' in dockerfile
+    assert "pip install --no-cache-dir ." in dockerfile
+    assert "COPY apps/github_app/*.py ./apps/github_app/" in dockerfile
 
 
 class Clock:
@@ -177,6 +199,7 @@ class TestWebhookService:
         assert github.checks[0][1:3] == ("abc123", "success")
 
     def test_wsgi_header_mapping_reaches_service(self) -> None:
+        assert_container_deployment_targets_webhook_and_requires_runtime_secrets()
         service, github, _, core = make_service()
         body = json.dumps(payload()).encode()
         status: list[str] = []
