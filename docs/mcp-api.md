@@ -490,6 +490,10 @@ context-saving primitive: an agent asks the repo instead of reading it (spec:
 truncated, source, lines}], "model", "input_tokens", "tokens_estimated",
 "cost_usd", "abstain_reason", "exit_code", ...}`.
 
+`named_excluded_paths`, when present, is a list of question-named paths excluded
+by the egress policy. It is omitted when none are detected; excluded contents are
+not included in the evidence. The verdict band itself is unchanged.
+
 `verdict` bands in code (thresholds are engine config, not the model): **RESOLVED**
 (≥ 0.85 — the evidence is sufficient), **REVIEW** (0.50–0.85 — a human or the full
 judge looks), **UNRESOLVED** (< 0.50 — `missing_kind` names what is absent), and

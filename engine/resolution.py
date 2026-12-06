@@ -2034,6 +2034,7 @@ class ResolutionVerdict:
     seeds: list[TraceSeed] = field(default_factory=list)
     dependency_paths: dict[str, list[str]] = field(default_factory=dict)
     named_paths_missing: list[str] = field(default_factory=list)
+    named_excluded_paths: list[str] = field(default_factory=list)
     abstain_reason: str | None = None
     abstain_detail: str | None = None
     attempts: list[str] = field(default_factory=list)
@@ -2071,7 +2072,7 @@ class ResolutionVerdict:
         return _REASON_ACTIONS.get(self.abstain_reason)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "question": self.question,
             "verdict": self.verdict,
             "probability": self.probability,
@@ -2104,6 +2105,39 @@ class ResolutionVerdict:
             "exit_code": self.exit_code,
             "notes": list(self.notes),
         }
+        if self.named_excluded_paths:
+            result["named_excluded_paths"] = list(self.named_excluded_paths)
+        return result
+
+
+def disclose_named_exclusions(
+    verdict: ResolutionVerdict,
+    *,
+    workdir: str,
+    defaults: Any = None,  # noqa: ANN401
+) -> None:
+    """Disclose named local paths omitted by the surface's egress policy.
+
+    Candidates are path-shaped tokens or existing files, not arbitrary prose.
+    No file contents are read; even a nonexistent named path can be disclosed.
+    """
+    candidates = re.findall(r"(?<![\w./-])/?[\w.-]+(?:/[\w.-]+)*", verdict.question)
+    paths = set()
+    for candidate in candidates:
+        candidate = candidate.rstrip(".,")
+        if not candidate or candidate in (".", ".."):
+            continue
+        path = Path(workdir) / candidate
+        try:
+            policy_path = os.path.relpath(path, workdir) if path.is_absolute() else candidate
+            looks_like_path = "/" in candidate or "." in candidate or path.is_file()
+            if looks_like_path and is_excluded_path_for_surface(
+                policy_path, workdir=workdir, defaults=defaults
+            ):
+                paths.add(candidate)
+        except (OSError, ValueError):
+            continue
+    verdict.named_excluded_paths = sorted(paths)
 
 
 def reconcile_manifest(

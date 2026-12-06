@@ -4786,6 +4786,7 @@ def cmd_resolve(args: argparse.Namespace) -> None:
     """
     from engine.persist import persist_resolution
     from engine.resolution import (
+        disclose_named_exclusions,
         resolution_config,
         resolve,
         surface_enabled,
@@ -4806,6 +4807,7 @@ def cmd_resolve(args: argparse.Namespace) -> None:
                 f"resolution.enabled.cli is false (or absent) in {workdir}/.gitreins/config.yaml"
             ),
         )
+        disclose_named_exclusions(verdict, workdir=workdir, defaults=cfg)
         if args.json:
             print(verdict_json(verdict))
         else:
@@ -4821,6 +4823,8 @@ def cmd_resolve(args: argparse.Namespace) -> None:
         resolved_at=cfg.resolution_resolved_at,
         review_at=cfg.resolution_review_at,
     )
+
+    disclose_named_exclusions(verdict, workdir=workdir, defaults=cfg)
 
     # DF-GITREINS-POC-36: file the decision in the same history store the judge
     # writes to, through the SHARED helper (never a CLI-local writer). A real
@@ -4855,6 +4859,8 @@ def _print_resolve_verdict(verdict: ResolutionVerdict) -> None:
         print(f"Verdict:  {verdict.verdict}  (probability {probability})")
         missing = verdict.missing_kind or "none"
         print(f"Missing:  {missing}")
+    if verdict.named_excluded_paths:
+        print("Excluded: " + ", ".join(verdict.named_excluded_paths) + " (egress policy)")
     if verdict.model:
         print(f"Model:    {verdict.model}")
     if verdict.manifest:
