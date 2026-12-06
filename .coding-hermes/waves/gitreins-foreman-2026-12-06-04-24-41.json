@@ -1,0 +1,74 @@
+{
+  "wave_id": "gitreins-foreman-2026-12-06-04-24-41",
+  "tick": "gitreins-foreman-2026-12-06-04-24-41",
+  "created_utc": "2026-12-06T05:05:00Z",
+  "budget": 12,
+  "size": 3,
+  "worker_model": "morph-kimik31",
+  "worker_provider": "morph",
+  "lane_probe": {
+    "command": "env -u HERMES_SUPERVISED_CHILD hermes -z 'Reply with exactly: LANE_OK' -m morph-kimik31 --provider morph",
+    "result": "LANE_OK exit=0; seat-verified: session local-a55b9d6fd2324003b36308c8edc0097fc00d4bb593a004814112535eb339db62 cwd=/home/kara/gitreins, session_model_usage model=morph-kimik31 billing_provider=custom, agent.log 'API call #1: model=morph-kimik31 provider=custom' with NO 'Fallback activated' line for that session id. Morph seat genuinely served (unlike tick 16-36-30 where LANE_OK came from the fallback chain).",
+    "concurrency_note": "Sibling logsey worker also seated on morph-kimik31 at tick start; briefs kept ~3-4KB and launches staggered 75s to stay under morph per-minute uncached-token caps (24290/min per tick 02-34-21 429 evidence)."
+  },
+  "base_ref": "github/main",
+  "base_sha": "7e73ee73",
+  "canonical_head_at_composition": "7e73ee73",
+  "parity": "0 ahead / 0 behind github/main (fetched at composition)",
+  "dispatch_policy": "3 workers, one per row, each in its own registered worktree with provisioned venv; staggered launches; seat verification per worker from session_model_usage at +60s; merge serially rebase-then-ff; full gate per merge; one serialized gitreins judge per row (judge -> board close -> lifecycle close order); task complete refuses merge commits (empty diff-tree) so rebase-then-ff only",
+  "workers": [
+    {
+      "row": "GR-216",
+      "title": "Deterministic ungraded risk rows: sensitive-path and blast-radius flags",
+      "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-GR-216",
+      "branch": "wt/GR-216",
+      "worktree_state": "reused 16-36-30 worktree, clean, rebased ff to 7e73ee73, .venv present",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-06-04-24-41/brief-GR-216.md",
+      "lifecycle_task": "GR-216 (exists in project .gitreins/tasks.yaml, in_progress, created 2026-12-05T16:51Z, criteria match brief)",
+      "seam": "engine/persist.py + new engine/risk_rows.py (optional) + tests/test_risk_rows.py",
+      "independence": "no depends_on edges; disjoint files from the other two rows"
+    },
+    {
+      "row": "JVIEW-008",
+      "title": "Judgment browser primary actions keyboard-accessible",
+      "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-JVIEW-008",
+      "branch": "wt/JVIEW-008",
+      "worktree_state": "reused 16-36-30 worktree, clean, rebased ff to 7e73ee73, .venv present",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-06-04-24-41/brief-JVIEW-008.md",
+      "lifecycle_task": "JVIEW-008 (exists in project .gitreins/tasks.yaml, in_progress, created 2026-12-05T16:51Z, criteria match brief)",
+      "seam": "gitreins/serve.py (UI markup/CSS/JS) + tests/test_serve.py",
+      "independence": "no depends_on edges; disjoint files from the other two rows"
+    },
+    {
+      "row": "DF-GITREINS-RES-3",
+      "title": "Persisted resolution record keeps dispatch decision on evidence-floor demotions",
+      "priority": "P3",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-3",
+      "branch": "wt/DF-GITREINS-RES-3",
+      "worktree_state": "fresh cut at 7e73ee73 via worktree.sh --base github/main, clean, .venv provisioned this tick (uv venv + UV_LINK_MODE=copy install -e '.[dev]')",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-06-04-24-41/brief-DF-GITREINS-RES-3.md",
+      "lifecycle_task": "DF-GITREINS-RES-3 (created + started this tick in project store; FAILIF/PROOF composed per criteria.enforce=refuse)",
+      "seam": "engine/resolution.py + report path + tests/test_resolution_demotion_decision.py",
+      "independence": "no depends_on edges; disjoint files from the other two rows"
+    }
+  ],
+  "recovery_rows": [
+    {
+      "row": "GR-212",
+      "title": "Reflection scoring with category score caps and hard-0 categories",
+      "finding": "Worktree /home/kara/worktrees/gitreins-GR-212 held a FULL staged uncommitted implementation (engine/judge.py +41, engine/review_profiles.py +686, tests/test_gr212_reflection_scoring.py 701 lines, docs count syncs) from tick gitreins-foreman-2026-12-05-16-36-30 worker session local-9d311887 (deepseek-flash seat, 97 API calls, 16:53-17:19Z Dec 5). Committed it as 634ea31a, then discovered main ALREADY carries the substance: commit f2912a4e (2026-12-05 12:26-05, 'feat: reflection scoring with deterministic category caps and hard-zero categories. Addresses GR-212.') landed by a sibling tick minutes after that worker staged — engine/review_profiles.py and the test file are IDENTICAL between 634ea31a and main; main's judge.py integration is richer (+78 lines). Merging the stale variant would have REGRESSED main's judge.py; the rebase of wt/GR-212 onto main correctly collapsed to main.",
+      "resolution": "GR-212 closes on the LANDED implementation (f2912a4e, ancestor of 7e73ee73): verify ACs on main (category_cap grep in engine/ = 4 >= 1; reflection tests green), judge at integrated tip, close with inherited-implementation disclosure. No merge, no worker dispatch.",
+      "residue": "git reset --hard in the GR-212 worktree was consent-BLOCKED on this unattended surface (did NOT run); the worktree still carries a dirty index holding the stale 634ea31a judge.py checkout (staged, uncommitted, unpushed). Branch wt/GR-212 == main == 7e73ee73; nothing merged from it. Next tick may clean it with git checkout -- . (harmless restore)."
+    }
+  ],
+  "not_in_wave": [
+    "RELEASE-030 (P1): foreman-owned evidence work; this tick progresses it (candidate re-derivation + judge-lane probe) but the AC1 re-judge waits for this wave's settled tip; AC2 dogfood battery owned by the dogfood lane cadence",
+    "GR-195-FU: unlanded worker commit 1cc607b5 held behind OWNER gate (PM extended review to 2026-12-19; 'do not land or re-author on the lane's own authority') — preserved evidence, untouched",
+    "INT-STATE-DB-001 / INT-GATEWAY-SECRET-SCOPE-1 (P1): owner-gated host actions",
+    "GR-200: premise mechanism not found in-repo at the assumed sites (scripts/worktree.sh absent in repo; fleet helper carries no history copy) and its fix would share gitreins/serve.py with JVIEW-008 — dropped from this wave, stays pending for a scoped re-read"
+  ],
+  "merge_plan": "serial rebase-then-ff per branch inside its own worktree; full pytest suite + docs drift on merged canonical tree per merge; single serialized judge per row; board closes carry evidence-run-id + full 40-hex commit",
+  "notes": "3 worker briefs 3.2-4.0KB (morph per-minute cap safety). Lifecycle tasks: GR-216 + JVIEW-008 resumed from 16-36-30 store; DF-GITREINS-RES-3 created fresh."
+}
