@@ -59,6 +59,19 @@ def test_cli_and_mcp_disclose_named_exclusions(surfaces, capsys):
     assert "excluded" in output.lower()
     assert all(path in output for path in expected)
 
+    for question in (
+        'check "private/report.txt" please',
+        "check 'private/report.txt' please",
+        "check a.txt, private/report.txt",
+        "check private/report.txt, a.txt",
+        "check ordinary.py\tprivate/report.txt\nplease",
+    ):
+        args = argparse.Namespace(question=question, budget=None, json=True)
+        with pytest.raises(SystemExit):
+            cli.cmd_resolve(args)
+        assert json.loads(capsys.readouterr().out)["named_excluded_paths"] == ["private/report.txt"]
+        assert surfaces._context_resolve(question)["named_excluded_paths"] == ["private/report.txt"]
+
 
 def test_absolute_and_relative_named_paths(surfaces, tmp_path):
     absolute = str(tmp_path / "private" / "report.txt")
