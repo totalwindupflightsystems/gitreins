@@ -30,6 +30,16 @@ State semantics (deterministic, derived — never stored as truth):
 
 The registry file lives in the canonical main checkout's ``.gitreins/`` so
 every worktree of the same repository reads and writes one truth.
+
+Ownership (GR-203): the manager WRITES only into worktrees it owns — a tree
+at the canonical default path for the record's task id, registered in git
+metadata on the record's branch.  A linked worktree that exists in
+``git worktree list`` but was never registered is FOREIGN: it is classified
+as ``foreign`` in the reconciliation/clean reports and its tree is never
+modified by any lifecycle path.  The same gate refuses a registry record
+whose default-path tree git now reports on another branch (a foreign
+worktree replaced the managed tree) — the tree is preserved and the refusal
+reported rather than reaped through it.
 """
 
 from __future__ import annotations
@@ -371,6 +381,7 @@ class CleanReport(TypedDict):
     kept: list[tuple[str, str]]
     branches_deleted: list[str]
     kept_reasons: dict[str, str]
+    foreign: list[dict[str, str]]
 
 
 def _exclusive_operation(method: _M) -> _M:
@@ -601,6 +612,46 @@ class WorktreeManager:
         records = self.reconcile()
         self.save_reconciled(records)
         return records
+
+    # ── foreign worktrees (GR-203) ──────────────────────────────────
+
+    def foreign_worktrees(
+        self, records: dict[str, WorktreeRecord] | None = None
+    ) -> list[dict[str, str]]:
+        """Enumerate ``git worktree list`` trees no registry entry claims.
+
+        GR-203: the manager WRITES only into worktrees it owns (registry match
+        recorded at creation).  A linked worktree that was never registered is
+        FOREIGN — it is reported here, classified as ``foreign``, and its tree
+        is never modified by any lifecycle path.  The canonical main checkout
+        is not a linked worktree and is never reported.
+        """
+        if records is None:
+            records = self._load_registry()
+        claimed = {str(Path(record.path).resolve()) for record in records.values()}
+        claimed.add(str(self.main_root.resolve()))
+        foreign: list[dict[str, str]] = []
+        for tree_path, meta in sorted(self._git_worktrees().items()):
+            if tree_path in claimed:
+                continue
+            foreign.append(
+                {
+                    "path": tree_path,
+                    "branch": meta.get("branch", ""),
+                    "classification": "foreign",
+                }
+            )
+        return foreign
+
+    def reconcile_report(self) -> dict[str, Any]:
+        """Reconcile the registry plus a foreign-worktree census (GR-203).
+
+        Returns ``{"records": <reconciled registry>, "foreign": [...]}`` where
+        ``foreign`` carries every git worktree no registry entry claims.  The
+        census is classification only — foreign trees are never modified.
+        """
+        records = self.reconcile()
+        return {"records": records, "foreign": self.foreign_worktrees(records)}
 
     # ── create ──────────────────────────────────────────────────────
 
@@ -1500,7 +1551,12 @@ class WorktreeManager:
         Stale and orphan trees carry unverified work or unexplained absence —
         they are never removed without ``confirm_stale_orphan=True``.  Returns
         a report: ``{"removed": [...], "kept": [(task_id, state), ...],
-        "branches_deleted": [...], "kept_reasons": {task_id: reason}}``.
+        "branches_deleted": [...], "kept_reasons": {task_id: reason},
+        "foreign": [{"path", "branch", "classification"}, ...]}``.  The
+        ``foreign`` census (GR-203) names every git worktree no registry entry
+        claims: those trees are never modified, and a registry record whose
+        default-path tree git reports on another branch is kept with a
+        foreign/unclaimed refusal reason instead of being reaped through it.
         """
         records = self.reconcile_and_persist()
         removed: list[str] = []
@@ -1509,8 +1565,15 @@ class WorktreeManager:
         kept_reasons: dict[str, str] = {}
 
         for task_id, record in list(records.items()):
+            # GR-203 ownership gate: a registry record is only reaped through a
+            # tree this manager created (its default task path on its recorded
+            # branch).  A foreign/unclaimed tree is kept — never modified —
+            # with the refusal reported, whatever state the record carries.
+            claim_refusal = self._tree_claim_refusal(record)
             if record.state in ("merged", "failed"):
-                reason = self._failed_reap_blocker(record) if record.state == "failed" else None
+                reason = claim_refusal or (
+                    self._failed_reap_blocker(record) if record.state == "failed" else None
+                )
                 if reason is None:
                     self._remove_tree(record, branches_deleted)
                     removed.append(task_id)
@@ -1521,9 +1584,14 @@ class WorktreeManager:
                     kept_reasons[task_id] = reason
             elif record.state in PROTECTED_STATES:
                 if confirm_stale_orphan:
-                    self._remove_tree(record, branches_deleted)
-                    removed.append(task_id)
-                    del records[task_id]
+                    if claim_refusal is not None:
+                        record.notes = [claim_refusal]
+                        kept.append((task_id, record.state))
+                        kept_reasons[task_id] = claim_refusal
+                    else:
+                        self._remove_tree(record, branches_deleted)
+                        removed.append(task_id)
+                        del records[task_id]
                 else:
                     kept.append((task_id, record.state))
             else:
@@ -1535,7 +1603,39 @@ class WorktreeManager:
             "kept": kept,
             "branches_deleted": branches_deleted,
             "kept_reasons": kept_reasons,
+            "foreign": self.foreign_worktrees(records),
         }
+
+    def _tree_claim_refusal(self, record: WorktreeRecord) -> str | None:
+        """GR-203 ownership gate: why the tree at ``record.path`` must never be
+        modified, or ``None`` when this manager owns it.
+
+        The manager writes only into worktrees it created: a tree at the
+        canonical default path for the record's task id whose git worktree
+        metadata carries the record's registered branch.  A registry record
+        pointing anywhere else — or a default-path tree that git now reports on
+        another branch (a foreign worktree replaced the managed tree) — is
+        foreign/unclaimed: its tree is preserved and the refusal is reported.
+        A tree missing from git metadata is an orphan handled as before
+        (nothing is left inside the tree to destroy).
+        """
+        expected_tree = _default_tree_root(self.main_root, record.task_id).resolve()
+        actual_tree = Path(record.path).resolve()
+        if actual_tree != expected_tree:
+            return (
+                f"worktree path {actual_tree} is not this manager's task tree "
+                f"({expected_tree}); treating the worktree as foreign/unclaimed "
+                "— its tree is never modified"
+            )
+        meta = self._git_worktrees().get(str(actual_tree))
+        if meta is not None and meta.get("branch") != f"refs/heads/{record.branch}":
+            return (
+                f"git reports the tree at {actual_tree} on "
+                f"{meta.get('branch') or 'a detached HEAD'!r}, not the registered "
+                f"branch {record.branch!r}; treating the worktree as "
+                "foreign/unclaimed — its tree is never modified"
+            )
+        return None
 
     def _failed_reap_blocker(self, record: WorktreeRecord) -> str | None:
         """Why a failed tree must be kept, or ``None`` when it can be reaped.
@@ -1561,7 +1661,16 @@ class WorktreeManager:
         )
 
     def _remove_tree(self, record: WorktreeRecord, branches_deleted: list[str]) -> None:
-        """Remove the git worktree (never touching the branch) plus its branch."""
+        """Remove the git worktree (never touching the branch) plus its branch.
+
+        GR-203 choke point: every tree-removing path funnels through here, and
+        it refuses to run against a tree the ownership gate does not claim — a
+        stale or hand-edited registry entry can never steer a reap into a
+        foreign worktree.
+        """
+        refusal = self._tree_claim_refusal(record)
+        if refusal is not None:
+            raise WorktreeError(refusal)
         _git(self.main_root, "worktree", "remove", "--force", str(record.path), check=False)
         # If the tree directory is gone already, prune so git forgets it.
         _git(self.main_root, "worktree", "prune", check=False)
