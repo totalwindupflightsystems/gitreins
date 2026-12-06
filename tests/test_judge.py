@@ -1733,6 +1733,40 @@ GR180_SCORES_KEEP_ALL = (
 )
 
 
+class TestReflectionCategoryCaps:
+    def test_category_cap_numeric_and_unknown(self) -> None:
+        from engine.review_profiles import clamp_reflection_score, reflection_category_cap
+
+        assert reflection_category_cap("verify-only") == 7
+        assert clamp_reflection_score(10, "verify-only") == (7, None)
+        assert reflection_category_cap("error-handling") == 8
+        assert clamp_reflection_score(10, "error-handling") == (8, None)
+        assert reflection_category_cap("unrecognized") == 10
+        assert clamp_reflection_score(10, "unrecognized") == (10, None)
+
+    def test_category_cap_hard_zero(self) -> None:
+        from engine.review_profiles import clamp_reflection_score
+
+        for category in ("docstring", "type-hint", "exception-narrowing", "question-a-declaration"):
+            score, reason = clamp_reflection_score(10, category)
+            assert score == 0
+            assert reason and "hard-capped" in reason
+
+    def test_scorer_drops_below_threshold(self) -> None:
+        from engine.review_profiles import ReflectionScorer, SecondPassFinding
+
+        findings = [
+            SecondPassFinding("high", f"f{i}.py", i + 1, "rule", "detail") for i in range(2)
+        ]
+        reply = _scores_json([{"index": 0, "score": 4}, {"index": 1, "score": 5}])
+        scored = ReflectionScorer(_ScriptedLLM([_llm_response(reply)]), ".", threshold=5).score(
+            findings, "diff"
+        )
+        assert scored.kept == [findings[1]]
+        assert [drop.index for drop in scored.dropped] == [0]
+        assert "below threshold" in scored.dropped[0].reason
+
+
 class TestFindingReflection:
     """GR-180 AC1/AC2: score each candidate finding for correctness and
     evidence; drop below the threshold; fail closed on any reflection
@@ -1901,6 +1935,49 @@ class TestReflectionJudgeWiring:
         data = build_verdict_data(workdir, Task(id="t1", title="t", criteria=["c"]), persisted)
         assert data["review"]["reflection"]["dropped"] == 1
         assert data["review"]["reflection"]["threshold"] == 0.6
+
+    @pytest.mark.parametrize("scored", [False, True], ids=["legacy", "scored"])
+    @pytest.mark.parametrize("failure", [False, True], ids=["healthy", "failure"])
+    def test_reflection_failure_blocks_gate(
+        self, tmp_path: object, scored: bool, failure: bool
+    ) -> None:
+        from engine.gate import merge_recommendation, pass_class
+        from engine.persist import build_verdict_data
+        from engine.task_manager import Task
+
+        workdir = _wired_repo(tmp_path)
+        config = "  second_pass: true\n  reflection: true\n"
+        if scored:
+            config += "  reflection_score_threshold: 5\n"
+        _write_review_config(workdir, config)
+        reply = (
+            _scores_json([{"index": 0, "score": 8}, {"index": 1, "score": 8}])
+            if scored
+            else GR180_SCORES_KEEP_ALL
+        )
+        llm = _ScriptedLLM(
+            [
+                _llm_response(GR180_FINDINGS_JSON),
+                RuntimeError("reflection unavailable") if failure else _llm_response(reply),
+            ]
+        )
+        verdict = Verdict(verdict="COMPLETE", items=[VerdictItem("c1", "PASS", "verified")])
+        result = JudgeResult(task_id="GR-212", passed=True, tier2=verdict, verdict=verdict)
+        self._judge(workdir, llm)._run_second_pass(result)
+        block = result.second_pass_review
+        assert isinstance(block, dict)
+        data = build_verdict_data(workdir, Task(id="GR-212", title="t", criteria=["c1"]), result)
+        if failure:
+            assert block["findings"] == []
+            assert "reflection unavailable" in block["reflection"]["error"]
+            assert pass_class(result) == "degraded"
+            assert data["pass_class"] == "degraded"
+            assert merge_recommendation(data, ["c1"]) == "needs_review"
+        else:
+            assert len(block["findings"]) == 2
+            assert pass_class(result) == "judged"
+            assert data["pass_class"] == "judged"
+            assert merge_recommendation(data, ["c1"]) == "no_concerns_found"
 
     def test_reflection_off_keeps_the_block_unchanged(self, tmp_path: object) -> None:
         """Backward compat: without review.reflection, findings ride untouched,

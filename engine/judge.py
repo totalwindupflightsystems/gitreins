@@ -459,6 +459,10 @@ class Judge:
                 record = reflection.to_dict()
                 if record is not None:
                     review.reflection = record
+            # A failed reflection dropped all candidate findings; that is not
+            # a clean review. Route it through GR-240's reviewer-failure gate.
+            if record is not None and record.get("error"):
+                review.error = review.error or str(record["error"])
         # Ephemeral judges promise a read-only evaluation surface.  They do
         # not persist review state or create the lock sidecar.
         if not self.persist_review_state:
