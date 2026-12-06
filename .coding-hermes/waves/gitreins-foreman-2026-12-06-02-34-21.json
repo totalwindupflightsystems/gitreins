@@ -1,0 +1,54 @@
+{
+  "wave_id": "gitreins-foreman-2026-12-06-02-34-21",
+  "tick": "gitreins-foreman-2026-12-06-02-34-21",
+  "created_utc": "2026-12-06T02:41:00Z",
+  "budget": 12,
+  "size": 3,
+  "worker_model": "morph-kimik31",
+  "worker_provider": "morph",
+  "lane_probe": {
+    "command": "env -u HERMES_SUPERVISED_CHILD hermes -z 'Reply with exactly: LANE_OK' -m morph-kimik31 --provider morph",
+    "result": "EXIT=0 LANE_OK at tick start (morph lane live; seat proof to be re-verified per worker via session_model_usage after first dispatch)"
+  },
+  "seat_fallback": "QUALIFYING FAILURE DISCLOSED: morph-kimik31@morph 429 on all 3 workers at 21:41:37-21:42:01Z ('Limit: 24290 uncached input tokens/minute' vs ~83K-token briefs; RES-4 got 1 morph call through then 429). Automatic chain morph->synthetic GLM (429 subscription)->ollama-cloud (pool exhausted)->gpt-6.1-terra@openai-codex now serving all 3 (agent.log 'Fallback activated' lines + API call logs model=gpt-6.1-terra provider=openai-codex resp_* ids). Permitted switch: tick config allows model change on actual rate-limited failure; terra is a $0-marginal sub seat.",
+  "base_sha": "7c060b76",
+  "canonical_head_at_composition": "7c060b76",
+  "parity": "0 ahead / 0 behind github/main (fetched at composition)",
+  "workers": [
+    {
+      "row": "GR-249",
+      "title": "prompt-style stage: CRLF-authored rules files rejected as missing YAML frontmatter",
+      "worktree": "/home/kara/worktrees/gitreins-GR-249",
+      "branch": "wt/GR-249",
+      "base_sha": "7c060b76",
+      "brief": "/tmp/gitreins-brief-GR-249-gitreins-foreman-2026-12-06-02-34-21.md",
+      "lifecycle_task": "GR-249 (created+started in /home/kara/gitreins/.gitreins)",
+      "seam": "engine/prompt_style_stage.py + tests/test_prompt_style_rules.py",
+      "independence": "no depends_on edges; disjoint files from other wave rows"
+    },
+    {
+      "row": "DF-GITREINS-RES-4",
+      "title": "resolve disclosure: candidate path regex can miss quoted or whitespace-adjacent excluded-path forms (under-disclosure)",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-RES-4",
+      "branch": "wt/DF-GITREINS-RES-4",
+      "base_sha": "7c060b76",
+      "brief": "/tmp/gitreins-brief-DF-GITREINS-RES-4-gitreins-foreman-2026-12-06-02-34-21.md",
+      "lifecycle_task": "DF-GITREINS-RES-4 (created+started in /home/kara/gitreins/.gitreins)",
+      "seam": "engine/resolution.py + tests/test_resolution_egress_disclosure.py",
+      "independence": "no depends_on edges; disjoint files from other wave rows"
+    },
+    {
+      "row": "DF-GITREINS-POC-63-R3",
+      "title": "docs drift: onboarding.md .gitignore enumeration not pinned to GITREINS_GITIGNORE_ENTRIES",
+      "worktree": "/home/kara/worktrees/gitreins-DF-GITREINS-POC-63-R3",
+      "branch": "wt/DF-GITREINS-POC-63-R3",
+      "base_sha": "7c060b76",
+      "brief": "/tmp/gitreins-brief-DF-GITREINS-POC-63-R3-gitreins-foreman-2026-12-06-02-34-21.md",
+      "lifecycle_task": "DF-GITREINS-POC-63-R3 (created+started in /home/kara/gitreins/.gitreins)",
+      "seam": "scripts/check_docs_drift.py + docs/onboarding.md (+ focused test if needed)",
+      "independence": "no depends_on edges; disjoint files from other wave rows"
+    }
+  ],
+  "merge_plan": "serial rebase-then-ff per branch in its own worktree; full gate on merged tree per merge; single serialized gitreins judge per row (never two concurrent in this checkout); judge -> board close -> lifecycle close order",
+  "notes": "3 venvs provisioned (uv venv + UV_LINK_MODE=copy install -e '.[dev]', 86 pkgs each); gitreins tasks created in PROJECT store after stray home-store creates (/home/kara/.gitreins) were deleted"
+}
