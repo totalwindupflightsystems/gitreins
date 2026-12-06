@@ -1563,12 +1563,17 @@ class GitReinsMCPServer:
         the model, the token ceiling and the band thresholds — an explicit
         *budget* still overrides the ceiling for one call.
         """
-        from engine.resolution import VERDICT_ABSTAIN, ResolutionVerdict, surface_enabled
+        from engine.resolution import (
+            VERDICT_ABSTAIN,
+            ResolutionVerdict,
+            disclose_named_exclusions,
+            surface_enabled,
+        )
 
         cfg = resolution_config(self.workdir)
         enabled, reason = surface_enabled("mcp", workdir=self.workdir, defaults=cfg)
         if not enabled:
-            return ResolutionVerdict(
+            verdict = ResolutionVerdict(
                 question=question,
                 verdict=VERDICT_ABSTAIN,
                 abstain_reason=reason,
@@ -1576,7 +1581,9 @@ class GitReinsMCPServer:
                     "resolution.enabled.mcp is false (or absent) in"
                     f" {self.workdir}/.gitreins/config.yaml"
                 ),
-            ).to_dict()
+            )
+            disclose_named_exclusions(verdict, workdir=self.workdir, defaults=cfg)
+            return verdict.to_dict()
         verdict = resolve_question(
             question,
             workdir=self.workdir,
@@ -1585,6 +1592,7 @@ class GitReinsMCPServer:
             resolved_at=cfg.resolution_resolved_at,
             review_at=cfg.resolution_review_at,
         )
+        disclose_named_exclusions(verdict, workdir=self.workdir, defaults=cfg)
         # DF-GITREINS-POC-36: the verdict is filed in the same history store the
         # judge writes to, through the SHARED helper the CLI and preflight use —
         # never a second writer that could drift from them (POC-12/POC-16). The

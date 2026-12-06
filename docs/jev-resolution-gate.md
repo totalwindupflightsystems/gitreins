@@ -157,6 +157,12 @@ includes independent false-premise fixtures for the exact Go and Rust guard-engi
    modules, the graph index ranked them, and one preflight record claimed 6 of its 11 manifest
    slots from copies HEAD does not contain. Findings must cite the real source, never its
    build copy — so the exclusion is structural, not a scoring preference.
+   CLI resolve and MCP `context.resolve` disclose question-named excluded paths in
+   `named_excluded_paths` (omitted when none are detected); the CLI also prints an
+   `Excluded:` line. Path-shaped tokens and existing local filenames are checked
+   against the same egress policy without reading their contents. This disclosure
+   does not change the verdict band: an unrelated manifest cannot establish what
+   an excluded file contains.
 4. **Calibration drifts between Jev builds** — log the returned model id with every verdict.
 5. **This is a signal, not a gate** — `RESOLVED` may skip *dispatch*, but it must never be the sole
    authority for a merge/commit. Same doctrine as the injection guard's "routing signal" rule.
