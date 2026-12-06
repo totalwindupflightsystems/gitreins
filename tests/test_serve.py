@@ -249,7 +249,7 @@ const vm = require('vm');
 const base = process.argv[1];
 const elements = {};
 function element() { return {innerHTML:'', textContent:'', title:'', style:{},
-  classList:{add(){}, remove(){}}, dataset:{}}; }
+  classList:{add(){}, remove(){}}, dataset:{}, setAttribute(){}}; }
 const tabs = ['all','pass','fail'].map(f => Object.assign(element(), {dataset:{f}}));
 const document = {getElementById(id){return elements[id] ||= element()},
   createElement(){return element()}, querySelectorAll(){return tabs}};
