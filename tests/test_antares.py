@@ -328,6 +328,30 @@ class TestAntaresScannerModel:
             with patch("os.path.isdir", return_value=False):
                 assert scanner._ensure_model() is None
 
+    def test_malformed_model_response_is_an_explicit_error_finding(self, tmp_workdir: str) -> None:
+        from contextlib import nullcontext
+
+        full = os.path.join(tmp_workdir, "model.py")
+        _write_file(full, "x = 1\n")
+        scanner = AntaresScanner(tmp_workdir, use_ml=True)
+        scanner._tokenizer = MagicMock()
+        scanner._tokenizer.encode.return_value = [1]
+        scanner._tokenizer.return_value = {"input_ids": [[1]]}
+        scanner._tokenizer.decode.return_value = "not valid JSON"
+        scanner._model = MagicMock()
+        scanner._torch = MagicMock()
+        scanner._torch.no_grad.return_value = nullcontext()
+        with patch.object(scanner, "_ensure_model", return_value="stub") as loader:
+            findings = scanner.scan_file(full)
+        loader.assert_called_once()
+        scanner._model.generate.assert_called_once()
+        assert len(findings) == 1
+        assert findings[0].file == "model.py"
+        assert findings[0].cve_id == "CVE-SCAN-ERROR"
+        assert findings[0].confidence == 0.0
+        assert "malformed" in findings[0].description.lower()
+        assert not scanner.used_heuristic
+
     def test_ensure_model_reuses_cache(self, tmp_workdir: str, tmp_path: Path) -> None:
         """An existing, non-empty model cache dir is reused without network."""
         cache = os.path.join(
@@ -806,13 +830,31 @@ class TestSecurityScanCLI:
         # imports so the command reaches the (mocked) scanner.
         with patch.dict(sys.modules, {"huggingface_hub": MagicMock(), "transformers": MagicMock()}):
             with patch("gitreins.cli.get_workdir", return_value=tmp_workdir):
-                with patch("engine.antares.AntaresScanner.scan_directory", return_value=[]):
-                    with pytest.raises(SystemExit) as exc:
-                        cmd_security_scan(args)
+                with patch("engine.antares.AntaresScanner._ensure_model", return_value="stub"):
+                    with patch("engine.antares.AntaresScanner.scan_directory", return_value=[]):
+                        with pytest.raises(SystemExit) as exc:
+                            cmd_security_scan(args)
         assert exc.value.code == 0
         out = capsys.readouterr().out
         assert "clean" in out.lower()
         assert HEURISTIC_DISCLOSURE not in out
+
+    def test_force_ml_exits_2_when_weights_unavailable_even_with_no_files(
+        self, tmp_workdir: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from gitreins.cli import cmd_security_scan
+
+        args = _make_args(force_ml=True)
+        error = "Failed to download Antares model (fdtn-ai/antares-350m): gated access"
+        with patch("gitreins.cli._security_check_ml_deps_if_forced"):
+            with patch("gitreins.cli.get_workdir", return_value=tmp_workdir):
+                with patch(
+                    "engine.antares.AntaresScanner._ensure_model", side_effect=RuntimeError(error)
+                ):
+                    with pytest.raises(SystemExit) as exc:
+                        cmd_security_scan(args)
+        assert exc.value.code == 2
+        assert error in capsys.readouterr().err
 
     def test_force_ml_exits_2_when_huggingface_missing(
         self, tmp_workdir: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]

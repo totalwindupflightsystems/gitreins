@@ -4089,9 +4089,9 @@ class GuardManager:
     def _check_security_scan(self) -> GuardResult:
         """Run Antares CVE localization scan against staged files.
 
-        Opt-in guard. SCAFFOLD (GR-117a/d): the scanner falls back to a
-        keyword-based heuristic that produces zero-confidence
-        "CVE-SIMULATED" findings until GR-117c wires in the real model.
+        Opt-in guard. The default scanner uses a keyword-based heuristic
+        producing zero-confidence "CVE-SIMULATED" findings; real model
+        inference requires accessible weights and the optional ML stack.
         Returns FAIL if any finding is produced; PASS otherwise. If the
         optional huggingface_hub/transformers stack isn't installed and
         the scanner can't be imported at all, returns PASS with a

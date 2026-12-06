@@ -5014,6 +5014,13 @@ def cmd_security_scan(args: argparse.Namespace) -> None:
     _security_check_ml_deps_if_forced(force_ml)
 
     scanner = AntaresScanner(workdir, model_id=model_id, use_ml=force_ml)
+    if force_ml:
+        try:
+            if scanner._ensure_model() is None:
+                raise RuntimeError(f"Antares model unavailable: {model_id}")
+        except (ImportError, RuntimeError, OSError, ValueError) as exc:
+            print(f"Antares ML model unavailable: {exc}", file=sys.stderr)
+            sys.exit(2)
 
     try:
         if directory:

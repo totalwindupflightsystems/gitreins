@@ -281,7 +281,7 @@ class AntaresScanner:
                             confidence=0.0,
                             description=(
                                 f"Heuristic match on keyword '{kw}' — "
-                                "real ML inference pending GR-117c"
+                                "real ML inference requires accessible model weights"
                             ),
                         )
                     )
@@ -413,7 +413,14 @@ class AntaresScanner:
                 payload = [payload]
         if not isinstance(payload, list):
             logger.warning("Antares model returned no parseable JSON findings")
-            return []
+            return [
+                {
+                    "line": 1,
+                    "cve_id": "CVE-SCAN-ERROR",
+                    "confidence": 0.0,
+                    "description": "Malformed model response: no parseable JSON findings",
+                }
+            ]
 
         findings: list[dict[str, Any]] = []
         for item in payload:

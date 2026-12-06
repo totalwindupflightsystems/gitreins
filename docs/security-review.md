@@ -65,11 +65,14 @@ security_review:
 2. **`localize` — the existing Antares scanner** (`engine/antares.py`,
    GR-117) over the *same* file set. Findings carry `stage="localize"` and a
    confidence score. Anything below `min_confidence` is **dropped and
-   counted** — never silently promoted. Without the optional ML stack
-   (`huggingface_hub`, `torch`, `transformers`) the scanner runs its disclosed
-   keyword fallback (see DF-GITREINS-POC-59 in the scanner docs); fallback
-   findings carry confidence 0.0, so they can never cross the floor on their
-   own.
+   counted** — never silently promoted. The scanner uses a disclosed keyword
+   heuristic by default, even if the ML stack is installed. Until model weights
+   are available, its findings are `CVE-SIMULATED` at confidence 0.0, so they
+   cannot cross a positive floor on their own. The owner-gated ML arm requires
+   a Hugging Face token with access to `fdtn-ai/antares-350m` (or access to the
+   configured 1B model), as well as `pip install "gitreins[security]"`. This
+   staged pipeline constructs the default heuristic scanner; installing those
+   dependencies does not enable ML for its localization stage.
 3. **`judge` — `full` mode only.** Receives only the stage-1/2 hypotheses at
    or above `min_confidence`. Every finding the judge confirms must cite
    `file:line`; a hypothesis the judge cannot cite is reported as

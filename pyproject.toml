@@ -53,6 +53,11 @@ dev = [
     # without it, so the stub package is declared here where mypy itself lives.
     "types-jsonschema>=4.20",
 ]
+security = [
+    "huggingface_hub>=0.28",
+    "transformers>=4.50",
+    "torch>=2.2",
+]
 antares = [
     "huggingface_hub>=0.28",
     "transformers>=4.50",

@@ -13,9 +13,9 @@ GitReins lives inside your git repository as a quality harness. It provides MCP 
 
 > ✅ **v0.23.0** — the release that makes the verdict record and the judge honest about what was and was not reviewed. Verdicts carry a coverage-honesty block (GR-214) that declares what the run did NOT examine, record the gitreins version that graded them (GR-201) and the tier-1 guard lanes that ran with their wall-clock seconds, and `serve /api/stats` reads model, tokens and `cost_usd` from each verdict record's own fields (GR-229) instead of trusting a config default. The second-pass reviewer retries empty replies with reduced input (GR-246) and carries un-observed still-open findings across re-review rounds (GR-247); degraded verdicts carry an explicit DEGRADED token that consumers refuse to read as PASS (GR-232); and the tier-1 whole-tree gitleaks scan runs from the resolved repo root so repo allowlist anchors match again (GR-245).
 >
-> **Previously (v0.22.0)** — the release that lets a repository opt in to nested-repository subtrees in the working-tree fingerprint. A checkout whose outer index legitimately tracks a git-backed subtree (an application's own project store, a vendored tool) can set `fingerprint.allow_nested_repositories: true` and get an authoritative digest over exactly the paths its index and untracked set define — files under the nested subtree hashed as ordinary content, the nested `.git` directory contributing nothing — instead of the `nested-repository` refusal that made verdict persistence impossible there. The default is unchanged and byte-identical: only a literal YAML `true` opts in, and a malformed config keeps the refusal. 4291 tests collected across 151 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
+> **Previously (v0.22.0)** — the release that lets a repository opt in to nested-repository subtrees in the working-tree fingerprint. A checkout whose outer index legitimately tracks a git-backed subtree (an application's own project store, a vendored tool) can set `fingerprint.allow_nested_repositories: true` and get an authoritative digest over exactly the paths its index and untracked set define — files under the nested subtree hashed as ordinary content, the nested `.git` directory contributing nothing — instead of the `nested-repository` refusal that made verdict persistence impossible there. The default is unchanged and byte-identical: only a literal YAML `true` opts in, and a malformed config keeps the refusal. 4293 tests collected across 151 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
 >
-> **Previously (v0.18.1)** — the patch that keeps a grading alive and a rules scan honest. Judge jobs now carry the *worker's* pid and a heartbeat, so a job whose worker died is reaped to a terminal `orphaned_worker` error instead of answering "Evaluation already in progress" forever, and a non-UTF-8 byte on a tool's stdout can no longer kill a grading (a cap-hit verdict now names every criterion instead of returning an empty list). `security_review` gains its staged `rules → localize → judge` pipeline and treats one absent optional rules tool as *partial coverage* — named on the lane warning — rather than a missing-tool stage, so a semgrep-only host gets a graded scan. The guard derives `hook_timeout` above `test_timeout` (a budget mismatch used to expire first and report a fail-open PASS), bounds the `go_tests` compile budget, and `push-check` applies the repo's own `.gitleaks.toml` path allowlist so deliberate fixtures stop blocking publication. 4291 tests collected across 151 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
+> **Previously (v0.18.1)** — the patch that keeps a grading alive and a rules scan honest. Judge jobs now carry the *worker's* pid and a heartbeat, so a job whose worker died is reaped to a terminal `orphaned_worker` error instead of answering "Evaluation already in progress" forever, and a non-UTF-8 byte on a tool's stdout can no longer kill a grading (a cap-hit verdict now names every criterion instead of returning an empty list). `security_review` gains its staged `rules → localize → judge` pipeline and treats one absent optional rules tool as *partial coverage* — named on the lane warning — rather than a missing-tool stage, so a semgrep-only host gets a graded scan. The guard derives `hook_timeout` above `test_timeout` (a budget mismatch used to expire first and report a fail-open PASS), bounds the `go_tests` compile budget, and `push-check` applies the repo's own `.gitleaks.toml` path allowlist so deliberate fixtures stop blocking publication. 4293 tests collected across 151 test files — verified by collection (optional-tool skips vary; collection does not execute tests).
 >
 > **Previously (v0.18.0)** — the release that makes a commit's own claims checkable. `gitreins fingerprint [--json]` hashes the final Git-visible workspace bytes without mutating the repo or index, so a harness can pin exactly what a run saw; the new `spec_alignment` guard lane sends the staged diff and repo/spec root to Auger's documented checker and reports `pass`/`warn`/`fail` (`block` accepted as an alias) — **off by default**, warn findings never block, and a missing, timed-out or unreachable checker follows an explicit `missing_checker` policy instead of guessing. Evidence integrity got its own tranche: a native ENOSPC verdict is preserved rather than absorbed, the fresh-install artifact identity is derived rather than borrowed from another product, disconnect vacuity fails closed, the secrets lane grades the whole tree under `--full`, and the guard summary carries a DEGRADED marker whenever a lane skips so a green line cannot hide a lane that never ran. CI isolation is fixed too: the INT-CI-22 xdist CWD leak, a shared-subprocess cwd collision and a gitleaks-absent branch are all repaired.
 >
@@ -324,9 +324,13 @@ GitReins ships an **opt-in** Tier 1 security guard that localizes
 known CVEs against your staged Python code. It is built on the
 [Antares CVE localization framework](https://huggingface.co/fdtn-ai/antares-1b)
 (FDTN-AI's 1B-parameter model fine-tuned for code-level vulnerability
-localization). Until the optional ML stack is installed, the guard
-falls back to a keyword-based heuristic that produces
-`CVE-SIMULATED` findings so the wiring can be exercised end-to-end.
+localization). By default, the guard uses a keyword-based heuristic that produces
+`CVE-SIMULATED` findings so the wiring can be exercised end-to-end. These
+findings have confidence 0.0 and are not ML-localized CVEs. Installing the ML
+stack alone does not provide weights: the owner must obtain gated access and
+supply a Hugging Face token for `fdtn-ai/antares-350m` (or access to the
+configured 1B model). Until weights are available, only heuristic findings are
+available; `--force-ml` instead fails if the model cannot be loaded.
 
 ### CLI
 
@@ -340,9 +344,8 @@ gitreins security-scan --directory engine/
 # Machine-readable output for piping into other tools.
 gitreins security-scan --output json
 
-# Require real ML inference — fail if huggingface_hub/transformers
-# are not installed (exit code 2). Without this flag the heuristic
-# fallback is used.
+# Require ML inference — fail with exit code 2 if dependencies or
+# model weights are unavailable. Without this flag the heuristic runs.
 gitreins security-scan --force-ml
 ```
 
@@ -352,18 +355,20 @@ Exit codes:
 |---|---|
 | 0 | Clean — no findings |
 | 1 | One or more findings produced |
-| 2 | `--force-ml` requested but ML dependencies are missing |
+| 2 | `--force-ml` requested but ML dependencies or model weights are unavailable |
 
 ### Install requirements
 
-The heuristic scanner has no extra dependencies. Real ML inference
-requires the optional ML stack:
+The heuristic scanner has no extra dependencies. The supported install for the
+optional ML stack is:
 
 ```bash
-pip install huggingface_hub transformers
-# Optional, for GPU inference:
-pip install torch        # or onnxruntime
+pip install "gitreins[security]"
 ```
+
+This installs Transformers and PyTorch; model access is a separate prerequisite.
+To use CPU-only PyTorch, install it from the PyTorch CPU index before installing
+the security extra.
 
 The model is downloaded on first use into
 `~/.cache/gitreins/antares-1b/` and reused on subsequent runs.
@@ -1018,7 +1023,7 @@ trusting a green run:
 - **MCP Transport:** stdio (15 tools)
 - **Config:** YAML in `.gitreins/` directory
 - **Evaluator Default Model:** DeepSeek V4 Flash (~$0.01/eval)
-- **Test suite:** 4291 tests collected across 151 test files (collection total; optional-tool skips vary)
+- **Test suite:** 4293 tests collected across 151 test files (collection total; optional-tool skips vary)
 
 ## Architecture & Docs
 
