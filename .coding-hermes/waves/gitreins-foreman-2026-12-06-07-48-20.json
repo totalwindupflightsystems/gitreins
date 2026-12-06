@@ -1,0 +1,48 @@
+{
+  "tick": "gitreins-foreman-2026-12-06-07-48-20",
+  "created_utc": "2026-12-06T07:55:00Z",
+  "wave_budget": 12,
+  "base": "github/main@f8f4cef0",
+  "workers_dispatched": 1,
+  "rows": [
+    {
+      "id": "GR-157",
+      "mode": "fresh-worker",
+      "worktree": "/home/kara/worktrees/gitreins-GR-157",
+      "branch": "wt/GR-157",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-fm-20261206-0748/brief-gr157.md",
+      "model": "morph-kimik31",
+      "provider": "morph",
+      "lifecycle": "GR-157 created+started (control root)"
+    },
+    {
+      "id": "DF-GITREINS-RES-1-R2",
+      "mode": "recovery-integration",
+      "evidence": "wt/DF-GITREINS-RES-1-R2 commits cdb06aaf/0de8b7e2/ec7a8d71 are already ancestors of main (landed by sibling merges); stranded dirty delta (engine/resolution.py, tests/test_resolution_manifest_ignored_paths.py, 30+/22-) in /home/kara/worktrees/gitreins-DF-GITREINS-RES-1-R2 is net-negative vs main (-99 lines) and superseded by 42f41b61+bad680d5 — preserved as evidence, NOT adopted",
+      "plan": "verify row ACs on canonical main (fresh preflight record, 0 build/lib slots, real sources cited), then landed-row reconstruction judge",
+      "lifecycle": "DF-GITREINS-RES-1-R2 created+started (control root)",
+      "sessions_attributed": "last writer session local-e22aea7a 1796489539 (~2026-12-05T16:52Z), no live process (cwd sweep empty)"
+    },
+    {
+      "id": "DF-GITREINS-POC-57-R2",
+      "mode": "recovery-integration",
+      "evidence": "wt/DF-GITREINS-POC-57-R2 carries committed fix b48e2bf6 (2026-12-05T20:38-05) not in main; clean tree; no live writer; session local-364864162a51 1796520436 (~2026-12-06T01:27Z) dead",
+      "plan": "rebase onto github/main in its own worktree, run focused serve tests + full suite + docs drift, ff-merge, judge, close",
+      "lifecycle": "DF-GITREINS-POC-57-R2 created+started (control root)"
+    }
+  ],
+  "excluded_rows": [
+    {"id": "INT-STATE-DB-001", "reason": "criterion 4 owner-gated (live shared DB cleanup execution)"},
+    {"id": "INT-GATEWAY-SECRET-SCOPE-1", "reason": "owner-gated gateway restart"},
+    {"id": "RELEASE-030", "reason": "releng-lane row (routing doctrine); criteria 4-5 owner-gated cut"},
+    {"id": "RELEASE-031", "reason": "releng-lane row; verification-only receipt standing"},
+    {"id": "QA-GITREINS-18", "reason": "harness defect lives in ~/.hermes/scripts/bunker-qa.sh (out-of-repo) — qa-lane routing"},
+    {"id": "QA-GITREINS-19", "reason": "qa-lane routing (clean-machine host discovery)"},
+    {"id": "QA-GITREINS-RELENG-1-R2", "reason": "qa-lane routing (battery launch blocked on hosts)"},
+    {"id": "OBS-GITREINS-4", "reason": "ops-lane routing (fleet-monitor registration)"},
+    {"id": "SKIPPED-install-bunker-2026-10-09-las-03", "reason": "remote-host install leg (bunker-ops surface), not repo code"},
+    {"id": "GR-200", "reason": "no executable premise: row has no reasoning/detail and the bulk-copy mechanism is not greppable in-repo (worktree.sh carries no .gitreins refs) — needs scoping before dispatch"},
+    {"id": "PERF-4", "reason": "serve.py seam collides with DF-GITREINS-POC-57-R2 (one serve row per tick)"},
+    {"id": "JVIEW-009", "reason": "serve.py seam collides with DF-GITREINS-POC-57-R2 (one serve row per tick)"}
+  ]
+}
