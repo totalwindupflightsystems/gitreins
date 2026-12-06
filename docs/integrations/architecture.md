@@ -28,4 +28,5 @@ inbound App. It holds no App private key, registers no webhook and posts nothing
 on the consumer's behalf — it runs `gitreins guard` and `gitreins judge` in the
 checkout and gates the workflow with the step's exit status. Inputs, outputs and
 the secret-handling rule are documented in
-[github-action.md](github-action.md).
+[github-action.md](github-action.md). The GitLab CI job and its current
+listener limitations are described in [gitlab.md](gitlab.md).

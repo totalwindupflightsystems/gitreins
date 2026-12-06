@@ -1,0 +1,23 @@
+# Include this file from a trusted, pinned GitReins revision. Configure the
+# masked GITREINS_LLM_API_KEY in GitLab, not in this file.
+gitreins-review:
+  image: python:3.12
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - when: never
+  script:
+    - python -m pip install 'gitreins==0.23.0'
+    - test -n "${GITREINS_LLM_API_KEY:-}"
+    - test -n "${GITREINS_REVIEW_TITLE:-}"
+    - test -n "${GITREINS_REVIEW_CRITERION:-}"
+    - |
+      guard_status=0
+      gitreins guard --scope tree --full || guard_status=$?
+      judge_status=0
+      gitreins judge --scope working-tree --json --ephemeral --title "$GITREINS_REVIEW_TITLE" --criterion "$GITREINS_REVIEW_CRITERION" > gitreins-verdict.json || judge_status=$?
+      test "$guard_status" -eq 0 && test "$judge_status" -eq 0 || exit 1
+      python -c 'import json,sys; d=json.load(open("gitreins-verdict.json")); sys.exit(0 if d.get("outcome") == "pass" and d.get("passed") is True else 1)'
+  artifacts:
+    when: always
+    paths:
+      - gitreins-verdict.json

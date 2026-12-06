@@ -104,6 +104,10 @@ def test_action_minimal_input_set(tmp_path):
 
 
 def test_action_rejects_manifest_drift():
+    gitlab = yaml.safe_load((ROOT / ".gitlab/gitreins-review.yml").read_text())
+    job = gitlab["gitreins-review"]
+    assert job["rules"][0]["if"] == '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    assert "gitreins-verdict.json" in job["artifacts"]["paths"]
     manifest = yaml.safe_load(MANIFEST.read_text())
     manifest["inputs"].pop("scope")
     with pytest.raises(AssertionError, match="Undeclared inputs"):
