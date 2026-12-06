@@ -145,10 +145,11 @@ git push github main                # board, code, docs
 # Verdict history lives on a NON-BRANCH ref, so a plain branch push never
 # carries it. Back it up with a bundle, or push the ref to an operator-
 # controlled PRIVATE remote (the public repo is not the place for 2k+ verdict
-# payloads):
+# payloads). Inspect the ref and its reachable history for secrets before
+# exporting; do not run the push while the gate is held:
 git bundle create /path/to/off-host/gitreins-verdict-history-$(date +%Y%m%d).bundle refs/gitreins/history
 git bundle verify /path/to/off-host/gitreins-verdict-history-$(date +%Y%m%d).bundle
-git push <private-remote> refs/gitreins/history:refs/gitreins/history
+git push gitlab-mirror refs/gitreins/history:refs/gitreins/history
 ```
 
 Retired: the pre-POC-52 instruction pushed the legacy history branch, which
@@ -159,13 +160,18 @@ here only so a reader of an older revision knows what changed.
 # git push github gitreins          # RETIRED 2026-12-02 — frozen legacy branch, not the canonical store
 ```
 
-Measured 2026-12-02 on this host: `refs/gitreins/history` tip `b2d945db`
-(2026-12-01), 2334 stored files; the legacy `gitreins` branch tip `6d47cc54`
-(2026-10-02, 711 files); `git ls-remote github 'refs/gitreins/*'` returns
-nothing, so before the bundle below this host held the only copy of every
-verdict filed since the ref moved.
+As of 2026-12-06: `c9468e077581128f08e795d2e56ae9c329499bf6` was the
+`refs/gitreins/history` tip. The legacy `gitreins` branch is frozen and is not
+its backup.
 
-plus the host backup for the gitignored local ledgers (`tasks.yaml`,
+2026-12-06 secrets-gate hold: the tip-tree scan found credential-shaped material
+requiring review, and earlier reachable history has not been scanned. The
+`gitlab-mirror` history ref was absent when checked. Do not push until those
+findings and the entire reachable history are reviewed; see
+`.coding-hermes/evidence/ops-gitreins-002-secrets-scan-2026-12-06.md`.
+A clean tip alone does not establish that older commits are safe to export.
+
+Also arrange host backup for the gitignored local ledgers (`tasks.yaml`,
 `qa-ledger.jsonl`, `usage.jsonl`, the job store). None of those are reconstructible
 from a clone: a restored host loses in-flight task records and job logs, not
 verdicts.
