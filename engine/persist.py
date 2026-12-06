@@ -1659,7 +1659,7 @@ def build_resolution_record(verdict: ResolutionVerdict, *, surface: str) -> dict
     prints), so report/serve show the bundle manifest and the token and cost
     accounting without a second serialization that could drift from it.
     """
-    return {
+    record = {
         "kind": KIND_RESOLUTION,
         "source": surface,
         "band": verdict.verdict,
@@ -1672,6 +1672,16 @@ def build_resolution_record(verdict: ResolutionVerdict, *, surface: str) -> dict
         "task_title": verdict.question,
         "verdict": verdict.to_dict(),
     }
+    # This is the preflight policy outcome, not an assertion that dispatch ran.
+    # Reuse the policy so persisted explanations cannot diverge from preflight.
+    if verdict.verdict == "RESOLVED":
+        from engine.preflight import decide
+
+        policy = decide(verdict)
+        if policy["demotion_reason"]:
+            record["decision"] = policy["decision"]
+            record["demotion_reason"] = policy["demotion_reason"]
+    return record
 
 
 def _token_count(value: object) -> int | None:
@@ -1856,7 +1866,10 @@ def _resolution_line(entry: dict[Any, Any]) -> str:
         probability = payload.get("probability")
     shown = f" ({probability:.2f})" if isinstance(probability, (int, float)) else ""
     question = entry.get("task_title") or payload.get("question") or ""
-    line = f"  • {band}{shown}  {entry.get('_date', '?')}  [{entry.get('source') or '?'}]"
+    line = f"  • {band}{shown}"
+    if entry.get("demotion_reason"):
+        line += f" (demoted: {entry['demotion_reason']}; decision: {entry.get('decision', '?')})"
+    line += f"  {entry.get('_date', '?')}  [{entry.get('source') or '?'}]"
     if question:
         line += f"\n      {question}"
     return line
