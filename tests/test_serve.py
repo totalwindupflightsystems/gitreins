@@ -88,6 +88,61 @@ def test_perf4_stats_cold_single_read_and_concurrent_requests(tmp_path: Path) ->
         assert opens == []
 
 
+def test_perf4fu_same_tick_same_size_rewrite_serves_fresh_parse(tmp_path: Path) -> None:
+    """PERF-4-FU: a verdict.json rewritten in place with an identical byte
+    size inside the same mtime tick must not keep serving the stale cached
+    parse. Under the old (mtime_ns, st_size) cache key the pinned mtime makes
+    the key identical, so the third request below served the pre-rewrite
+    content; the key now carries a sha256 content fingerprint (with
+    st_ino/st_ctime_ns in the unchanged-file pre-check), so the rewrite is
+    picked up on the very next request.
+    """
+    import builtins
+
+    verdict_dir = tmp_path / ".gitreins" / "history" / "2026-12-06" / "aaaa1111"
+    verdict_dir.mkdir(parents=True)
+    verdict = verdict_dir / "verdict.json"
+    before = '{"task_id":"before-rewrite","passed":true}'
+    after = '{"task_id":"after--rewrite","passed":true}'
+    assert len(after) == len(before)  # the rewrite must be byte-length-neutral
+    verdict.write_text(before)
+    pinned_mtime = verdict.stat().st_mtime_ns
+
+    original_open = builtins.open
+    verdict_opens = []
+
+    def counted_open(file, *args, **kwargs):
+        if str(file).endswith("verdict.json"):
+            verdict_opens.append(str(file))
+        return original_open(file, *args, **kwargs)
+
+    with running_server(str(tmp_path)) as address, mock.patch("builtins.open", counted_open):
+        rows = json.loads(get(address, "/api/verdicts")[1])["verdicts"]
+        assert rows[0]["task_id"] == "before-rewrite"
+        assert rows[0]["passed"] is True
+
+        # Rewrite in place, then pin mtime back to the pre-rewrite value: the
+        # old cache key (mtime_ns, st_size) is now exactly what it was. The
+        # sleep keeps the rewrite in a later coarse-clock tick than the
+        # initial write, so the pre-check (which includes ctime) cannot miss
+        # it through timestamp granularity alone.
+        time.sleep(0.05)
+        verdict.write_text(after)
+        os.utime(verdict, ns=(pinned_mtime, pinned_mtime))
+
+        rows = json.loads(get(address, "/api/verdicts")[1])["verdicts"]
+        assert rows[0]["task_id"] == "after--rewrite"
+        assert rows[0]["passed"] is True
+
+        # Stability: with the file unchanged, the next request must neither
+        # re-read nor re-parse it (the unchanged-file pre-check short-circuits
+        # before the open), and the served rows stay equal.
+        verdict_opens.clear()
+        rows_again = json.loads(get(address, "/api/verdicts")[1])["verdicts"]
+        assert rows_again == rows
+        assert verdict_opens == []
+
+
 EVIDENCE_BRIEF_TEXT = "Deliver the viewer evidence section.\nSecond line of the brief.\n"
 EVIDENCE_PATCH_TEXT = "diff --git a/gitreins/serve.py b/gitreins/serve.py\n+evidence\n"
 

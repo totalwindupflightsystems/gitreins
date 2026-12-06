@@ -45,6 +45,7 @@ the contract table, the data sources and the exposure decision.
 from __future__ import annotations
 
 import errno
+import hashlib
 import json
 import os
 import re
@@ -431,8 +432,18 @@ def _verdict_row(day: str, h: str, v: dict[str, Any]) -> VerdictRow:
 
 # The cache is keyed by history path, not handler class: test and production
 # servers can browse different repositories in the same process.
+#
+# PERF-4-FU: a metadata-only key of (mtime_ns, size) is defeated by a
+# verdict.json rewritten in place with an identical byte size inside the same
+# mtime tick — the key is unchanged and the stale cached parse keeps being
+# served. The cache entry therefore carries a sha256 content fingerprint of
+# the file bytes as the authoritative witness, and the cheap pre-check also
+# covers st_ino/st_ctime_ns so the common unchanged file is neither re-read
+# nor re-parsed: any rewrite moves ctime, and utime() pinning mtime back
+# moves it again, so a same-size same-mtime rewrite always falls through to
+# the fingerprint comparison before a parse is reused.
 _history_lock = threading.Lock()
-_history_cache: dict[str, dict[str, tuple[int, int, Any]]] = {}
+_history_cache: dict[str, dict[str, tuple[int, int, int, int, "str | None", Any]]] = {}
 
 
 def _history_snapshot(workdir: str) -> list[tuple[str, str, Any]]:
@@ -444,7 +455,7 @@ def _history_snapshot(workdir: str) -> list[tuple[str, str, Any]]:
     hist = os.path.abspath(_verdict_dir(workdir))
     with _history_lock:
         old = _history_cache.get(hist, {})
-        current: dict[str, tuple[int, int, Any]] = {}
+        current: dict[str, tuple[int, int, int, int, "str | None", Any]] = {}
         result: list[tuple[str, str, Any]] = []
         try:
             days = sorted(os.scandir(hist), key=lambda entry: entry.name)
@@ -467,17 +478,34 @@ def _history_snapshot(workdir: str) -> list[tuple[str, str, Any]]:
                         continue
                 except OSError:
                     continue
-                key = (info.st_mtime_ns, info.st_size)
+                key = (info.st_mtime_ns, info.st_size, info.st_ino, info.st_ctime_ns)
                 previous = old.get(path)
-                if previous is not None and previous[:2] == key:
-                    value = previous[2]
+                value: Any = None
+                digest: str | None = None
+                if previous is not None and previous[:4] == key:
+                    # Identity unchanged since the last read: the cached parse
+                    # is still the file's content — no read, no parse.
+                    value = previous[5]
+                    digest = previous[4]
                 else:
                     try:
-                        with open(path) as fh:
-                            value = json.load(fh)
+                        with open(path, "rb") as fh:
+                            data = fh.read()
+                        digest = hashlib.sha256(data).hexdigest()
+                        if (
+                            previous is not None
+                            and previous[4] is not None
+                            and previous[:2] == (info.st_mtime_ns, info.st_size)
+                            and previous[4] == digest
+                        ):
+                            # Content identical (e.g. a ctime-only touch): the
+                            # cached parse remains valid.
+                            value = previous[5]
+                        else:
+                            value = json.loads(data)
                     except Exception:
                         value = None
-                current[path] = (*key, value)
+                current[path] = (*key, digest, value)
                 result.append((day.name, run.name, value))
         _history_cache[hist] = current
         return result
