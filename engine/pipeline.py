@@ -1994,7 +1994,23 @@ class Pipeline:
         self._last_tool_transcript = None
         self._last_proof_outputs = None
         try:
-            verdict = evaluator.evaluate(task)
+            from engine.judge import run_judge_panel
+
+            llm = self._llm
+            assert llm is not None
+
+            def panel_evaluator() -> AgenticEvaluator:
+                kwargs: dict[str, Any] = {
+                    "config_root": self.workdir,
+                    "progress": self._progress,
+                }
+                if explicit_caps:
+                    kwargs["eval_cap"] = eval_cap
+                return AgenticEvaluator(llm, self.scan_root, **kwargs)
+
+            verdict = run_judge_panel(
+                evaluator, task, self.config.get("judge_panel"), panel_evaluator
+            )
             # GR-167: a COMPLETE verdict is not a pass on its own word. The
             # items must grade every task criterion (76 of 297 stored passes
             # carried no items at all), and the criteria that were not graded

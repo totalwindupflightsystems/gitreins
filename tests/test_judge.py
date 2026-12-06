@@ -32,6 +32,91 @@ def _mock_verdict_response(content: str) -> mock.MagicMock:
     return mock.MagicMock(content=content, tool_calls=None, usage=usage)
 
 
+class TestJudgePanel:
+    def _config(self, tmp_workdir, roles):
+        import yaml
+
+        path = Path(tmp_workdir) / ".gitreins" / "config.yaml"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(
+            yaml.safe_dump(
+                {
+                    "judge_panel": roles,
+                    "review": {"second_pass": False},
+                    "evaluator": {"prescreen": False},
+                    "pipeline": {
+                        "stages": [
+                            {
+                                "id": "tier2",
+                                "type": "ai_eval",
+                                "on": ["pre-eval"],
+                                "condition": "true",
+                            }
+                        ]
+                    },
+                }
+            )
+        )
+
+    def test_empty_judge_panel_calls_model_once(self, judge, llm_client, tmp_workdir):
+        from engine.task_manager import Task
+
+        self._config(tmp_workdir, [])
+        reply = '{"verdict":"COMPLETE","items":[{"criterion":"c1","status":"PASS","detail":"ok"}],"summary":"ok"}'
+        with patch.object(llm_client, "chat", return_value=_mock_verdict_response(reply)) as chat:
+            result = judge.evaluate_task(Task(id="panel", title="test", criteria=["c1"]))
+        assert chat.call_count == 1
+        assert result.passed
+
+    @pytest.mark.parametrize("failure", ["unknown", "error", "timeout", "timeout_verdict"])
+    def test_judge_panel_fail_closed(self, judge, tmp_workdir, failure):
+        from engine.evaluator import AgenticEvaluator
+        from engine.task_manager import Task
+        from engine.judge import judge_result_to_dict
+
+        self._config(tmp_workdir, ["criteria", "security", "trace"])
+        calls = []
+
+        def evaluate(evaluator, task):
+            role = task["_overlay_instructions"][-1].split()[2].rstrip(".")
+            calls.append((role, list(task["criteria"])))
+            if role == "security":
+                if failure == "error":
+                    raise RuntimeError("failed")
+                if failure == "timeout":
+                    raise TimeoutError("timed out")
+                if failure == "timeout_verdict":
+                    return Verdict("INCOMPLETE", outcome="timeout")
+                return Verdict("UNKNOWN")
+            return Verdict("COMPLETE", [VerdictItem(task["criteria"][0], "PASS", "ok")])
+
+        with patch.object(AgenticEvaluator, "evaluate", evaluate):
+            result = judge.evaluate_task(Task(id="panel", title="test", criteria=["c1"]))
+        assert [entry[0] for entry in calls] == ["criteria", "security", "trace"]
+        assert len({entry[1][0] for entry in calls}) == 3
+        assert not result.passed
+        data = judge_result_to_dict("panel", tmp_workdir, result)
+        assert data["verdict"] == "NOT_VERIFIABLE"
+        assert any(i["status"] == "NOT_VERIFIABLE" for i in data["items"])
+
+    def test_judge_panel_all_pass_and_failure_propagation(self, judge, tmp_workdir):
+        from engine.evaluator import AgenticEvaluator
+        from engine.task_manager import Task
+
+        self._config(tmp_workdir, ["criteria", "security", "trace"])
+        task = Task(id="panel", title="test", criteria=["c1"])
+        for status, expected in [("PASS", True), ("FAIL", False)]:
+
+            def evaluate(evaluator, scoped):
+                role = scoped["_overlay_instructions"][-1].split()[2].rstrip(".")
+                grade = status if role == "security" else "PASS"
+                return Verdict("COMPLETE", [VerdictItem(scoped["criteria"][0], grade, "evidence")])
+
+            with patch.object(AgenticEvaluator, "evaluate", evaluate):
+                result = judge.evaluate_task(task)
+            assert result.passed is expected
+
+
 class TestTotalContextBudget:
     def test_multifile_reads_end_incomplete(self, tmp_workdir, llm_client):
         import yaml

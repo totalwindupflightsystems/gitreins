@@ -59,6 +59,94 @@ def _judge_provenance(llm: object) -> dict[str, Any]:
     return kept
 
 
+_PANEL_CRITERIA = {
+    "security": "Security: assess vulnerabilities introduced by this change",
+    "trace": "Trace: assess realistic failure modes introduced by this change",
+}
+
+
+def run_judge_panel(
+    evaluator: AgenticEvaluator,
+    task: dict[str, Any],
+    judge_panel: Any,
+    evaluator_factory: Callable[[], AgenticEvaluator],
+) -> Verdict:
+    """Run isolated concern evaluations before the existing coverage gate.
+
+    An absent or empty list retains the original evaluator call. Other invalid
+    configurations and missing/indeterminate member grades fail closed.
+    """
+    if judge_panel is None or judge_panel == []:
+        return evaluator.evaluate(task)
+    if (
+        not isinstance(judge_panel, list)
+        or any(
+            not isinstance(role, str) or role not in {"criteria", "security", "trace"}
+            for role in judge_panel
+        )
+        or len(set(judge_panel)) != len(judge_panel)
+        or "criteria" not in judge_panel
+    ):
+        reason = "Invalid judge_panel: expected unique roles including criteria"
+        return Verdict(
+            "NOT_VERIFIABLE", [VerdictItem("judge panel", "NOT_VERIFIABLE", reason)], reason
+        )
+
+    from engine.gate import verdict_is_passing
+
+    items: list[VerdictItem] = []
+    summaries: list[str] = []
+    failure_modes = []
+    uncertain = False
+    timeout = False
+    for index, role in enumerate(judge_panel):
+        scoped = copy.deepcopy(task)
+        if role != "criteria":
+            scoped["criteria"] = [_PANEL_CRITERIA[role]]
+        scoped["_overlay_instructions"] = tuple(scoped.get("_overlay_instructions", ())) + (
+            f"Panel role: {role}. Evaluate only this role's assigned criteria; "
+            "do not grade other panel concerns.",
+        )
+        try:
+            member = (evaluator if index == 0 else evaluator_factory()).evaluate(scoped)
+            summaries.append(f"{role}: {member.summary}")
+            items.extend(member.items)
+            failure_modes.extend(member.failure_modes)
+            timed_out = member.outcome == "timeout"
+            timeout = timeout or timed_out
+            # INCOMPLETE can legitimately carry a concrete FAIL, but missing,
+            # unknown or timed-out grades must never turn into a pass.
+            valid = member.verdict in {"COMPLETE", "INCOMPLETE"}
+            statuses = [item.status for item in member.items]
+            from engine.gate import check_coverage
+
+            coverage = check_coverage(member, scoped.get("criteria"))
+            if (
+                timed_out
+                or not valid
+                or not statuses
+                or coverage.ungraded
+                or any(status not in {"PASS", "FAIL"} for status in statuses)
+            ):
+                raise ValueError("member did not produce a complete, determinate grade")
+        except Exception as exc:
+            uncertain = True
+            timeout = timeout or isinstance(exc, TimeoutError)
+            reason = f"{role} panel member not verifiable: {type(exc).__name__}: {exc}"
+            summaries.append(reason)
+            items.append(VerdictItem(f"panel {role}", "NOT_VERIFIABLE", reason))
+    verdict = Verdict(
+        "NOT_VERIFIABLE" if uncertain else "COMPLETE",
+        items,
+        "\n".join(summaries),
+        failure_modes=failure_modes,
+        outcome="timeout" if timeout else None,
+    )
+    if not uncertain and not verdict_is_passing(verdict, task.get("criteria")):
+        verdict.verdict = "INCOMPLETE"
+    return verdict
+
+
 class Judge:
     """Run the evaluation pipeline against a task."""
 
@@ -758,7 +846,19 @@ class Judge:
         if tier1_diagnostics:
             task_dict["tier1_diagnostics"] = tier1_diagnostics
         try:
-            tier2 = evaluator.evaluate(task_dict)
+            panel = load_pipeline_config(self.workdir, scan_root=self.scan_root).get("judge_panel")
+            tier2 = run_judge_panel(
+                evaluator,
+                task_dict,
+                panel,
+                lambda: AgenticEvaluator(
+                    self.llm,
+                    self.scan_root,
+                    eval_cap=self.eval_cap,
+                    config_root=self.workdir,
+                    progress=self._progress,
+                ),
+            )
             result.tier2 = tier2
             # GR-167: `passed` is a COVERAGE verdict, not the model's own word.
             # 76 of 297 stored passes carried zero per-criterion items, so a
