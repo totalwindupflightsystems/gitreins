@@ -1208,6 +1208,56 @@ def test_stats_expose_review_quality_per_lane(live_server: object, repo_fixture:
     assert lane["slip_through"]["events"] == []
 
 
+def test_stats_uses_full_verdicts_for_review_quality(
+    live_server: object, repo_fixture: dict
+) -> None:
+    history = repo_fixture["root"] / ".gitreins" / "history"
+    records = [
+        (
+            "2026-10-01",
+            "aabbccdd",
+            {
+                "task_id": "GR-1",
+                "passed": True,
+                "items": [{"status": "PASS", "cited_path": "engine/a.py"}],
+                "review": {"findings": [{"file": "engine/a.py", "category": "tests"}]},
+                "changed_files": ["engine/a.py", "engine/b.py"],
+            },
+        ),
+        (
+            "2026-10-02",
+            "aabbccde",
+            {
+                "task_id": "GR-2",
+                "passed": False,
+                "items": [{"status": "FAIL", "cited_path": "engine/b.py"}],
+            },
+        ),
+        (
+            "2026-10-03",
+            "aabbccdf",
+            {
+                "task_id": "GR-3",
+                "passed": False,
+                "tier1": {"any_failed": True},
+            },
+        ),
+    ]
+    for day, digest, record in records:
+        directory = history / day / digest
+        directory.mkdir(parents=True)
+        (directory / "verdict.json").write_text(json.dumps(record), encoding="utf-8")
+
+    status, body = get(live_server, "/api/stats")
+    assert status == 200
+    lane = json_body(body)["review_quality"]["lanes"]["GR"]
+    assert lane["measured_runs"] == 2
+    assert lane["median_finding_rate"] == 0.5
+    assert lane["slip_through"]["slip_through_count"] == 2
+    assert [event["surfaced_by"] for event in lane["slip_through"]["events"]] == ["verdict", "ci"]
+    assert lane["slip_through"]["files"] == ["engine/b.py"]
+
+
 def test_stats_report_a_priced_subtotal_next_to_the_unpriced_count(
     live_server: object, repo_fixture: str
 ) -> None:

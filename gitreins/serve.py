@@ -451,7 +451,9 @@ def _history_records(hist: str) -> list[tuple[str, str, str]]:
     return records
 
 
-def _scan_verdicts(workdir: str) -> tuple[list[VerdictRow], list[str]]:
+def _scan_verdicts(
+    workdir: str, *, quality_records: list[dict[str, Any]] | None = None
+) -> tuple[list[VerdictRow], list[str]]:
     """Every servable row, plus the ``<date>/<dir>`` names of the records NOT served.
 
     A record is servable when its date directory and its own name are the
@@ -478,6 +480,8 @@ def _scan_verdicts(workdir: str) -> tuple[list[VerdictRow], list[str]]:
             skipped.append(label)
             continue
         rows.append(_verdict_row(day, name, value))
+        if quality_records is not None:
+            quality_records.append(value)
     return rows, skipped
 
 
@@ -1052,7 +1056,8 @@ class Handler(BaseHTTPRequestHandler):
             # One scan feeds both the row aggregation and the skipped-record
             # disclosure: deriving them from separate walks is how the two
             # could disagree about a corpus that changed between them.
-            vs, skipped = _scan_verdicts(self.workdir)
+            quality_records: list[dict[str, Any]] = []
+            vs, skipped = _scan_verdicts(self.workdir, quality_records=quality_records)
             _index, usage_summary = load_usage(self.workdir)
 
             self._json(
@@ -1071,7 +1076,7 @@ class Handler(BaseHTTPRequestHandler):
                     # so a reader answers "how is the review doing" from the
                     # API instead of importing the engine. Additive: a corpus
                     # with no review facts yields a well-formed empty report.
-                    "review_quality": review_quality_report(vs),
+                    "review_quality": review_quality_report(quality_records),
                     "board": board_status(self.workdir),
                     "repo": os.path.basename(os.path.abspath(self.workdir)),
                     "path": os.path.abspath(self.workdir),

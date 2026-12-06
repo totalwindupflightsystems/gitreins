@@ -1381,10 +1381,12 @@ def test_verdict_persists_review_quality_additively(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The verdict gains the block; nothing else about it changes."""
+    import json
+
     import engine.quality_metrics as qm
     from engine.evaluator import Verdict, VerdictItem
     from engine.judge import JudgeResult
-    from engine.persist import build_verdict_data
+    from engine.persist import VerdictPersister, build_verdict_data
     from engine.task_manager import Task
 
     monkeypatch.setattr(qm, "collect_changed_files", lambda workdir: ["engine/a.py", "engine/b.py"])
@@ -1404,6 +1406,13 @@ def test_verdict_persists_review_quality_additively(
 
     data = build_verdict_data(str(tmp_path), task, result)
 
+    assert data["changed_files"] == ["engine/a.py", "engine/b.py"]
+    persister = VerdictPersister(str(tmp_path))
+    persister.config["storage"] = "filesystem"
+    persister.persist(task.id, data)
+    verdict_path = next((tmp_path / ".gitreins" / "history").glob("*/*/verdict.json"))
+    saved = json.loads(verdict_path.read_text(encoding="utf-8"))
+    assert saved["changed_files"] == ["engine/a.py", "engine/b.py"]
     metrics = data["review_quality"]
     assert metrics["diff_coverage"]["changed_files"] == 2
     assert metrics["diff_coverage"]["cited_files"] == 1
