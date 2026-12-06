@@ -25,6 +25,7 @@ hilo binary), and a scripted hilo runner in place of the assembler.
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 from pathlib import Path
 
@@ -146,6 +147,51 @@ def test_manifest_ships_the_real_source_and_never_the_ignored_build_copy(
     # Nor is the stale body shipped as text a reader could cite.
     assert "stale-copy" not in bundle.text
     assert "return 'source'" in bundle.text
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_manifest_deduplicates_content_and_excludes_build(tmp_path: Path, stale: bool) -> None:
+    repo = _make_repo(tmp_path)
+    source = (repo / REAL).read_bytes()
+    if not stale:
+        (repo / STALE).write_bytes(source)
+    duplicate = "engine/duplicate.py"
+    (repo / duplicate).write_bytes(source)
+    other = "engine/other.py"
+    (repo / other).write_text("other = 42\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", ".gitignore", "engine"], check=True)
+    assert _check_ignore(repo, STALE).returncode == 0
+    transcript = (
+        "## DETAIL\n"
+        f"{STALE} [provenance=ast_exact, score=1.00]\nignored = True\n\n"
+        f"{REAL} [provenance=ast_exact, score=1.00]\ndef real_path():\n    return 'source'\n\n"
+        f"{duplicate} [provenance=ast_exact, score=1.00]\ndef real_path():\n    return 'source'\n\n"
+        f"{other} [provenance=ast_exact, score=1.00]\nother = 42\n"
+    )
+    bundle = resolution.assemble_bundle(
+        "source", workdir=str(repo), runner=_ScriptedHilo(understand_out=transcript), traced=False
+    )
+    files = [entry.file for entry in bundle.manifest]
+    assert files == [REAL, other]
+    hashes = [hashlib.sha256((repo / path).read_bytes()).hexdigest() for path in files]
+    assert len(hashes) == len(set(hashes))
+
+
+def test_manifest_unchanged_without_build_directory(tmp_path: Path) -> None:
+    repo = tmp_path / "clean"
+    (repo / "engine").mkdir(parents=True)
+    (repo / REAL).write_text("def real_path():\n    return 'source'\n", encoding="utf-8")
+    (repo / "engine/other.py").write_text("other = 42\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    transcript = (
+        "## DETAIL\n"
+        f"{REAL} [provenance=ast_exact, score=1.00]\ndef real_path():\n    return 'source'\n\n"
+        "engine/other.py [provenance=ast_exact, score=1.00]\nother = 42\n"
+    )
+    bundle = resolution.assemble_bundle(
+        "source", workdir=str(repo), runner=_ScriptedHilo(understand_out=transcript), traced=False
+    )
+    assert [entry.file for entry in bundle.manifest] == [REAL, "engine/other.py"]
 
 
 def test_seeds_and_related_paths_drop_ignored_build_copies(tmp_path: Path) -> None:
