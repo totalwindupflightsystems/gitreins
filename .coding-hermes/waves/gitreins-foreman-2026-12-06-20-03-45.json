@@ -1,0 +1,69 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-06-20-03-45",
+  "wave_budget": 12,
+  "composed_at": "2026-12-06T20:10:00-05:00",
+  "workdir": "/home/kara/gitreins",
+  "base_ref": "github/main@7c8b0915",
+  "selection_basis": "boardctl list --status pending --json -> 24 pending rows; dependency cross-check (GR-186 complete, GR-187 complete); seam-disjointness verified: judge_panel/explain_config/Dockerfile/gitlab-docs all 0 hits at base (RED rows).",
+  "rows": [
+    {
+      "id": "GR-206",
+      "title": "P2 — PoLL-style concern fan-out: formalize criteria/security/trace as a panel of small disjoint judges, then aggregate",
+      "priority": "P2",
+      "depends_on": [],
+      "seam": "engine/judge.py + tests/test_judge.py (panel orchestration)",
+      "worktree": "/home/kara/worktrees/gitreins-GR-206",
+      "branch": "wt/GR-206",
+      "model": "morph-kimik31",
+      "provider": "morph"
+    },
+    {
+      "id": "GR-223",
+      "title": "P3 — explain + dry-run: effective-config preview and per-finding trace",
+      "priority": "P3",
+      "depends_on": [],
+      "seam": "gitreins/cli.py + engine config surfaces + tests/test_cli.py",
+      "worktree": "/home/kara/worktrees/gitreins-GR-223",
+      "branch": "wt/GR-223",
+      "model": "morph-kimik31",
+      "provider": "morph"
+    },
+    {
+      "id": "GR-190",
+      "title": "P2 — Hosting + deployment: containerized webhook service, secrets management, deploy docs",
+      "priority": "P2",
+      "depends_on": ["GR-187 (status: complete, commit a090f314)"],
+      "seam": "Dockerfile + docker-compose.yml + docs/operations.md (new files; AC forbids gitreins/ and engine/ changes)",
+      "worktree": "/home/kara/worktrees/gitreins-GR-190",
+      "branch": "wt/GR-190",
+      "model": "morph-kimik31",
+      "provider": "morph"
+    },
+    {
+      "id": "GR-192",
+      "title": "P2 — GitLab counterpart: merge-request webhook listener + CI-job/CI-component template, parity matrix",
+      "priority": "P2",
+      "depends_on": ["GR-186 (status: complete)"],
+      "seam": "docs/integrations/gitlab*.md + .gitlab/*gitreins-review*.yml + README link (new files)",
+      "worktree": "/home/kara/worktrees/gitreins-GR-192",
+      "branch": "wt/GR-192",
+      "model": "morph-kimik31",
+      "provider": "morph"
+    }
+  ],
+  "excluded_candidates": [
+    {
+      "id": "GR-212",
+      "reason": "existing worktree /home/kara/worktrees/gitreins-GR-212 carries an unexplained STAGED diff (engine/judge.py, -78/+2) that DELETES shipped GR-204 verdict-contract code; branch 0 ahead of github/main; no matching board event. Not attributable this tick; left untouched and disclosed."
+    },
+    {
+      "id": "GR-173/GR-208/GR-199/GR-207/GR-215/GR-217",
+      "reason": "judge-seam rows — collide with GR-206 on engine/judge.py; not seam-independent for this wave."
+    },
+    {
+      "id": "RELEASE-030/RELEASE-031/INT-STATE-DB-001/INT-GATEWAY-SECRET-SCOPE-1/OPS-GITREINS-002/QA-GITREINS-19/QA-GITREINS-RELENG-1-R2",
+      "reason": "owner-gated, host-blocked, or releng/battery rows requiring external surfaces; not dispatchable as independent code workers this tick."
+    }
+  ],
+  "merge_plan": "serial ff-only merges into main in row order GR-206 -> GR-223 -> GR-190 -> GR-192; tier-1 gates per merge (lint/secrets/targeted tests); full pytest suite after final merge; gitreins judge + boardctl complete sequentially per row (never concurrent judges - review-state.json race)."
+}
