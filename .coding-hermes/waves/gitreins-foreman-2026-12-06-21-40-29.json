@@ -1,0 +1,42 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-06-21-40-29",
+  "wave_budget": 12,
+  "composed_at": "2026-12-06T22:50:00Z",
+  "workdir": "/home/kara/gitreins",
+  "base_ref": "github/main@190c7ce7 (tick start) -> cfe9c672 (tick end)",
+  "selection_basis": "CRASHED-WAVE RECOVERY (clause 15/17): sibling tick gitreins-foreman-2026-12-06-20-03-45 dispatched a 4-worker wave (GR-206, GR-223, GR-190, GR-192) and died mid-closeout. GR-190 was already closed by the sibling (verdict bf1ecf02); this tick recovered the remaining three rows. Workers were dead (no live hermes processes; worktrees clean and stable); canonical parity verified before recovery.",
+  "recovered_rows": [
+    {
+      "id": "GR-206",
+      "outcome": "closed",
+      "worker_commit": "190c7ce7 (merged by crashed tick, pushed)",
+      "landed": "board close 33a106d9",
+      "judge": "a27a8332 PASS judged @190c7ce7 (tier-1 full suite 4306 passed); lifecycle stamp e78bbf0a/690add96",
+      "seat_disclosure": "morph-kimik31 1 call -> gpt-6.1-terra@openai-codex (gateway silent failover)"
+    },
+    {
+      "id": "GR-223",
+      "outcome": "closed",
+      "worker_commit": "d2971a7f -> rebased -> 35c642ab ff-merged",
+      "landed": "product 35c642ab; board close 9da8f1be",
+      "judge": "7dd4fa2a PASS judged @35c642ab (full suite 4309 passed; z.ai 429 recovered on retry); lifecycle stamp f0d70266/a1487908",
+      "seat_disclosure": "morph-kimik31 0-1 calls -> gpt-6.1-terra@openai-codex"
+    },
+    {
+      "id": "GR-192",
+      "outcome": "closed",
+      "worker_commit": "18e3720e -> rebased -> cfe9c672 ff-merged",
+      "landed": "product cfe9c672; board close pending-commit",
+      "judge": "1d261d95 PASS judged @cfe9c672 (fresh full suite 4309 passed); lifecycle stamp in flight",
+      "seat_disclosure": "morph-kimik31 1 call -> gpt-6.1-terra@openai-codex"
+    }
+  ],
+  "residual_rows_for_next_tick": {
+    "note": "wave floor satisfied by recovery; remaining ready rows are judge-seam-colliding or host/owner-gated",
+    "judge_seam": ["GR-173", "GR-188", "GR-199", "GR-207", "GR-208", "GR-215", "GR-217"],
+    "collides_with": "GR-206 panel code now in engine/judge.py (merged); re-scope seams before waving these together",
+    "blocked_or_gated": ["GR-212 (foreign staged diff on wt/GR-212, unattributable)", "INT-STATE-DB-001 (owner-gated state.db cleanup)", "INT-GATEWAY-SECRET-SCOPE-1 (owner-gated gateway restart)", "OPS-GITREINS-002 (owner decision: mirror push rule)", "RELEASE-030 (releng evidence legs: exact-candidate verdict + candidate-bound dogfood battery)", "RELEASE-031 (releng bind)", "QA-GITREINS-19 (clean-machine host)", "QA-GITREINS-RELENG-1-R2 (worktree residue)", "SKIPPED-install-bunker (bunker-las-03 install leg)", "OBS-GITREINS-4 (monitoring lane)", "PERF-3-R2-R2", "QA-GITREINS-18"]
+  },
+  "merge_plan": "serial ff-only merges (GR-206 already merged by sibling -> GR-223 -> GR-192), judge each at its own merged tip, boardctl close with --evidence-run-id per row, lifecycle completes serialized (one evaluator at a time), push + parity after each board commit",
+  "seats": "morph-kimik31@morph failed over to gpt-6.1-terra@openai-codex on ALL wave workers of both sibling and recovery ticks (1-call pattern, same as the 09:15Z tick) — wave-sized briefs on morph are effectively served by terra; row notes disclose per row"
+}
