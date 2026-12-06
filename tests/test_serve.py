@@ -26,6 +26,68 @@ from gitreins import serve
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_perf4_freshness_and_cache_hits(tmp_path: Path) -> None:
+    import builtins
+
+    history = tmp_path / ".gitreins" / "history" / "2026-12-01"
+    existing = history / "aaaa"
+    existing.mkdir(parents=True)
+    original_open = builtins.open
+    verdict_opens = []
+
+    def counted_open(file, *args, **kwargs):
+        if str(file).endswith("verdict.json"):
+            verdict_opens.append(str(file))
+        return original_open(file, *args, **kwargs)
+
+    with running_server(str(tmp_path)) as address, mock.patch("builtins.open", counted_open):
+        assert json.loads(get(address, "/api/stats")[1])["total"] == 0
+        (existing / "verdict.json").write_text('{"task_id":"added","passed":true}')
+        assert json.loads(get(address, "/api/stats")[1])["total"] == 1
+        new = history / "bbbb"
+        new.mkdir()
+        (new / "verdict.json").write_text('{"task_id":"new","passed":true}')
+        assert json.loads(get(address, "/api/stats")[1])["total"] == 2
+        (existing / "verdict.json").write_text('{"task_id":"edited-longer","passed":false}')
+        detail = json.loads(get(address, "/api/verdicts/2026-12-01/aaaa")[1])
+        assert detail["task_id"] == "edited-longer"
+        assert json.loads(get(address, "/api/stats")[1])["failed"] == 1
+        verdict_opens.clear()
+        get(address, "/api/stats")
+        assert verdict_opens == []
+        get(address, "/api/verdicts/2026-12-01/aaaa")
+        assert len(verdict_opens) == 1  # detail deliberately direct-reads its own file
+        (new / "verdict.json").unlink()
+        assert json.loads(get(address, "/api/stats")[1])["total"] == 1
+
+
+def test_perf4_stats_cold_single_read_and_concurrent_requests(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    import builtins
+
+    history = tmp_path / ".gitreins" / "history" / "2026-12-01"
+    for name in ("aaaa", "bbbb", "cccc"):
+        entry = history / name
+        entry.mkdir(parents=True)
+        (entry / "verdict.json").write_text('{"task_id":"test","passed":true}')
+    original_open = builtins.open
+    opens = []
+
+    def counted_open(file, *args, **kwargs):
+        if str(file).endswith("verdict.json"):
+            opens.append(str(file))
+        return original_open(file, *args, **kwargs)
+
+    with running_server(str(tmp_path)) as address, mock.patch("builtins.open", counted_open):
+        assert json.loads(get(address, "/api/stats")[1])["total"] == 3
+        assert len(opens) == len(set(opens)) == 3
+        opens.clear()
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(lambda _: get(address, "/api/stats"), range(16)))
+        assert all(status == 200 and json.loads(body)["total"] == 3 for status, body in results)
+        assert opens == []
+
+
 EVIDENCE_BRIEF_TEXT = "Deliver the viewer evidence section.\nSecond line of the brief.\n"
 EVIDENCE_PATCH_TEXT = "diff --git a/gitreins/serve.py b/gitreins/serve.py\n+evidence\n"
 

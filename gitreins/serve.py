@@ -49,7 +49,9 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -427,6 +429,60 @@ def _verdict_row(day: str, h: str, v: dict[str, Any]) -> VerdictRow:
     return row
 
 
+# The cache is keyed by history path, not handler class: test and production
+# servers can browse different repositories in the same process.
+_history_lock = threading.Lock()
+_history_cache: dict[str, dict[str, tuple[int, int, Any]]] = {}
+
+
+def _history_snapshot(workdir: str) -> list[tuple[str, str, Any]]:
+    """Stat every directory and verdict on every call; parse only changes.
+
+    A lock covers both the walk and mutation so concurrent requests receive
+    independent, consistent inventories. No directory timestamp is a shortcut.
+    """
+    hist = os.path.abspath(_verdict_dir(workdir))
+    with _history_lock:
+        old = _history_cache.get(hist, {})
+        current: dict[str, tuple[int, int, Any]] = {}
+        result: list[tuple[str, str, Any]] = []
+        try:
+            days = sorted(os.scandir(hist), key=lambda entry: entry.name)
+        except OSError:
+            days = []
+        for day in days:
+            try:
+                if not stat.S_ISDIR(day.stat().st_mode):
+                    continue
+                runs = sorted(os.scandir(day.path), key=lambda entry: entry.name)
+            except OSError:
+                continue
+            for run in runs:
+                try:
+                    if not stat.S_ISDIR(run.stat().st_mode):
+                        continue
+                    path = os.path.join(run.path, "verdict.json")
+                    info = os.stat(path)
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                except OSError:
+                    continue
+                key = (info.st_mtime_ns, info.st_size)
+                previous = old.get(path)
+                if previous is not None and previous[:2] == key:
+                    value = previous[2]
+                else:
+                    try:
+                        with open(path) as fh:
+                            value = json.load(fh)
+                    except Exception:
+                        value = None
+                current[path] = (*key, value)
+                result.append((day.name, run.name, value))
+        _history_cache[hist] = current
+        return result
+
+
 def _history_records(hist: str) -> list[tuple[str, str, str]]:
     """``(day, name, verdict_path)`` for every on-disk verdict record, sorted.
 
@@ -452,7 +508,12 @@ def _history_records(hist: str) -> list[tuple[str, str, str]]:
 
 
 def _scan_verdicts(
-    workdir: str, *, quality_records: list[dict[str, Any]] | None = None
+    workdir: str,
+    *,
+    quality_records: list[dict[str, Any]] | None = None,
+    snapshot: list[tuple[str, str, Any]] | None = None,
+    stamps: list[tuple[str, str, float]] | None = None,
+    record_usage: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[VerdictRow], list[str]]:
     """Every servable row, plus the ``<date>/<dir>`` names of the records NOT served.
 
@@ -465,21 +526,21 @@ def _scan_verdicts(
     """
     rows: list[VerdictRow] = []
     skipped: list[str] = []
-    for day, name, vpath in _history_records(_verdict_dir(workdir)):
+    for day, name, value in snapshot if snapshot is not None else _history_snapshot(workdir):
         label = f"{day}/{name}"
         if not _DATE_RE.match(day) or not _HASH_RE.match(name):
-            skipped.append(label)
-            continue
-        try:
-            with open(vpath) as fh:
-                value = json.load(fh)
-        except Exception:
             skipped.append(label)
             continue
         if not isinstance(value, dict):
             skipped.append(label)
             continue
         rows.append(_verdict_row(day, name, value))
+        if stamps is not None:
+            epoch = _epoch(value.get("evaluated_at"))
+            if epoch is not None:
+                stamps.append((day, name, epoch))
+        if record_usage is not None:
+            record_usage.update(verdict_usage_records(workdir, [(day, name, value)]))
         if quality_records is not None:
             quality_records.append(value)
     return rows, skipped
@@ -635,32 +696,23 @@ def stats(verdicts: list[VerdictRow]) -> Stats:
 # ── per-judgment telemetry (JVIEW-006) ───────────────────────────────────────
 
 
-def verdict_stamps(workdir: str) -> list[tuple[str, str, float]]:
+def verdict_stamps(
+    workdir: str, snapshot: list[tuple[str, str, Any]] | None = None
+) -> list[tuple[str, str, float]]:
     """``(date, hash, evaluated_at_epoch)`` for every verdict that records one."""
-    hist = _verdict_dir(workdir)
     stamps: list[tuple[str, str, float]] = []
-    if not os.path.isdir(hist):
-        return stamps
-    for day in sorted(os.listdir(hist)):
-        ddir = os.path.join(hist, day)
-        if not _DATE_RE.match(day) or not os.path.isdir(ddir):
+    for day, h, record in snapshot if snapshot is not None else _history_snapshot(workdir):
+        if not _DATE_RE.match(day) or not _HASH_RE.match(h) or not isinstance(record, dict):
             continue
-        for h in sorted(os.listdir(ddir)):
-            vpath = os.path.join(ddir, h, "verdict.json")
-            if not _HASH_RE.match(h) or not os.path.isfile(vpath):
-                continue
-            try:
-                with open(vpath) as fh:
-                    evaluated_at = json.load(fh).get("evaluated_at")
-            except Exception:
-                continue
-            epoch = _epoch(evaluated_at)
-            if epoch is not None:
-                stamps.append((day, h, epoch))
+        epoch = _epoch(record.get("evaluated_at"))
+        if epoch is not None:
+            stamps.append((day, h, epoch))
     return stamps
 
 
-def verdict_usage_records(workdir: str) -> dict[str, dict[str, Any]]:
+def verdict_usage_records(
+    workdir: str, snapshot: list[tuple[str, str, Any]] | None = None
+) -> dict[str, dict[str, Any]]:
     """Per-verdict usage truth each stored verdict record carries (GR-229).
 
     Returns ``{"<date>/<hash>": fields}`` where ``fields`` are the record's own
@@ -674,57 +726,37 @@ def verdict_usage_records(workdir: str) -> dict[str, dict[str, Any]]:
     these fields contributes no key, so the merge stays additive: records that
     predate record-level usage keep their telemetry-only aggregation.
     """
-    hist = _verdict_dir(workdir)
     records: dict[str, dict[str, Any]] = {}
-    if not os.path.isdir(hist):
-        return records
-    for day in sorted(os.listdir(hist)):
-        ddir = os.path.join(hist, day)
-        if not _DATE_RE.match(day) or not os.path.isdir(ddir):
+    for day, h, record in snapshot if snapshot is not None else _history_snapshot(workdir):
+        if not _DATE_RE.match(day) or not _HASH_RE.match(h) or not isinstance(record, dict):
             continue
-        for h in sorted(os.listdir(ddir)):
-            vpath = os.path.join(ddir, h, "verdict.json")
-            if not _HASH_RE.match(h) or not os.path.isfile(vpath):
-                continue
-            try:
-                with open(vpath) as fh:
-                    record = json.load(fh)
-            except Exception:
-                continue
-            if not isinstance(record, dict):
-                continue
-            # A resolution-gate record (engine/persist.py build_resolution_record)
-            # nests the engine's own dict under "verdict" (ResolutionVerdict.to_dict):
-            # model/cost/tokens live THERE on disk, not at the top level. Prefer the
-            # nested fields and fall back to top-level keys for legacy/synthetic
-            # shapes that carried them flat.
-            nested = record.get("verdict")
-            if not isinstance(nested, dict):
-                nested = {}
+        nested = record.get("verdict")
+        if not isinstance(nested, dict):
+            nested = {}
 
-            def own(field: str, *parents: dict[str, Any]) -> Any:
-                for parent in parents:
-                    value = parent.get(field)
-                    if value is not None:
-                        return value
-                return None
+        def own(field: str, *parents: dict[str, Any]) -> Any:
+            for parent in parents:
+                value = parent.get(field)
+                if value is not None:
+                    return value
+            return None
 
-            fields: dict[str, Any] = {}
-            epoch = _epoch(record.get("evaluated_at"))
-            if epoch is not None:
-                fields["evaluated_at"] = epoch
-            model = own("model", nested, record)
-            if isinstance(model, str) and model:
-                fields["model"] = model
-            for field, key in (("input_tokens", "tokens_in"), ("output_tokens", "tokens_out")):
-                value = own(field, nested, record)
-                if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
-                    fields[key] = int(value)
-            cost = own("cost_usd", nested, record)
-            if isinstance(cost, (int, float)) and not isinstance(cost, bool):
-                fields["cost_usd"] = float(cost)
-            if fields:
-                records[f"{day}/{h}"] = fields
+        fields: dict[str, Any] = {}
+        epoch = _epoch(record.get("evaluated_at"))
+        if epoch is not None:
+            fields["evaluated_at"] = epoch
+        model = own("model", nested, record)
+        if isinstance(model, str) and model:
+            fields["model"] = model
+        for field, key in (("input_tokens", "tokens_in"), ("output_tokens", "tokens_out")):
+            value = own(field, nested, record)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                fields[key] = int(value)
+        cost = own("cost_usd", nested, record)
+        if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+            fields["cost_usd"] = float(cost)
+        if fields:
+            records[f"{day}/{h}"] = fields
     return records
 
 
@@ -741,7 +773,13 @@ def _epoch(value: Any) -> float | None:  # noqa: ANN401
     return parsed.timestamp()
 
 
-def load_usage(workdir: str) -> tuple[dict[str, UsageEntry], UsageSummary]:
+def load_usage(
+    workdir: str,
+    snapshot: list[tuple[str, str, Any]] | None = None,
+    total: int | None = None,
+    stamps: list[tuple[str, str, float]] | None = None,
+    record_usage: dict[str, dict[str, Any]] | None = None,
+) -> tuple[dict[str, UsageEntry], UsageSummary]:
     """Attributed usage per verdict plus the aggregate the stats header shows.
 
     Attribution is by time (the telemetry carries no task id) and each line is
@@ -751,13 +789,20 @@ def load_usage(workdir: str) -> tuple[dict[str, UsageEntry], UsageSummary]:
     estimate, with the config default model used only when the record carries
     no model (the payload names that fallback via ``model_source``).
     """
+    if snapshot is None:
+        snapshot = _history_snapshot(workdir)
     prices = usage.load_price_config(workdir)
     rows = usage.load_usage_rows(workdir)
-    index = usage.attribute_rows(verdict_stamps(workdir), rows, prices)
-    index = usage.merge_record_usage(
-        index, verdict_usage_records(workdir), default_model=str(prices.get("model", ""))
+    index = usage.attribute_rows(
+        stamps if stamps is not None else verdict_stamps(workdir, snapshot), rows, prices
     )
-    total = len(list_verdicts(workdir))
+    index = usage.merge_record_usage(
+        index,
+        record_usage if record_usage is not None else verdict_usage_records(workdir, snapshot),
+        default_model=str(prices.get("model", "")),
+    )
+    if total is None:
+        total = len(_scan_verdicts(workdir, snapshot=snapshot)[0])
     summary = usage.summarize(index, prices, total_verdicts=total)
     # The usage engine intentionally exposes JSON-shaped dicts.  These casts
     # describe the already-established public payload boundary and are runtime
@@ -1068,8 +1113,19 @@ class Handler(BaseHTTPRequestHandler):
             # disclosure: deriving them from separate walks is how the two
             # could disagree about a corpus that changed between them.
             quality_records: list[dict[str, Any]] = []
-            vs, skipped = _scan_verdicts(self.workdir, quality_records=quality_records)
-            _index, usage_summary = load_usage(self.workdir)
+            stamps: list[tuple[str, str, float]] = []
+            record_usage: dict[str, dict[str, Any]] = {}
+            snapshot = _history_snapshot(self.workdir)
+            vs, skipped = _scan_verdicts(
+                self.workdir,
+                quality_records=quality_records,
+                snapshot=snapshot,
+                stamps=stamps,
+                record_usage=record_usage,
+            )
+            _index, usage_summary = load_usage(
+                self.workdir, snapshot, len(vs), stamps, record_usage
+            )
 
             self._json(
                 {
