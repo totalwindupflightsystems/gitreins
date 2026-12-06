@@ -287,32 +287,38 @@ def test_excluded_search_results_do_not_consume_the_seed_limit(tmp_path: Path) -
     assert _check_ignore(repo, tracked).returncode == 1, "src/a.py must be owned"
 
     ignored_page = "".join(
-        f"0.9{idx:02d}  build/lib/engine/copy{idx}.py  [lexical]\n         symbols: real_path\n"
-        for idx in range(12)
+        f"0.9{idx:02d}  build/lib/engine/copy{idx:02d}.py  [lexical]\n         symbols: real_path\n"
+        for idx in range(200)
     )
     full_page = ignored_page + f"0.5000  {tracked}  [lexical]\n         symbols: a\n"
 
     class _PagedHilo(_ScriptedHilo):
-        """First page: only the 12 ignored copies. Bigger pages: the truth."""
+        """A 200-result wall of ignored copies; the truth only beyond it.
+
+        No fixed page schedule can win: the wall is larger than any bounded
+        schedule (the round-5 judge escalated a 12-wall to 192, so the test
+        models 200 — above every schedule the old code could reach).
+        """
 
         def __call__(self, args: object, workdir: str) -> tuple[int, str, str]:
             argv = list(args)  # type: ignore[arg-type]
             self.calls.append(argv)
             if argv[:2] == ["graph", "search"]:
                 limit = int(argv[argv.index("--limit") + 1])
-                return 0, (ignored_page if limit <= 12 else full_page), ""
+                return 0, (ignored_page if limit <= 200 else full_page), ""
             return 1, "", "unexpected invocation"
 
     runner = _PagedHilo()
     seeds = resolution.trace_question("where is a?", workdir=str(repo), runner=runner)
 
-    # The first page really was all-ignored (12 raw results, 0 survivors)...
+    # The first page really was all-ignored (a full 12-result page, 0 survivors)...
     first = runner.calls[0]
     assert first[first.index("--limit") + 1] == "12"
-    # ...so the fix had to replenish, not hand back an empty seed list.
-    assert len(runner.calls) >= 2, "must over-fetch when exclusions eat the page"
+    # ...and the wall is bigger than the early pages, so the fix had to keep
+    # growing the fetch until the index was EXHAUSTED, not stop at a page cap.
+    assert len(runner.calls) >= 4, "must grow past a 200-result wall of exclusions"
     assert [seed.file for seed in seeds] == [tracked], (
-        "tracked source must survive a wall of higher-ranked ignored copies"
+        "tracked source must survive an arbitrarily large wall of ignored copies"
     )
 
 

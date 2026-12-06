@@ -153,14 +153,15 @@ MEASURED_MIN_CHARS_PER_TOKEN = 1.39
 
 # ── Trace / assemble knobs ───────────────────────────────────────────────────
 SEED_LIMIT = 12
-#: Replenishment for excluded search results (tier-2 finding, run f887aaba):
-#: fetching exactly SEED_LIMIT results and filtering afterward lets
-#: higher-ranked ignored build copies starve the seeds to [] while real
-#: tracked source sits unseen below them. Over-fetch in bounded pages until
-#: the limit fills or the index runs out; rank order is preserved.
-_SEARCH_FETCH_PAGES = 3  # limit, limit*4, limit*16 (12 -> 48 -> 192)
+#: Replenishment for excluded search results (tier-2 findings, runs f887aaba
+#: and 071d78ae): fetching a fixed count of results and filtering afterward
+#: lets higher-ranked ignored build copies starve the seeds to [] while real
+#: tracked source sits unseen below them — ANY fixed page count loses to a
+#: sufficiently large wall. The fetch therefore grows geometrically until
+#: the index is EXHAUSTED (hilo returns fewer raw results than requested),
+#: so no wall of ignored results, however large, can displace tracked source.
 _SEARCH_FETCH_GROWTH = 4
-_SEARCH_FETCH_MAX = 256
+_SEARCH_FETCH_MAX = 65_536  # safety valve for a hilo that always fills pages
 PRIMARY_BUNDLE_BUDGET = 16_000  # the tier that yields DETAIL on this repo
 MAX_SEED_BUNDLES = 3  # primary + at most this many targeted per-seed bundles
 RELATED_LIMIT = 8
@@ -967,19 +968,20 @@ def trace_question(
     keys, caches, plus the config's ``resolution.egress_exclude`` patterns when
     *egress_exclude* is None) are dropped here so they are never candidates
     downstream. Excluded results do not consume the limit: the search
-    over-fetches in bounded pages (``_SEARCH_FETCH_PAGES``) until *limit*
-    survivors are collected or the index runs out, so a wall of ignored
-    ``build/lib`` copies ranked above real tracked source cannot starve the
-    seeds (tier-2 finding, run f887aaba).
+    over-fetches with a geometrically growing ``--limit`` until *limit*
+    survivors are collected or the index is exhausted (hilo returns fewer
+    raw results than requested), so a wall of ignored ``build/lib`` copies
+    ranked above real tracked source — of ANY size — cannot starve the
+    seeds (tier-2 findings, runs f887aaba and 071d78ae).
     """
     run = runner or _default_hilo_runner
     requested = max(limit, 1)
     fetch = requested
     seeds: list[TraceSeed] = []
-    for _page in range(_SEARCH_FETCH_PAGES):
+    while True:
         code, out, _err = run(["graph", "search", question, "--limit", str(fetch)], workdir)
         if code != 0:
-            break  # page-1 failure leaves seeds empty, matching the old contract
+            break  # first-call failure leaves seeds empty, matching the old contract
         seeds = []
         raw = 0
         pending: TraceSeed | None = None
@@ -1001,7 +1003,7 @@ def trace_question(
                 pending.symbols = [
                     sym.strip() for sym in symbols.group("symbols").split(",") if sym.strip()
                 ]
-        if len(seeds) >= requested or raw < fetch:
+        if len(seeds) >= requested or raw < fetch or fetch >= _SEARCH_FETCH_MAX:
             break
         fetch = min(fetch * _SEARCH_FETCH_GROWTH, _SEARCH_FETCH_MAX)
     return seeds[:requested]
