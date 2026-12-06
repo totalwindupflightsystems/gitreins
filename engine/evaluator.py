@@ -285,12 +285,13 @@ command output MUST be marked FAIL, not PASS.
 
 When you've checked EVERY criterion, deliver your verdict. You MUST output EXACTLY this JSON format with NO surrounding text, NO markdown fences, NO commentary:
 
-{"verdict":"COMPLETE","items":[{"criterion":"<exact criterion text>","status":"PASS","detail":"<specific file:line evidence>"},{"criterion":"<exact criterion text>","status":"FAIL","detail":"<what is missing and where>"},{"criterion":"<exact criterion text>","status":"NOT_VERIFIABLE","detail":"<what you looked at and what you could not assess>","not_verifiable_reason":"<what would settle it: the command, the environment, or the human check>"},{"criterion":"<derived criterion you proposed>","derived":true,"status":"PASS","detail":"<file:line or command output that proves it>"}],"failure_modes":[{"what":"<what fails>","where":"<file:function>","trigger":"<realistic trigger>","detected_by":"<test node id or command that would catch it, or empty string if nothing would>","covered_in_this_pr":true}],"not_reviewed":{"reason":"<what bounded this review, or what your full-coverage claim rests on when areas is empty>","areas":["<file, function, symbol, or area the review did not cover>"]},"summary":"<one sentence>"}
+{"verdict":"COMPLETE","items":[{"criterion":"<exact criterion text>","status":"PASS","band":"pass","detail":"<specific file:line evidence>"},{"criterion":"<exact criterion text>","status":"FAIL","band":"fail","detail":"<what is missing and where>"},{"criterion":"<exact criterion text>","status":"FAIL","band":"partial","detail":"<what is satisfied, and exactly what is missing>"},{"criterion":"<exact criterion text>","status":"NOT_VERIFIABLE","band":"not_verifiable","detail":"<what you looked at and what you could not assess>","not_verifiable_reason":"<what would settle it: the command, the environment, or the human check>"},{"criterion":"<derived criterion you proposed>","derived":true,"status":"PASS","band":"pass","detail":"<file:line or command output that proves it>"}],"failure_modes":[{"what":"<what fails>","where":"<file:function>","trigger":"<realistic trigger>","detected_by":"<test node id or command that would catch it, or empty string if nothing would>","covered_in_this_pr":true}],"not_reviewed":{"reason":"<what bounded this review, or what your full-coverage claim rests on when areas is empty>","areas":["<file, function, symbol, or area the review did not cover>"]},"summary":"<one sentence>"}
 
 CRITICAL RULES:
 - Output ONLY the JSON object. Nothing before. Nothing after.
 - "verdict" must be "COMPLETE" or "INCOMPLETE" — nothing else
 - "status" must be "PASS", "FAIL", or "NOT_VERIFIABLE" — nothing else
+- "band" (GR-205) must be EXACTLY one of: "pass", "fail", "partial", "not_verifiable" — nothing else, an unknown band is refused. It is the score band the criterion matched: "pass" = fully satisfied with concrete evidence; "fail" = not satisfied (evidence contradicts or is missing); "partial" = partly satisfied, and "detail" must name exactly what is missing; "not_verifiable" = code review alone cannot settle it (pair it with status NOT_VERIFIABLE).
 - EVERY given criterion must have a corresponding item, plus every derived criterion you proposed
 - `"derived": true` marks an item you proposed yourself; given criteria carry no `derived` key
 - A derived FAIL is a FAIL: it makes the verdict INCOMPLETE exactly like a given FAIL
@@ -498,6 +499,43 @@ class VerdictItem:
     # renders"). None for every other status, so items from before GR-178
     # serialize exactly as before.
     not_verifiable_reason: str | None = None
+    # GR-205 (PROMETHEUS-2 pattern): the named score band the criterion
+    # matched — a member of RUBRIC_BANDS ("pass" / "fail" / "partial" /
+    # "not_verifiable"), so the grade cites the band instead of a holistic
+    # PASS. None (absent, never empty) when the model emitted no band, so
+    # every verdict produced before GR-205 serializes exactly as before.
+    rubric_band: str | None = None
+
+
+#: GR-205: the CLOSED band vocabulary of tier-2 rubric grading (PROMETHEUS-2
+#: pattern): each graded criterion is scored against one named band, and the
+#: name carries its own description so a reader knows what the band claims
+#: without rereading the criterion. The vocabulary is validated, never
+#: coerced: an unknown band is refused (see :func:`validate_rubric_band`).
+RUBRIC_BANDS: dict[str, str] = {
+    "pass": "criterion fully satisfied, with concrete evidence",
+    "fail": "criterion not satisfied: evidence contradicts or is missing",
+    "partial": "criterion partly satisfied: what is missing is named",
+    "not_verifiable": "criterion cannot be settled by code review alone",
+}
+
+
+def validate_rubric_band(value: object) -> str:
+    """Validate a rubric band against the CLOSED vocabulary (GR-205).
+
+    Returns the band unchanged when it is an exact member of
+    :data:`RUBRIC_BANDS`; raises ``ValueError`` for anything else — an
+    unknown, misspelled, mis-cased or non-string band is REFUSED, never
+    silently coerced into a neighbouring band. Used by the verdict parser
+    (a reply carrying an unknown band fails closed and is re-asked) and
+    available to any consumer that reads band values back.
+    """
+    if not isinstance(value, str):
+        raise ValueError(f"Rubric band must be a string, got {type(value).__name__}: {value!r}")
+    if value not in RUBRIC_BANDS:
+        expected = ", ".join(RUBRIC_BANDS)
+        raise ValueError(f"Unknown rubric band {value!r} — expected one of: {expected}")
+    return value
 
 
 def item_glyph(status: str) -> str:
@@ -3451,6 +3489,28 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
                         # can settle this" rides through with its reason.
                         if status not in ("PASS", "FAIL", "NOT_VERIFIABLE"):
                             status = "FAIL"
+                        # GR-205: the rubric band is a CLOSED vocabulary,
+                        # validated and never coerced — unlike the status
+                        # above. A reply carrying an unknown band is refused
+                        # wholesale (ValueError → parse failure → the reply
+                        # is re-asked), so a model cannot slip a made-up band
+                        # past the rubric.
+                        band_raw = item.get("band")
+                        rubric_band = (
+                            validate_rubric_band(band_raw) if band_raw is not None else None
+                        )
+                        if (
+                            rubric_band is not None
+                            and rubric_band
+                            not in {
+                                "PASS": {"pass"},
+                                "FAIL": {"fail", "partial"},
+                                "NOT_VERIFIABLE": {"not_verifiable"},
+                            }[status]
+                        ):
+                            raise ValueError(
+                                f"Rubric band {rubric_band!r} is inconsistent with status {status}"
+                            )
                         items.append(
                             VerdictItem(
                                 criterion=item.get("criterion", "unknown"),
@@ -3463,6 +3523,8 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
                                 # GR-178: what would settle a NOT_VERIFIABLE
                                 # item (command, environment, human check).
                                 not_verifiable_reason=item.get("not_verifiable_reason"),
+                                # GR-205: the named band the criterion matched.
+                                rubric_band=rubric_band,
                             )
                         )
                     # GR-176: "a derived FAIL fails the verdict" must be true of

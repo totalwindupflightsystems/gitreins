@@ -136,13 +136,26 @@ def _verdict_item_data(item: "VerdictItem") -> dict[str, Any]:
 
     Same contract as ``engine.persist._verdict_item_dict``: the three
     historical keys always, the JEVRES-004 attribution keys only when the
-    item carries them (i.e. a pre-screen ran).
+    item carries them (i.e. a pre-screen ran). GR-205: when the item carries
+    a rubric band, the item serializes as criterion → detail (explanation) →
+    rubric_band → status (verdict) — the explanation AHEAD of the verdict;
+    band-less items keep the historical key order so pre-existing step data
+    serializes byte-identically.
     """
-    d: dict[str, Any] = {
-        "criterion": item.criterion,
-        "status": item.status,
-        "detail": item.detail,
-    }
+    band = getattr(item, "rubric_band", None)
+    if band:
+        d: dict[str, Any] = {
+            "criterion": item.criterion,
+            "detail": item.detail,
+            "rubric_band": band,
+            "status": item.status,
+        }
+    else:
+        d = {
+            "criterion": item.criterion,
+            "status": item.status,
+            "detail": item.detail,
+        }
     probability = getattr(item, "resolution_probability", None)
     cited = getattr(item, "cited_path", None)
     if probability is not None:
@@ -2023,7 +2036,10 @@ class Pipeline:
             from engine.evaluator import item_glyph
 
             items_output = "\n".join(
-                f"  {item_glyph(i.status)} {i.criterion}: {i.detail}" for i in verdict.items
+                f"  {item_glyph(i.status)} {i.criterion}"
+                f"{f' [band: {i.rubric_band}]' if getattr(i, 'rubric_band', None) else ''}"
+                f": {i.detail}"
+                for i in verdict.items
             )
             coverage_note = ungraded_note(coverage)
             if coverage_note:
@@ -2648,6 +2664,12 @@ class Pipeline:
                 # Never print a dangling colon: name the empty case instead.
                 detail = "ok (no output)" if step.passed else "no output"
             lines.append(f"  {status} {step.id}: {detail}")
+            if step.type == "ai_eval" and isinstance(step.data, dict):
+                for item in step.data.get("items", []):
+                    if isinstance(item, dict) and item.get("rubric_band"):
+                        lines.append(
+                            f"    {item.get('criterion', '')} [band: {item['rubric_band']}]"
+                        )
         return "\n".join(lines)
 
     def _compile_results(self) -> dict[str, Any]:

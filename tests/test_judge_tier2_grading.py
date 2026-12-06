@@ -377,3 +377,190 @@ class TestReviewScopeSummarySnapshot:
         scope_lines = [ln for ln in summary.splitlines() if "Review scope" in ln]
         assert len(scope_lines) == 1, summary
         assert scope_lines[0] == self._SNAPSHOT["diff-only-excluding-tests"], scope_lines[0]
+
+
+# ── GR-205: rubric-decomposed grading (PROMETHEUS-2 pattern) ────────────────
+
+
+class TestRubricBands:
+    """GR-205: every graded criterion carries a named score band (closed
+    vocabulary, PROMETHEUS-2 pattern — the grade cites the band it matched
+    rather than a holistic PASS), each criterion's explanation is serialised
+    AHEAD of its verdict, and the band only reaches the persisted surfaces
+    when it exists (absent, never empty)."""
+
+    def test_vocabulary_is_closed(self) -> None:
+        from engine.evaluator import RUBRIC_BANDS
+
+        assert set(RUBRIC_BANDS) == {"pass", "fail", "partial", "not_verifiable"}
+
+    def test_every_band_is_accepted(self) -> None:
+        from engine.evaluator import RUBRIC_BANDS, validate_rubric_band
+
+        for band in RUBRIC_BANDS:
+            assert validate_rubric_band(band) == band
+
+    def test_unknown_band_is_rejected_never_coerced(self) -> None:
+        from engine.evaluator import validate_rubric_band
+
+        for bad in ("excellent", "PASS", "Pass", "", "  ", "succès", None, 3, True):
+            with pytest.raises(ValueError):
+                validate_rubric_band(bad)
+
+    def test_parsed_items_carry_their_band(self, evaluator: AgenticEvaluator) -> None:
+        verdict_json = (
+            '{"verdict":"COMPLETE","items":['
+            '{"criterion":"c1","status":"PASS","band":"pass","detail":"ok"},'
+            '{"criterion":"c2","status":"FAIL","band":"partial","detail":"half"},'
+            '{"criterion":"c3","status":"NOT_VERIFIABLE","band":"not_verifiable","detail":"ui"}'
+            '],"summary":"s"}'
+        )
+        verdict, reason = evaluator._try_parse_verdict(verdict_json)
+        assert verdict is not None, reason
+        assert [i.rubric_band for i in verdict.items] == ["pass", "partial", "not_verifiable"]
+
+    def test_unknown_band_in_reply_fails_closed(self, evaluator: AgenticEvaluator) -> None:
+        """An unknown band in a model reply is REFUSED: the whole reply
+        becomes unparseable (fail closed, reason named), never silently
+        coerced."""
+        verdict_json = (
+            '{"verdict":"COMPLETE","items":['
+            '{"criterion":"c1","status":"PASS","band":"excellent","detail":"ok"}'
+            '],"summary":"s"}'
+        )
+        verdict, reason = evaluator._try_parse_verdict(verdict_json)
+        assert verdict is None
+        assert "excellent" in (reason or ""), reason
+
+    def test_status_band_matrix_fails_closed(self, evaluator: AgenticEvaluator) -> None:
+        allowed = {
+            "PASS": {"pass"},
+            "FAIL": {"fail", "partial"},
+            "NOT_VERIFIABLE": {"not_verifiable"},
+        }
+        for status, valid_bands in allowed.items():
+            for band in ("pass", "fail", "partial", "not_verifiable"):
+                reply = json.dumps(
+                    {
+                        "verdict": "COMPLETE",
+                        "items": [
+                            {
+                                "criterion": "c1",
+                                "status": status,
+                                "band": band,
+                                "detail": "evidence",
+                            }
+                        ],
+                    }
+                )
+                verdict, reason = evaluator._try_parse_verdict(reply)
+                if band in valid_bands:
+                    assert verdict is not None, (status, band, reason)
+                else:
+                    assert verdict is None, (status, band)
+                    assert status in reason and band in reason
+
+    def test_pipeline_summary_cites_each_band(self, tmp_workdir: str, llm_client) -> None:
+        pipeline = TestUsageRowOnFailedRun()._pipeline(tmp_workdir, llm_client)
+        verdict = Verdict(
+            verdict="INCOMPLETE",
+            items=[
+                VerdictItem("c1", "PASS", "ok", rubric_band="pass"),
+                VerdictItem("c2", "FAIL", "missing", rubric_band="partial"),
+                VerdictItem("c3", "PASS", "legacy"),
+            ],
+            summary="graded",
+        )
+        with patch("engine.evaluator.AgenticEvaluator") as mock_eval:
+            mock_eval.return_value.evaluate.return_value = verdict
+            result = pipeline.run(
+                {"id": "t1", "title": "x", "criteria": ["c1", "c2", "c3"]}, trigger="pre-eval"
+            )
+        stage = result["stages"]["tier2"]
+        assert "c1 [band: pass]" in stage["summary"]
+        assert "c2 [band: partial]" in stage["summary"]
+        assert "c3 [band:" not in stage["summary"]
+        assert "c1 [band: pass]" in stage["steps"][0]["output"]
+        assert "rubric_band" not in stage["steps"][0]["data"]["items"][2]
+
+    def test_absent_band_keeps_historical_shape(self) -> None:
+        """A band-less item serialises exactly the historical shape (the
+        rubric_band key is absent, never empty) — pre-existing verdicts stay
+        byte-identical."""
+        from engine.persist import _verdict_item_dict
+
+        d = _verdict_item_dict(VerdictItem("c1", "PASS", "ok"))
+        assert list(d.keys()) == ["criterion", "status", "detail"]
+        assert "rubric_band" not in d
+
+    def test_explanation_is_serialised_before_verdict(self) -> None:
+        """The explanation (detail) is serialised BEFORE the verdict
+        (status), with the band in between — asserted order, not assumed."""
+        from engine.persist import _verdict_item_dict
+
+        d = _verdict_item_dict(VerdictItem("c1", "PASS", "ok", rubric_band="pass"))
+        keys = list(d.keys())
+        assert keys == ["criterion", "detail", "rubric_band", "status"]
+        assert keys.index("detail") < keys.index("status")
+
+    def test_status_dict_carries_band_with_same_order(self, tmp_path: pathlib.Path) -> None:
+        from engine.judge import JudgeResult, judge_result_to_dict
+
+        verdict = Verdict(
+            verdict="COMPLETE",
+            items=[VerdictItem("c1", "FAIL", "ok", rubric_band="partial")],
+            summary="s",
+        )
+        result = JudgeResult(task_id="t1", passed=True, tier2=verdict, verdict=verdict)
+        d = judge_result_to_dict("t1", str(tmp_path), result)
+        item = d["items"][0]
+        keys = list(item.keys())
+        assert keys.index("detail") < keys.index("status")
+        assert item["rubric_band"] == "partial"
+
+    def test_summary_cites_the_band(self) -> None:
+        from engine.judge import JudgeResult
+
+        verdict = Verdict(
+            verdict="COMPLETE",
+            items=[VerdictItem("c1", "FAIL", "ok", rubric_band="partial")],
+            summary="s",
+        )
+        result = JudgeResult(task_id="t1", passed=True, tier2=verdict, verdict=verdict)
+        assert "[band: partial]" in result.summary, result.summary
+
+    def test_summary_without_band_is_unchanged(self) -> None:
+        from engine.judge import JudgeResult
+
+        verdict = Verdict(verdict="COMPLETE", items=[VerdictItem("c1", "PASS", "ok")], summary="s")
+        result = JudgeResult(task_id="t1", passed=True, tier2=verdict, verdict=verdict)
+        assert "  ✓ c1: ok" in result.summary, result.summary
+        assert "band" not in result.summary
+
+    def test_pipeline_roundtrip_keeps_the_band(self) -> None:
+        """The band survives step serialization and verdict reconstruction."""
+        from engine.judge import _find_pipeline_verdict
+        from engine.pipeline import _verdict_item_data
+
+        data = _verdict_item_data(VerdictItem("c1", "FAIL", "ok", rubric_band="fail"))
+        assert data["rubric_band"] == "fail"
+        verdict = _find_pipeline_verdict(
+            {
+                "stages": {
+                    "tier2": {
+                        "steps": [
+                            {"data": {"verdict": "COMPLETE", "items": [data], "summary": "s"}}
+                        ]
+                    }
+                }
+            }
+        )
+        assert verdict is not None
+        assert verdict.items[0].rubric_band == "fail"
+
+    def test_pipeline_item_without_band_keeps_historical_shape(self) -> None:
+        from engine.pipeline import _verdict_item_data
+
+        data = _verdict_item_data(VerdictItem("c1", "PASS", "ok"))
+        assert list(data.keys()) == ["criterion", "status", "detail"]
+        assert "rubric_band" not in data

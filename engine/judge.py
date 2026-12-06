@@ -1222,7 +1222,13 @@ class JudgeResult:
             from engine.evaluator import item_glyph
 
             for item in self.verdict.items:
-                lines.append(f"  {item_glyph(item.status)} {item.criterion}: {item.detail}")
+                # GR-205: the grade cites the rubric band it matched (additive
+                # — a band-less item renders exactly as before).
+                band = getattr(item, "rubric_band", None)
+                band_tag = f" [band: {band}]" if band else ""
+                lines.append(
+                    f"  {item_glyph(item.status)} {item.criterion}{band_tag}: {item.detail}"
+                )
             # GR-178: what the judge could NOT verify is listed separately and
             # routed to a human — it is not a pass, and burying it among the
             # graded items would let a reader mistake silence for coverage.
@@ -1355,9 +1361,25 @@ def judge_result_to_dict(task_id: str, workdir: str, result: Any) -> dict[str, A
             d["outcome"] = str(tier2.outcome)
         d["items"] = [
             {
-                "criterion": i.criterion,
-                "status": i.status,
-                "detail": i.detail,
+                # GR-205: when the item carries a rubric band, the explanation
+                # (detail) serializes AHEAD of the verdict (status), the band
+                # in between; band-less items keep the historical key order
+                # (criterion → status → detail), so pre-existing results read
+                # byte-identically.
+                **(
+                    {
+                        "criterion": i.criterion,
+                        "detail": i.detail,
+                        "rubric_band": i.rubric_band,
+                        "status": i.status,
+                    }
+                    if getattr(i, "rubric_band", None)
+                    else {
+                        "criterion": i.criterion,
+                        "status": i.status,
+                        "detail": i.detail,
+                    }
+                ),
                 **(
                     {"resolution_probability": i.resolution_probability}
                     if getattr(i, "resolution_probability", None) is not None
@@ -1441,6 +1463,11 @@ def _find_pipeline_verdict(pipeline_result: dict[str, Any]) -> Verdict | None:
                         status=i.get("status"),
                         detail=i.get("detail"),
                         derived=bool(i.get("derived", False)),
+                        # GR-205: the band rides the reconstruction the same
+                        # way derived does, so a reader of the reconstructed
+                        # verdict (status dict, persistence) sees the band the
+                        # grade cited. Absent → None, historical shape.
+                        rubric_band=i.get("rubric_band") or None,
                     )
                     for i in (data.get("items") or [])
                 ]

@@ -1159,13 +1159,26 @@ def _verdict_item_dict(item: VerdictItem) -> dict[Any, Any]:
     The three-key shape is today's contract; ``resolution_probability`` and
     ``cited_path`` (JEVRES-004) appear only when the item actually carries
     them, so a verdict from a degraded run serializes byte-identically to the
-    pre-JEVRES-004 shape.
+    pre-JEVRES-004 shape. GR-205: when the item carries a rubric band, the
+    item serializes as criterion → detail (explanation) → rubric_band →
+    status (verdict) — the explanation AHEAD of the verdict; band-less items
+    keep the historical key order, so pre-existing verdicts serialize
+    byte-identically.
     """
-    d: dict[Any, Any] = {
-        "criterion": item.criterion,
-        "status": item.status,
-        "detail": item.detail,
-    }
+    band = getattr(item, "rubric_band", None)
+    if band:
+        d: dict[Any, Any] = {
+            "criterion": item.criterion,
+            "detail": item.detail,
+            "rubric_band": band,
+            "status": item.status,
+        }
+    else:
+        d = {
+            "criterion": item.criterion,
+            "status": item.status,
+            "detail": item.detail,
+        }
     probability = getattr(item, "resolution_probability", None)
     cited = getattr(item, "cited_path", None)
     if probability is not None:
