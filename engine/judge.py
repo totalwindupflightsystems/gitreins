@@ -545,6 +545,9 @@ class Judge:
             }
         if include_status:
             task_dict["status"] = task.status
+        policy = getattr(task, "_review_policy", None)
+        if policy is not None and policy.overlay_instructions:
+            task_dict["_overlay_instructions"] = policy.overlay_instructions
         return task_dict
 
     def _run_quality_snapshot(self) -> dict[str, Any] | None:

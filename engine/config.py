@@ -25,6 +25,13 @@ from engine.data_protection import DataProtectionPolicy
 logger = logging.getLogger("gitreins.config")
 
 
+def append_overlay_instructions(prompt: str, overlay_instructions: tuple[str, ...]) -> str:
+    """Append resolved path instructions without altering an unmatched prompt."""
+    if not overlay_instructions:
+        return prompt
+    return prompt + "\n\n" + "\n\n".join(overlay_instructions)
+
+
 # ── Constants ─────────────────────────────────────────────────
 
 UPDATE_CACHE_DIR = os.path.join(

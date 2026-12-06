@@ -18,6 +18,99 @@ from engine.config import (
 from pathlib import Path
 
 
+def test_overlay_instructions_append_to_judge_prompt(tmp_path: Path) -> None:
+    from engine.evaluator import AgenticEvaluator
+    from engine.judge import Judge
+    from engine.review_contract import (
+        LoadedReviewContract,
+        contract_hash,
+        parse_review_contract,
+        resolve_review_policy,
+    )
+    from engine.task_manager import Task
+
+    contract = parse_review_contract(
+        """version: 1
+policy_source: {ref: base}
+paths:
+  include: ["src/**"]
+  overlays:
+    - id: api
+      match: {any: ["api/**"]}
+      instructions: {append: "Check authorization."}
+""",
+        source_ref="base",
+        source_commit="sha",
+    )
+    loaded = LoadedReviewContract(contract, "base", "sha", contract_hash(contract), False, ())
+    policy = resolve_review_policy(loaded, changed_files=["api/handler.py", "src/main.py"])
+    task = Task(id="x", title="x", criteria=[])
+    task._review_policy = policy
+    context = Judge._task_context(task)
+    assert context["_overlay_instructions"] == ("Check authorization.",)
+    evaluator = AgenticEvaluator(None, str(tmp_path))
+    baseline = evaluator._system_prompt()
+    evaluator._overlay_instructions = context["_overlay_instructions"]
+    assert evaluator._system_prompt() == baseline + "\n\n" + "Check authorization."
+    assert policy.include_paths == ("src/**",)
+    assert policy.effective_profile is None
+
+
+def test_overlay_instructions_nonmatch_leaves_judge_prompt_identical(tmp_path: Path) -> None:
+    from engine.evaluator import AgenticEvaluator
+    from engine.judge import Judge
+    from engine.review_contract import (
+        LoadedReviewContract,
+        contract_hash,
+        parse_review_contract,
+        resolve_review_policy,
+    )
+    from engine.task_manager import Task
+
+    contract = parse_review_contract(
+        """version: 1
+policy_source: {ref: base}
+paths:
+  overlays:
+    - id: api
+      match: {any: ["api/**"]}
+      instructions: {append: "Check authorization."}
+""",
+        source_ref="base",
+        source_commit="sha",
+    )
+    loaded = LoadedReviewContract(contract, "base", "sha", contract_hash(contract), False, ())
+    policy = resolve_review_policy(loaded, changed_files=["docs/readme.md"])
+    task = Task(id="x", title="x", criteria=[])
+    task._review_policy = policy
+    evaluator = AgenticEvaluator(None, str(tmp_path))
+    baseline = evaluator._system_prompt()
+    evaluator._overlay_instructions = Judge._task_context(task).get("_overlay_instructions", ())
+    assert evaluator._system_prompt() == baseline
+    assert policy.overlay_instructions == ()
+
+
+def test_overlay_instructions_reach_llm_and_reset(tmp_path: Path) -> None:
+    from unittest.mock import MagicMock, patch
+
+    from engine.evaluator import AgenticEvaluator
+    from engine.llm import LLMResponse
+
+    llm = MagicMock()
+    llm.chat.return_value = LLMResponse(content='{"verdict":"COMPLETE","items":[],"summary":"ok"}')
+    evaluator = AgenticEvaluator(llm, str(tmp_path), max_iterations=1)
+    task = {"id": "x", "title": "x", "criteria": [], "_system_prompt_override": "custom"}
+    with patch("engine.evaluator.run_prescreen") as prescreen:
+        prescreen.return_value.abstained = True
+        prescreen.return_value.abstain_reason = "test"
+        evaluator.evaluate({**task, "_overlay_instructions": ("path instruction",)})
+        matched_prompt = llm.chat.call_args.args[0][0]["content"]
+        evaluator.evaluate(task)
+        unmatched_prompt = llm.chat.call_args.args[0][0]["content"]
+    assert matched_prompt == "custom\n\npath instruction"
+    assert unmatched_prompt == "custom"
+
+
 # ── GitReinsDefaults — built-in values ───────────────────────
 
 

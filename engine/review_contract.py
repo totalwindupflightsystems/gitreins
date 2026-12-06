@@ -451,6 +451,7 @@ class ResolvedReviewPolicy:
     changed_files_digest: str = ""
     diff_digest: str = ""
     verdict: VerdictContractConfig = field(default_factory=VerdictContractConfig)
+    overlay_instructions: tuple[str, ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -1593,15 +1594,10 @@ def resolve_review_policy(
             except ReviewContractError as exc:
                 diagnostics.append(exc.diagnostic())
 
-    eligible = [
-        path
-        for path in normalized
-        if any(_matches(pattern, path) for pattern in include)
-        and not any(_matches(pattern, path) for pattern in exclude)
-    ]
     matched_ids: list[str] = []
     matched_globs: list[str] = []
     instructions: list[str] = []
+    overlay_instructions: list[str] = []
     resolved_passes: list[ResolvedPass] = []
     for item in contract.passes:
         resolved_passes.append(
@@ -1631,7 +1627,7 @@ def resolve_review_policy(
     )
     for overlay in contract.paths.overlays:
         overlay_matches: list[str] = []
-        for path in eligible:
+        for path in normalized:
             matched, globs = _overlay_matches(overlay, path)
             if matched:
                 overlay_matches.extend(globs)
@@ -1649,6 +1645,7 @@ def resolve_review_policy(
         matched_ids.append(overlay.id)
         _append_unique(matched_globs, overlay_matches)
         _append_unique(instructions, overlay.instructions)
+        overlay_instructions.extend(overlay.instructions)
         review_profile = overlay.review.get("profile")
         if isinstance(review_profile, str):
             if review_profile not in contract.repository.profiles:
@@ -1794,4 +1791,5 @@ def resolve_review_policy(
         changed_files_digest=digest(changed_payload),
         diff_digest=digest(diff_payload),
         verdict=contract.verdict,
+        overlay_instructions=tuple(overlay_instructions),
     )
