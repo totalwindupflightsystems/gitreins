@@ -787,8 +787,10 @@ h1{font-size:clamp(22px,6vw,36px);background:linear-gradient(135deg,#f7971e,#ffd
 .tab{background:#12121f;border:1px solid #2a2a3e;border-radius:20px;padding:5px 14px;font-size:12px;cursor:pointer;color:#8a8aa3}
 .tab.active{background:#166534;color:#4ade80;border-color:#166534}
 .tab input{background:#12121f;border:1px solid #2a2a3e;border-radius:16px;color:#e0e0e0;padding:5px 12px;font-size:12px;width:150px;outline:none}
-.row{background:#1a1a2e;border:1px solid #2a2a3e;border-radius:10px;padding:10px 12px;margin-bottom:7px;cursor:pointer}
+.row{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#1a1a2e;border:1px solid #2a2a3e;border-radius:10px;padding:10px 12px;margin-bottom:7px;cursor:pointer}
 .row:hover{border-color:#4a4a6a}
+.row .meta{display:block}
+:focus-visible,.tab input:focus-visible{outline:2px solid #ffd200;outline-offset:2px}
 .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 .task{font-weight:700;color:#60a5fa;font-size:13px}
 .title{color:#c4c4d8;font-size:12px;flex:1;min-width:120px}
@@ -818,9 +820,9 @@ a{color:#60a5fa}
 <div class="sub" id="skipped"></div>
 <div class="grid" id="stats"></div>
 <div class="tabs">
-<div class="tab active" data-f="all">All</div>
-<div class="tab" data-f="pass">PASS</div>
-<div class="tab" data-f="fail">FAIL</div>
+<button type="button" class="tab active" data-f="all" aria-pressed="true">All</button>
+<button type="button" class="tab" data-f="pass" aria-pressed="false">PASS</button>
+<button type="button" class="tab" data-f="fail" aria-pressed="false">FAIL</button>
 <div class="tab"><input id="q" placeholder="search task…"></div>
 <div class="tab mute" id="livehint" title="Data is re-read from disk on every request — refresh to see new judgments">live · refresh for new</div>
 </div>
@@ -918,10 +920,10 @@ function render(){
   const rows=V.filter(v=>(filter==='all'||(v.kind!=='resolution'&&(filter==='pass')===v.passed))&&(!q||(v.task_id+' '+v.title).toLowerCase().includes(q)));
   document.getElementById('list').innerHTML=rows.map(v=>{
     const origin=[v.worktree?'worktree: '+v.worktree:'',v.branch?'branch: '+v.branch:''].filter(Boolean).join(' · ');
-    return '<div class="row" onclick="show(\\''+v.date+'\\',\\''+v.hash+'\\')">'+
-    '<div class="top"><span class="task">'+esc(v.task_id)+'</span><span class="title">'+esc(v.title)+'</span>'+kindBadge(v)+'</div>'+
-    '<div class="meta">'+v.date+' · '+v.hash+' · '+esc(v.kind==='resolution'?'resolution gate record':(v.n_criteria+' criteria · tier1: '+(v.tier1_passed==null?'—':(v.tier1_passed?'PASS':'FAIL'))))+'</div>'+
-    (origin?'<div class="meta">'+esc(origin)+'</div>':'')+'</div>';
+    return '<button type="button" class="row" onclick="show(\\''+v.date+'\\',\\''+v.hash+'\\')">'+
+    '<span class="top"><span class="task">'+esc(v.task_id)+'</span><span class="title">'+esc(v.title)+'</span>'+kindBadge(v)+'</span>'+
+    '<span class="meta">'+v.date+' · '+v.hash+' · '+esc(v.kind==='resolution'?'resolution gate record':(v.n_criteria+' criteria · tier1: '+(v.tier1_passed==null?'—':(v.tier1_passed?'PASS':'FAIL'))))+'</span>'+
+    (origin?'<span class="meta">'+esc(origin)+'</span>':'')+'</button>';
   }).join('')
     ||'<p style="color:#5a5a75;font-size:13px">no judgments match</p>';
 }
@@ -964,7 +966,7 @@ async function evload(i){
   const r=await fetch('/api/verdicts/'+CUR.date+'/'+CUR.hash+'/evidence/'+encodeURIComponent(it.name));
   pre.textContent=r.ok?await r.text():'unavailable';pre.style.display='block';
 }
-document.querySelectorAll('.tab[data-f]').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab[data-f]').forEach(x=>x.classList.remove('active'));t.classList.add('active');filter=t.dataset.f;render()});
+document.querySelectorAll('.tab[data-f]').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab[data-f]').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-pressed','false')});t.classList.add('active');t.setAttribute('aria-pressed','true');filter=t.dataset.f;render()});
 document.getElementById('q').oninput=e=>{q=e.target.value.toLowerCase();render()};
 boot();
 </script></body></html>"""
