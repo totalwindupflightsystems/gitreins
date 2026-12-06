@@ -1,0 +1,64 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-06-23-12-36",
+  "composed_at": "2026-12-06T23:20:00Z",
+  "base_ref": "github/main",
+  "base_sha": "fc34c63c4a6a3d7fe83e38ad341a45cc3eed58fb",
+  "wave_budget": 12,
+  "workers_dispatched": 1,
+  "rows": [
+    {
+      "id": "GR-212",
+      "role": "worker",
+      "worktree": "/home/kara/worktrees/gitreins-GR-212-r2",
+      "branch": "wt/GR-212-r2",
+      "model": "morph-kimik31",
+      "provider": "morph",
+      "seam": "tests/test_judge.py (+ README/CONTRIBUTING test-count sync)",
+      "independence": "only in-repo code row dispatched this tick; engine category_cap already landed (GR-180 lineage), remaining work is test coverage only; judge seam serialized - no other judge row dispatched in parallel",
+      "scope_note": "AC1 already passes at HEAD (4 non-comment category_cap hits in engine/). Remaining: AC2 (>=2 category_cap refs in tests/test_judge.py + pytest green), AC3 (numeric caps 7 verify-only / 8 error-handling), AC4 full suite green. Stale worktree gitreins-GR-212 (branch 0 ahead of main, destructive staged edit to engine/judge.py from a dead session, pid 3568977 confirmed exited) quarantined, NOT reused; diff snapshot saved to scratch.",
+      "lifecycle_task": "GR-212"
+    },
+    {
+      "id": "QA-GITREINS-18",
+      "role": "foreman-direct",
+      "worktree": null,
+      "seam": "/home/kara/.hermes/scripts/bunker-qa.sh (out-of-repo harness, line 4990: proxy cut lacks NO_PROXY)",
+      "independence": "out-of-repo harness file; zero overlap with worker seam",
+      "scope_note": "Fix per AC1: add NO_PROXY/no_proxy=localhost,127.0.0.1,::1 to the chaos-disconnect cut; AC2/AC3 proven by the battery run in the RELENG-1-R2 row below."
+    },
+    {
+      "id": "QA-GITREINS-RELENG-1-R2",
+      "role": "foreman-direct",
+      "worktree": null,
+      "seam": "bunker-qa.sh battery run on bunker-las-02 (out-of-repo evidence)",
+      "independence": "no repo changes; disk premise measured live this tick: bunker-las-02 Use%=76 (<=94 threshold), bunker-drs-01 Use%=2",
+      "scope_note": "ARM1 passed; launch battery on bunker-las-02 AFTER the QA-GITREINS-18 harness fix so the chaos-disconnect cell exercises the NO_PROXY cut."
+    },
+    {
+      "id": "GR-182",
+      "role": "foreman-direct-verification",
+      "worktree": "detached reconstruction worktree (landed-row re-grade recipe)",
+      "seam": "none (verification of already-landed work)",
+      "independence": "no repo changes; AC5+AC6 measured green at HEAD this tick (120 + 34 passed)",
+      "scope_note": "merge_recommendation implementation + tests already landed on main (17 refs in tests/test_judge.py, three test fns). Landed-row re-grade closeout: detached worktree at fix-parent, checkout fix -- paths, write-tree proof, judge --scope working-tree, bind verdict, close row."
+    }
+  ],
+  "excluded": [
+    {
+      "id": "GR-173",
+      "reason": "P2 judge seam - same seam as GR-212 (engine/judge.py, tests/test_judge.py, tests/test_judge_repo_read.py); serialized to a later tick, complexity 4 vs bounded test-only gap here"
+    },
+    {
+      "id": "GR-199/207/208/215/217",
+      "reason": "P3 judge seam rows - overlap GR-212's seam; serialized"
+    },
+    {
+      "id": "INT-STATE-DB-001 / INT-GATEWAY-SECRET-SCOPE-1",
+      "reason": "P1 infra rows, owner-gated components (gateway restart outside process; owner-approved shrink)"
+    },
+    {
+      "id": "OBS-GITREINS-4",
+      "reason": "remote sudo write on fleet-monitor consent-gated on unattended surface"
+    }
+  ]
+}
