@@ -551,9 +551,11 @@ class FindingDisposition:
     evidence: str
     path: str = ""
     line: int | None = None
+    gate_fields: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **self.gate_fields,
             "finding_id": self.finding_id,
             "severity": self.severity,
             "disposition": self.disposition,
@@ -658,6 +660,11 @@ class FixVerification:
                         "finding_id": f"{step_id}:finding_{finding_index}",
                         "text": text,
                         "severity": severity,
+                        "gate_fields": {
+                            key: entry[key]
+                            for key in ("confidence", "introduced_by_diff", "pass_name")
+                            if key in entry
+                        },
                     }
                 )
         return findings
@@ -943,7 +950,12 @@ class FixVerification:
 
     def verify(self, prior_findings: Any) -> list[FindingDisposition]:
         """Classify every open first-round finding against the judged tree."""
-        return [self._disposition_for(finding) for finding in self.extract(prior_findings)]
+        results = []
+        for finding in self.extract(prior_findings):
+            result = self._disposition_for(finding)
+            result.gate_fields = finding.get("gate_fields", {})
+            results.append(result)
+        return results
 
 
 def _fold_step_dispositions(stage: StageResult) -> None:
