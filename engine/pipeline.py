@@ -1554,6 +1554,8 @@ class Pipeline:
             step_result = self._run_output(stage_def, task)
         elif stage_def.get("type") == FIX_VERIFICATION_STAGE_ID:
             step_result = self._run_fix_verification(stage_def, task)
+        elif stage_def.get("type") == "prompt_style":
+            step_result = self._run_prompt_style(stage_def)
         else:
             # Treat as a single script step
             step_result = self._run_script_step(stage_def, task, stage_id)
@@ -1587,10 +1589,40 @@ class Pipeline:
             return self._run_output(step_def, task)
         elif step_type == FIX_VERIFICATION_STAGE_ID:
             return self._run_fix_verification(step_def, task)
+        elif step_type == "prompt_style":
+            return self._run_prompt_style(step_def)
         else:
             return StepResult(
                 id=step_id, type=step_type, passed=False, error=f"Unknown step type: {step_type}"
             )
+
+    def _run_prompt_style(self, step_def: dict[str, Any]) -> StepResult:
+        """Grade explicit skill files against the pinned offline rule set."""
+        from engine.prompt_style_stage import (
+            PROMPT_STYLE_RULES_SHA256,
+            PROMPT_STYLE_RULES_VERSION,
+            grade_prompt_style,
+        )
+
+        step_id = step_def.get("id", "prompt_style")
+        paths = step_def.get("paths")
+        try:
+            if not isinstance(paths, list):
+                raise ValueError("prompt-style stage requires a list of paths")
+            findings = grade_prompt_style(self.scan_root, paths)
+        except (OSError, UnicodeError, ValueError, yaml.YAMLError) as exc:
+            return StepResult(id=step_id, type="prompt_style", passed=False, error=str(exc))
+        return StepResult(
+            id=step_id,
+            type="prompt_style",
+            passed=not findings,
+            output=f"prompt-style: {len(findings)} finding(s)",
+            data={
+                "rules_version": PROMPT_STYLE_RULES_VERSION,
+                "rules_sha256": PROMPT_STYLE_RULES_SHA256,
+                "findings": findings,
+            },
+        )
 
     def _guard_log_ref(self, stage_id: str | None) -> str | None:
         """Return no guard-log path unless this pipeline owns that run.
