@@ -35,8 +35,9 @@ reads (DF-GITREINS-POC-23 lesson).
 
 from __future__ import annotations
 
+import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from engine.resolution import (
@@ -48,6 +49,65 @@ from engine.resolution import (
 
 if TYPE_CHECKING:
     from engine.evaluator import Verdict, VerdictItem
+    from engine.review_contract import ResolvedPass, ResolvedReviewPolicy
+
+
+@dataclass(frozen=True)
+class TriggeredPass:
+    """A queued contract, not a claim that a specialist model has run."""
+
+    contract: ResolvedPass
+    paths: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        # Convert tuples to JSON arrays, retaining the entire portable contract.
+        return {
+            "contract": json.loads(json.dumps(asdict(self.contract))),
+            "paths": list(self.paths),
+            "dedup": {"scope": "pass", "match_key": ["pass_id", "path"]},
+            "status": "queued",
+        }
+
+
+def select_triggered_passes(
+    policy: ResolvedReviewPolicy,
+    changed_paths: list[str],
+    diff_signals: dict[str, list[str]],
+) -> list[TriggeredPass]:
+    """Queue one contract per enabled pass with at least one matching path.
+
+    Signals are explicitly supplied per changed path; this selector does not
+    infer them or invoke a model. Multiple globs and signals for the same path
+    are collapsed, and all matching paths share one pass record.
+    """
+    from engine.review_contract import _matches
+
+    selected: list[TriggeredPass] = []
+    if not policy.passed:
+        return selected
+    for item in policy.passes:
+        if not item.enabled:
+            continue
+        trigger = item.trigger.any
+        conditions = trigger.get("any", trigger)
+        if not isinstance(conditions, dict):
+            continue
+        patterns = conditions.get("paths", [])
+        signals = conditions.get("diff_signals", [])
+        if not isinstance(patterns, list) or not isinstance(signals, list):
+            continue
+        matches = []
+        for path in dict.fromkeys(changed_paths):
+            path_match = any(
+                isinstance(pattern, str) and _matches(pattern, path) for pattern in patterns
+            )
+            signal_match = any(signal in diff_signals.get(path, ()) for signal in signals)
+            if path_match or signal_match:
+                matches.append(path)
+        if matches:
+            selected.append(TriggeredPass(item, tuple(matches)))
+    return selected
+
 
 __all__ = [
     "PRESCREEN_KEY",

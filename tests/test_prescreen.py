@@ -485,6 +485,89 @@ class TestEvaluatorPrescreenIntegration:
 # ── persistence: the same surface, richer rows ────────────────────────────────
 
 
+class TestTriggeredPasses:
+    @staticmethod
+    def policy():
+        from engine.review_contract import (
+            LoadedReviewContract,
+            parse_review_contract,
+            resolve_review_policy,
+        )
+
+        contract = parse_review_contract(
+            """
+version: 1
+policy_source: {ref: base}
+passes:
+  - id: security
+    trigger: {any: {paths: ["auth/**", "auth/*.py"], diff_signals: [authentication_call]}}
+    execution: {model: security-review, tools: [diff, tests], budget: 180, timeout_seconds: 900}
+    output: {finding_types: [bug], blocking_severities: [high]}
+    gates: {on_fail: request_changes}
+""",
+            source_ref="base",
+            source_commit="abc",
+        )
+        loaded = LoadedReviewContract(contract, "base", "abc", "hash", False, ())
+        return resolve_review_policy(loaded, changed_files=["auth/a.py"])
+
+    def test_triggered_pass_nonmatch_launches_nothing(self, tmp_path):
+        from engine.pipeline import Pipeline
+
+        llm = MagicMock()
+        pipeline = Pipeline({"pipeline": {"stages": []}}, workdir=str(tmp_path), llm=llm)
+        assert pipeline.launch_triggered_passes(self.policy(), ["docs/a.md"], {}) == []
+        llm.chat.assert_not_called()
+
+    def test_triggered_pass_matches_and_preserves_contract(self, tmp_path):
+        from engine.pipeline import Pipeline
+
+        llm = MagicMock()
+        pipeline = Pipeline({"pipeline": {"stages": []}}, workdir=str(tmp_path), llm=llm)
+        (record,) = pipeline.launch_triggered_passes(self.policy(), ["auth/a.py"], {})
+        data = record.to_dict()
+        assert data["contract"]["execution"] == {
+            "model": "security-review",
+            "tools": ["diff", "tests"],
+            "budget": 180,
+            "timeout_seconds": 900,
+        }
+        assert data["contract"]["output"]["blocking_severities"] == ["high"]
+        assert data["contract"]["gates"]["on_fail"] == "request_changes"
+        assert data["dedup"]["match_key"] == ["pass_id", "path"]
+        assert data["status"] == "queued"
+        assert json.loads(json.dumps(data)) == data
+        llm.chat.assert_not_called()
+
+    def test_triggered_pass_signal_only_and_disabled(self, tmp_path):
+        from dataclasses import replace
+
+        from engine.pipeline import Pipeline
+
+        pipeline = Pipeline({"pipeline": {"stages": []}}, workdir=str(tmp_path))
+        policy = self.policy()
+        (record,) = pipeline.launch_triggered_passes(
+            policy, ["other.py"], {"other.py": ["authentication_call"]}
+        )
+        assert record.paths == ("other.py",)
+        disabled = replace(policy, passes=(replace(policy.passes[0], enabled=False),))
+        assert pipeline.launch_triggered_passes(disabled, ["auth/a.py"], {}) == []
+
+    def test_triggered_pass_signal_and_dedup(self, tmp_path):
+        from engine.pipeline import Pipeline
+
+        pipeline = Pipeline({"pipeline": {"stages": []}}, workdir=str(tmp_path))
+        (record,) = pipeline.launch_triggered_passes(
+            self.policy(),
+            ["auth/a.py", "auth/a.py", "other.py"],
+            {"other.py": ["authentication_call", "authentication_call"]},
+        )
+        assert record.paths == ("auth/a.py", "other.py")
+        assert len(pipeline.triggered_passes) == 1
+        assert len(pipeline.launch_triggered_passes(self.policy(), ["other.py"], {})) == 0
+        assert pipeline.triggered_passes == []
+
+
 class _Task:
     id = "T-1"
     title = "title"

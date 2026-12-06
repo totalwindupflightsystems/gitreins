@@ -230,6 +230,19 @@ prompt, including when a pipeline supplies a custom prompt. An unmatched rule
 leaves the prompt unchanged. Profile, tool and gate values are resolved in the
 review policy independently of instruction text; their execution/enforcement is
 not implemented by this instruction-append change.
+## Triggered pass queue (GR-221)
+
+The pipeline exposes `launch_triggered_passes(policy, changed_paths, diff_signals)`
+for a resolved, protected-base review policy. `diff_signals` maps each changed
+path to already-detected signal names; the selector does not detect signals or
+call a model. It queues one `TriggeredPass` per enabled matching pass, with
+unique matching paths even when multiple globs or signals match. The serialized
+record carries the complete parsed pass contract, deduplication rule, and
+`queued` status. A denied policy, disabled pass, missing trigger, or no match
+queues nothing. Calling it again replaces the previous queue.
+
+This is an explicit pipeline extension point, not automatic judge integration:
+no specialist evaluator executes and no blocking gate is enforced by the queue.
 
 ## Verdict contract: criteria, reviewers, on_pass/on_fail (GR-204)
 
