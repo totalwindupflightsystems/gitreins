@@ -70,16 +70,20 @@ gitreins install
 
 - `.gitreins/config.yaml` — default config (skipped if already present)
 - `.git/hooks/pre-commit` — runs `gitreins guard` on every commit
-  (overwritten if a hook already exists)
-- `.gitignore` — appends exactly eleven local GitReins runtime exclusions:
+- `.git/hooks/pre-push` — runs quality and push checks before a push
+- `.gitreins/install-manifest.json` — records what GitReins owns
+- `.gitignore` — appends these local GitReins runtime exclusions:
   `.gitreins/tasks.yaml`, `.gitreins/config.yaml.bak`,
   `.gitreins/usage.jsonl`, `.gitreins/logs/`, `.gitreins/qa-ledger.jsonl`,
   `.gitreins/worktrees.json`, `.gitreins/worktrees.lock`,
   `.gitreins/disposable.json`, `.gitreins/disposable.lock`,
-  `.gitreins/tasks.yaml.lock` and `.gitreins/verdicts/`; Python projects
-  also get `__pycache__/` (existing entries are preserved and never duplicated).
+  `.gitreins/tasks.yaml.lock`, `.gitreins/verdicts/`,
+  `.gitreins/quality.json`, `.gitreins/review-state.json`,
+  `.gitreins/review-state.lock`, `.gitreins/review-state.corrupt-*`, and
+  `.gitreins/review-state.recovery-required`. Python projects also get
+  `__pycache__/`; existing entries are preserved and never duplicated.
 
-`install` writes the **pre-commit hook only**. The commit-message auditor
+Existing hooks are backed up when replaced. The commit-message auditor
 (`gitreins commit-audit`, which reads `.git/COMMIT_EDITMSG` when given no
 argument) is shipped for the `commit-msg` slot but is not installed for you —
 create the hook yourself if you want messages audited:
