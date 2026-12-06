@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check README.md/CONTRIBUTING.md drift against their authorities (GR-GAP-052, GR-GAP-061).
 
-Three checks, all fail-closed:
+Four checks, all fail-closed on a full checkout:
 
 Check A (version): the README release banner version must equal the version
 declared in pyproject.toml ([project] table).
@@ -45,8 +45,11 @@ GR-GAP-061: the live comparison used to live ONLY in a bash block in
 .github/workflows/ci.yml, so this script printed "counts consistent" without
 ever running pytest. The bash block is gone — CI now delegates to this script.
 
-Standard library only; compatible with Python 3.10 (pyproject.toml is parsed
-with a line scan, not tomllib).
+Check D: the ordered static .gitignore exclusions in docs/onboarding.md must
+match GITREINS_GITIGNORE_ENTRIES imported from the checkout's CLI.
+
+Compatible with Python 3.10 (pyproject.toml is parsed with a line scan, not
+tomllib); Check D requires the CLI's installed dependencies.
 
 Usage:
     python scripts/check_docs_drift.py [--repo-root PATH] [--static]
@@ -496,8 +499,47 @@ def _cross_doc_conflict(docs):
     return None
 
 
+def check_onboarding_gitignore(repo_root):
+    """Compare the ordered install exclusions with the CLI's live tuple."""
+    doc = repo_root / "docs" / "onboarding.md"
+    # Minimal fixture repositories used by other checks contain no CLI or onboarding.
+    if not doc.exists() and not (repo_root / "gitreins" / "cli.py").exists():
+        return 0, "onboarding gitignore check skipped: no onboarding or CLI in fixture"
+    try:
+        text = doc.read_text(encoding="utf-8")
+    except OSError as exc:
+        return 1, f"FAIL: cannot read {doc}: {exc}"
+
+    # Import the CLI from this script's checkout, not an installed copy or cwd.
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    try:
+        from gitreins.cli import GITREINS_GITIGNORE_ENTRIES
+    except ImportError as exc:
+        return 1, f"FAIL: cannot import GITREINS_GITIGNORE_ENTRIES: {exc}"
+    finally:
+        sys.path.pop(0)
+
+    matches = re.findall(
+        r"(?m)^- `\.gitignore` — appends these local GitReins runtime exclusions:\s*\n"
+        r"((?:^  [^\n]*\n)+)",
+        text,
+    )
+    if len(matches) != 1:
+        return 1, "FAIL: docs/onboarding.md gitignore enumeration missing or ambiguous"
+    # The Python-only entry follows the static enumeration in the same paragraph.
+    enumeration = matches[0].split(". Python projects", 1)[0]
+    documented = tuple(re.findall(r"`([^`]+)`", enumeration))
+    if documented != GITREINS_GITIGNORE_ENTRIES:
+        return (
+            1,
+            "FAIL: docs/onboarding.md gitignore enumeration drift — "
+            f"documented {documented!r}; GITREINS_GITIGNORE_ENTRIES {GITREINS_GITIGNORE_ENTRIES!r}",
+        )
+    return 0, "onboarding gitignore enumeration matches GITREINS_GITIGNORE_ENTRIES"
+
+
 def check_docs_drift(repo_root, static_only=False):
-    """Run all three drift checks. Return (exit_code, message).
+    """Run all drift checks. Return (exit_code, message).
 
     Check A (version), Check C (evaluator tool counts — static by nature, so it
     runs in BOTH modes), then Check B (test counts). static_only=True skips the
@@ -542,6 +584,10 @@ def check_docs_drift(repo_root, static_only=False):
     if c_code != 0:
         return c_code, c_message
 
+    ignore_code, ignore_message = check_onboarding_gitignore(repo_root)
+    if ignore_code:
+        return ignore_code, ignore_message
+
     # Gather claims from every machine-checked doc. A missing CONTRIBUTING.md
     # (e.g. a throwaway fixture tree) is tolerated; README.md is not.
     docs = [(readme_path.name, collect_doc_claims(readme_path))]
@@ -575,7 +621,8 @@ def check_docs_drift(repo_root, static_only=False):
             0,
             f"docs drift check (static only): version {pyproject_version} matches README "
             f"banner; {doc_names} claims agree with each other — the live pytest "
-            f"collection was NOT compared, so the numbers are unverified. {c_message}",
+            f"collection was NOT compared, so the numbers are unverified. {c_message}. "
+            f"{ignore_message}",
         )
 
     live, reason = collect_live_counts(repo_root)
@@ -629,7 +676,7 @@ def check_docs_drift(repo_root, static_only=False):
         0,
         f"docs drift check OK: version {pyproject_version} matches README banner; "
         f"{doc_names} test counts match the live collection "
-        f"({live_count} tests / {live_files} test files). {c_message}",
+        f"({live_count} tests / {live_files} test files). {c_message}. {ignore_message}",
     )
 
 

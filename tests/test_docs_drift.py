@@ -104,6 +104,30 @@ def test_matching_version_and_counts_exit_zero(tmp_path: Path) -> None:
     assert code == 0
     assert "0.12.1" in message
 
+    # Exercise the onboarding pin through the real script without changing
+    # collection counts or the repository's own documentation.
+    docs = root / "docs"
+    docs.mkdir()
+    onboarding = docs / "onboarding.md"
+    original = (SCRIPT_PATH.parent.parent / "docs" / "onboarding.md").read_text(encoding="utf-8")
+    onboarding.write_text(original, encoding="utf-8")
+    assert _run_script(root, ("--static",)).returncode == 0
+    drifted = original.replace(
+        "`.gitreins/tasks.yaml`,", "`.gitreins/synthetic-extra`, `.gitreins/tasks.yaml`,", 1
+    )
+    assert drifted != original
+    onboarding.write_text(drifted, encoding="utf-8")
+    proc = _run_script(root, ("--static",))
+    assert proc.returncode == 1
+    assert "gitignore enumeration drift" in proc.stdout
+    assert ".gitreins/synthetic-extra" in proc.stdout
+    onboarding.write_text(original.replace("`.gitreins/tasks.yaml`,", "", 1), encoding="utf-8")
+    assert _run_script(root, ("--static",)).returncode == 1
+    onboarding.write_text(
+        original.replace("runtime exclusions:", "runtime exclusions removed:", 1), encoding="utf-8"
+    )
+    assert _run_script(root, ("--static",)).returncode == 1
+
 
 def test_collection_count_wording_is_accurate_and_supported(tmp_path: Path) -> None:
     readme = "> release **v0.12.1**\n\n2 tests collected across 1 test file.\n"
