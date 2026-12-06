@@ -1,0 +1,149 @@
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [  1%]
+...................................................................s..s. [  3%]
+ss.sss.....sss.......................................................... [  5%]
+.....................................................s.................. [  6%]
+........................................s....s.......................... [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+...................................ssss................................. [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+..........s.......s..................................................... [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+..ss.s...........................................s...................... [ 56%]
+........................................................................ [ 58%]
+............s........................................................... [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+.............s...................................................s...... [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+................................sssssssss..............s................ [ 85%]
+........................................s............................... [ 87%]
+.............................ss.sss.sss.......s.s....................... [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 95%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+..................................................                       [100%]
+=============================== warnings summary ===============================
+tests/reliability/dead-tests/test_arithmetic.py::test_subtract_no_assertion
+  /home/bunker-5591e67c/tools/venv/lib/python3.13/site-packages/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/reliability/dead-tests/test_arithmetic.py::test_subtract_no_assertion returned <class 'int'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/reliability/dead-tests/test_strings.py::test_reverse_against_wrong_value
+  /home/bunker-5591e67c/tools/venv/lib/python3.13/site-packages/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/reliability/dead-tests/test_strings.py::test_reverse_against_wrong_value returned <class 'bool'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/test_cli.py: 20 warnings
+tests/test_evidence_contract.py: 1 warning
+tests/test_fingerprint.py: 1 warning
+tests/test_gr197_proof_artifacts.py: 7 warnings
+tests/test_llm_lane_validation.py: 1 warning
+tests/test_mcp_server.py: 3 warnings
+tests/test_mcp_verdict_persistence.py: 17 warnings
+tests/test_persist.py: 35 warnings
+tests/test_quality_metrics.py: 1 warning
+tests/test_review_state.py: 3 warnings
+tests/test_risk_rows.py: 1 warning
+tests/test_task_complete_progress.py: 3 warnings
+tests/test_v07_features.py: 4 warnings
+tests/test_verdict_version.py: 1 warning
+tests/test_worktree.py: 2 warnings
+  /home/bunker-5591e67c/qa-gitreins/engine/persist.py:302: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    verdict_data["evaluated_at"] = _as_utc(evaluated_at or datetime.utcnow()).isoformat()
+
+tests/test_cli.py: 20 warnings
+tests/test_cli_preflight.py: 11 warnings
+tests/test_cli_resolve.py: 4 warnings
+tests/test_evidence_contract.py: 1 warning
+tests/test_fingerprint.py: 1 warning
+tests/test_gr197_proof_artifacts.py: 7 warnings
+tests/test_gr202_supersede_immutability.py: 10 warnings
+tests/test_llm_lane_validation.py: 1 warning
+tests/test_mcp_server.py: 9 warnings
+tests/test_mcp_verdict_persistence.py: 17 warnings
+tests/test_persist.py: 42 warnings
+tests/test_preflight.py: 8 warnings
+tests/test_quality_metrics.py: 1 warning
+tests/test_resolution_demotion_decision.py: 4 warnings
+tests/test_review_state.py: 3 warnings
+tests/test_risk_rows.py: 1 warning
+tests/test_task_complete_progress.py: 3 warnings
+tests/test_v07_features.py: 4 warnings
+tests/test_verdict_version.py: 1 warning
+tests/test_worktree.py: 2 warnings
+  /home/bunker-5591e67c/qa-gitreins/engine/persist.py:313: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    date_str = datetime.utcnow().strftime("%Y-%m-%d")
+
+tests/test_cli_preflight.py: 11 warnings
+tests/test_cli_resolve.py: 4 warnings
+tests/test_mcp_server.py: 6 warnings
+tests/test_persist.py: 8 warnings
+tests/test_preflight.py: 8 warnings
+tests/test_resolution_demotion_decision.py: 4 warnings
+  /home/bunker-5591e67c/qa-gitreins/engine/persist.py:1765: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    stamp = datetime.utcnow()
+
+tests/test_loadgen.py::test_clean_run_reports_no_survivors
+tests/test_loadgen.py::test_clean_run_reports_no_survivors
+tests/test_loadgen.py::test_shared_host_is_refused_unless_allowlisted
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_many_processes_stress
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_many_processes_stress
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_many_processes_stress
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_many_processes_stress
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=1158095) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+tests/test_loadgen.py::test_cpu_set_parsing_and_restoration
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_two_processes_complete_different_tasks
+tests/test_task_manager_concurrency.py::TestConcurrentComplete::test_two_processes_complete_different_tasks
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=1158104) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+tests/test_task_manager_concurrency.py::TestConcurrentCreateVsComplete::test_concurrent_create_and_complete_preserves_both_tasks
+tests/test_task_manager_concurrency.py::TestConcurrentCreateVsComplete::test_concurrent_create_and_complete_preserves_both_tasks
+  /usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=1158098) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4251 passed, 47 skipped, 305 warnings in 117.07s (0:01:57)

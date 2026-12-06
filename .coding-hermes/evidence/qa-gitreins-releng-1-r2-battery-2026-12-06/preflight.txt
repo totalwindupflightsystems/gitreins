@@ -1,0 +1,16 @@
+Preflight, 2026-12-06 14:13 UTC (host clocks in each row)
+
+bunker list --server bunker-mvp --status running:
+ci-e2e-01 running created 2026-11-07T20:45:08Z, 22.4 GB
+cf-node running created 2026-11-08T01:41:31Z, 268.5 MB
+
+ssh bunker-las-02: 2026-12-06T06:13:01-08:00; / 221G size, 157G used, 53G available, 75%; /tmp/bunker-qa-orphans absent.
+ssh bunker-las-03: 2026-12-06T06:13:04-08:00; / 221G size, 130G used, 80G available, 62%; /tmp/bunker-qa-orphans absent.
+ssh bunker-drs-01: 2026-12-06T09:13:06-05:00; / 1.7T size, 26G used, 1.6T available, 2%; /tmp/bunker-qa-orphans absent.
+All three ordinary SSH probes succeeded; this does not establish launcher-key SSH.
+
+Qualification decision was erroneous: bunker-las-02 was selected based on disk and host SSH without listing its agents first. A subsequent bunker list on that host found pre-existing agents 3eed60a3 (created 2026-12-02T16:27:22-08:00) and 1f5c14da (created 2026-12-05T08:10:47-08:00), preceding the QA agent. Clean-host qualification was not established. No pre-launch occupancy checks were made for the other candidate hosts. Do not interpret this as evidence that no host qualifies.
+
+Post launch bunker-mvp list: ci-e2e-01 and cf-node remained; 38a0c756 (created 2026-12-06T14:19:25Z) and e0c767a3 (created 2026-12-06T14:20:04Z) were added. These are on bunker-mvp, not verified as being on bunker-las-02. No actions were taken against them.
+
+bunker-las-02 post list: pre-existing 3eed60a3 and 1f5c14da remain running; this run's 5591e67c was also present at 2026-12-06T14:33:19Z. No pre-launch server list exists for this host; the agents' creation timestamps establish that both predate this QA launch but cannot prove a complete pre-run list.
