@@ -1,0 +1,40 @@
+{
+  "tick": "gitreins-foreman-2026-12-06-09-15-16",
+  "created_utc": "2026-12-06T09:22:02Z",
+  "budget": 12,
+  "dispatched": 3,
+  "base_sha": "68197e39",
+  "model": "morph-kimik31",
+  "provider": "morph",
+  "workers": [
+    {
+      "task": "OPS-GITREINS-002",
+      "worktree": "/home/kara/worktrees/gitreins-OPS-GITREINS-002",
+      "branch": "wt/OPS-GITREINS-002",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-f1206/brief-OPS-GITREINS-002.md",
+      "seam": "docs/operations.md + refs/gitreins/history off-host push (no Python product code)"
+    },
+    {
+      "task": "PERF-4",
+      "worktree": "/home/kara/worktrees/gitreins-PERF-4",
+      "branch": "wt/PERF-4",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-f1206/brief-PERF-4.md",
+      "seam": "gitreins/serve.py request path (load_usage/stats caching) + tests/test_serve.py"
+    },
+    {
+      "task": "GR-200",
+      "worktree": "/home/kara/worktrees/gitreins-GR-200",
+      "branch": "wt/GR-200",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-f1206/brief-GR-200.md",
+      "seam": "engine/worktree_manager.py / engine/worktree_disposable.py seeding copy + tests"
+    }
+  ],
+  "independence": "No depends_on edges between the three rows (verified from board rows via jq); disjoint file seams: docs+ref-push vs serve.py vs engine/worktree_*.py; no shared test files expected (test_serve.py only touched by PERF-4).",
+  "parked": [
+    {"task": "JVIEW-009", "reason": "serve.py/evidence seam overlaps PERF-4 in this wave; next tick"},
+    {"task": "QA-GITREINS-18", "reason": "fix locus is the fleet harness script ~/.hermes/scripts/bunker-qa.sh (outside repo) - zero worktree diff risk; belongs to a QA-lane tick"},
+    {"task": "RELEASE-030", "reason": "P1 but multi-gate release orchestration with irreversible publish; evidence legs gated by QA-GITREINS-19 host availability; left to releng pass"},
+    {"task": "INT-STATE-DB-001 / INT-GATEWAY-SECRET-SCOPE-1", "reason": "owner-gated (live shared DB cleanup / gateway restart)"},
+    {"task": "QA-GITREINS-19 / SKIPPED-install-bunker-2026-10-09-las-03 / OBS-GITREINS-4", "reason": "host/infra ops legs, not worktree code work this tick"}
+  ]
+}
