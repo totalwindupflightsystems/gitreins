@@ -226,11 +226,60 @@ def json_body(body: bytes) -> dict:
     return json.loads(body.decode("utf-8"))
 
 
-def test_root_serves_judgment_browser_html(live_server: object) -> None:
-    status, body = get(live_server, "/")
-
-    assert status == 200
-    assert "Judgment Browser" in body.decode("utf-8")
+def test_header_tab_count_reconciliation(repo_fixture: dict) -> None:
+    """Execute the served page's JavaScript against a DOM and real HTTP endpoints."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is needed to execute the judgment browser JavaScript")
+    history = repo_fixture["root"] / ".gitreins" / "history" / "2026-09-03"
+    for index, band in enumerate(("RESOLVED", "UNRESOLVED", "REVIEW", "ABSTAIN")):
+        directory = history / f"{index + 1:08x}"
+        directory.mkdir(parents=True)
+        (directory / "verdict.json").write_text(
+            json.dumps({"kind": "resolution", "band": band, "task_title": ""}),
+            encoding="utf-8",
+        )
+    with running_server(str(repo_fixture["root"])) as address:
+        status, body = get(address, "/")
+        assert status == 200
+        assert "Judgment Browser" in body.decode("utf-8")
+        script = body.decode().split("<script>", 1)[1].split("</script>", 1)[0]
+        harness = r"""
+const vm = require('vm');
+const base = process.argv[1];
+const elements = {};
+function element() { return {innerHTML:'', textContent:'', title:'', style:{},
+  classList:{add(){}, remove(){}}, dataset:{}}; }
+const tabs = ['all','pass','fail'].map(f => Object.assign(element(), {dataset:{f}}));
+const document = {getElementById(id){return elements[id] ||= element()},
+  createElement(){return element()}, querySelectorAll(){return tabs}};
+const fetchRelative = url => fetch(base + url);
+const script = require('fs').readFileSync(0, 'utf8').replace(/boot\(\);\s*$/, `
+boot().then(() => {
+  const counts = {};
+  for (const tab of tabs) {
+    tab.onclick();
+    counts[tab.dataset.f] = (elements.list.innerHTML.match(/class="row"/g) || []).length;
+  }
+  console.log(JSON.stringify({stats:elements.stats.innerHTML,
+    explanation:(elements.countExplanation || {}).textContent || '', counts}));
+}).catch(e => { console.error(e); process.exitCode=1 });`);
+vm.runInNewContext(script, {document, fetch:fetchRelative, tabs, elements, console, process});
+"""
+        result = subprocess.run(
+            [node, "-e", harness, f"http://{address[0]}:{address[1]}"],
+            input=script,
+            text=True,
+            capture_output=True,
+            timeout=30,
+            check=True,
+        )
+    page = json.loads(result.stdout)
+    values = re.findall(r'<span class="n">([^<]+)</span>', page["stats"])
+    assert values[:3] == ["6", "2", "2"]
+    assert page["counts"] == {"all": 6, "pass": 2, "fail": 2}
+    assert "4 resolution" in page["explanation"]
+    assert "2" in page["explanation"] and "neither" in page["explanation"]
 
 
 def test_stats_counts_fixture_verdicts(live_server: object) -> None:

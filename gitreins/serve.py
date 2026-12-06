@@ -819,6 +819,7 @@ a{color:#60a5fa}
 <div class="sub" id="sub"></div>
 <div class="sub" id="skipped"></div>
 <div class="grid" id="stats"></div>
+<div class="sub" id="countExplanation"></div>
 <div class="tabs">
 <button type="button" class="tab active" data-f="all" aria-pressed="true">All</button>
 <button type="button" class="tab" data-f="pass" aria-pressed="false">PASS</button>
@@ -851,11 +852,19 @@ async function boot(){
     ? '<span class="badge warn" title="'+esc((sk.names||[]).join(', '))+'">'+
       sk.count+' verdict record(s) not served — directory is not a hash digest</span>'
     : '';
+  // Counts and tabs use the same list response, even if history changes between requests.
+  const passed=V.filter(v=>v.passed===true).length;
+  const failed=V.filter(v=>v.passed===false).length;
+  const resolutions=V.filter(v=>v.kind==='resolution').length;
+  const ungraded=V.length-passed-failed;
+  document.getElementById('countExplanation').textContent=
+    'Includes '+resolutions+' resolution records; '+ungraded+
+    ' records count toward total but neither pass nor fail. Search filters the rows, not the header.';
   document.getElementById('stats').innerHTML=
-    '<div class="stat"><span class="n">'+st.total+'</span><span class="l">Judgments</span></div>'+
-    '<div class="stat"><span class="n">'+st.passed+'</span><span class="l">Passed</span></div>'+
-    '<div class="stat"><span class="n">'+st.failed+'</span><span class="l">Failed (gates held)</span></div>'+
-    '<div class="stat"><span class="n">'+st.pass_rate+'%</span><span class="l">Pass rate</span></div>'+
+    '<div class="stat"><span class="n">'+V.length+'</span><span class="l">Judgments</span></div>'+
+    '<div class="stat"><span class="n">'+passed+'</span><span class="l">Passed</span></div>'+
+    '<div class="stat"><span class="n">'+failed+'</span><span class="l">Failed (gates held)</span></div>'+
+    '<div class="stat"><span class="n">'+(passed+failed?Math.round(100*passed/(passed+failed)):0)+'%</span><span class="l">Pass rate</span></div>'+
     spendCard(st.usage);
   render();
   document.getElementById('evlist').innerHTML=(ev.events||[]).slice().reverse().map(e=>{
@@ -917,7 +926,7 @@ function telemetry(v){
     '<div class="meta">cost: '+cost+'</div>';
 }
 function render(){
-  const rows=V.filter(v=>(filter==='all'||(v.kind!=='resolution'&&(filter==='pass')===v.passed))&&(!q||(v.task_id+' '+v.title).toLowerCase().includes(q)));
+  const rows=V.filter(v=>(filter==='all'||v.passed===(filter==='pass'))&&(!q||(v.task_id+' '+v.title).toLowerCase().includes(q)));
   document.getElementById('list').innerHTML=rows.map(v=>{
     const origin=[v.worktree?'worktree: '+v.worktree:'',v.branch?'branch: '+v.branch:''].filter(Boolean).join(' · ');
     return '<button type="button" class="row" onclick="show(\\''+v.date+'\\',\\''+v.hash+'\\')">'+
