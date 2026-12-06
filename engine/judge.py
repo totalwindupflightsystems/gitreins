@@ -198,6 +198,11 @@ class Judge:
         # spawned — terminate (or report) the detached quality producers
         # before the result leaves the judge.
         self._quality_producer_teardown(result)
+        # Capture the advisory rows before returning so the ordinary console
+        # summary, the status snapshot and persistence share the same data.
+        from engine.risk_rows import risk_rows_for_result
+
+        risk_rows_for_result(self.workdir, result)
         return result
 
     def _resolve_review_policy(self, task: Task) -> Any:
@@ -1124,6 +1129,9 @@ class JudgeResult:
         # (fakes, pre-GR-175 call sites) keep every historical shape.
         self.review_scope: str | None = None
         self.scope_excludes: list[str] = []
+        # GR-216: deterministic sensitive-path / blast-radius findings. None
+        # until a verdict surface derives them; an empty list adds no key.
+        self.risk_rows: list[dict[str, Any]] | None = None
         self.quality_snapshot = tier1.extra.get("quality_snapshot") if tier1 else None
         # DF-CRIER-529: criteria the legacy-path infra relief judged no grade
         # for (the provider 429/503 class) — set only when the relief fires;
@@ -1269,6 +1277,12 @@ class JudgeResult:
             if quality_line:
                 lines.append(f"\n{quality_line}")
 
+        if self.risk_rows:
+            lines.append("\nAdvisory risk rows (ungraded):")
+            for row in self.risk_rows:
+                lines.append(f"  — {row['kind']}: {row['reason']}")
+                lines.append(f"    Paths: {', '.join(row['paths'])}")
+
         # DF-GITREINS-POC-83: a run with skipped lanes is a DEGRADED (partial)
         # run, and this is the LAST line — the one scripted consumers parse.
         # Never let it read as an unqualified pass: a fresh-install dogfood
@@ -1399,6 +1413,19 @@ def judge_result_to_dict(task_id: str, workdir: str, result: Any) -> dict[str, A
     review = getattr(result, "second_pass_review", None)
     if isinstance(review, dict) and review:
         d["review"] = review
+    # GR-216: advisory-only risk rows reach the status dict additively. They
+    # are derived after pass/pass_class and never participate in either.
+    from engine.risk_rows import risk_rows_for_result
+
+    risk_rows = risk_rows_for_result(workdir, result)
+    if risk_rows:
+        d["risk_rows"] = risk_rows
+        risk_lines = ["Advisory risk rows (ungraded):"]
+        for row in risk_rows:
+            risk_lines.append(f"  — {row['kind']}: {row['reason']}")
+            risk_lines.append(f"    Paths: {', '.join(row['paths'])}")
+        existing_summary = d.get("summary", "")
+        d["summary"] = "\n".join(filter(None, [existing_summary, *risk_lines]))
     return d
 
 

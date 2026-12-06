@@ -759,6 +759,25 @@ class VerdictPersister:
                     lines.append(f"  - {stage_summary}")
             lines.append("")
 
+        # GR-216: deterministic risk findings are advisory context, never
+        # criteria or grading stages. The section is absent when there are no
+        # rows, so existing summaries serialize byte-identically.
+        risk_rows = verdict_data.get("risk_rows")
+        if isinstance(risk_rows, list) and risk_rows:
+            lines.append("## Advisory risk rows (ungraded)")
+            lines.append("")
+            for row in risk_rows:
+                if not isinstance(row, dict):
+                    continue
+                kind = row.get("kind", "unknown")
+                reason = row.get("reason", "no reason recorded")
+                lines.append(f"- **{kind}** — {reason}")
+                paths = row.get("paths")
+                if isinstance(paths, list) and paths:
+                    lines.append("  - Paths: " + ", ".join(f"`{path}`" for path in paths))
+                lines.append("  - Advisory only; not included in pass/fail grading.")
+            lines.append("")
+
         # Free-form summary
         if summary_text:
             lines.append("## Summary")
@@ -1510,7 +1529,16 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
         if criterion_source:
             verdict_data["criterion_source"] = criterion_source
 
-    # Summary text
+    # GR-216: sensitive-path and blast-radius findings are deterministic and
+    # advisory only. The key is absent when there are no rows, so pre-existing
+    # verdicts serialize byte-identically; pass/pass_class/stages are untouched.
+    from engine.risk_rows import risk_rows_for_result
+
+    risk_rows = risk_rows_for_result(workdir, result)
+    if risk_rows:
+        verdict_data["risk_rows"] = risk_rows
+
+    # Risk rows are available to the result summary before it is rendered.
     verdict_data["summary"] = result.summary
 
     # GR-210: review-quality telemetry — how much of the change set the review
