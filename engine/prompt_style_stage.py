@@ -43,6 +43,7 @@ def grade_prompt_style(workdir: str, paths: list[str]) -> list[dict[str, Any]]:
         target = (root / path).resolve()
         if not target.is_relative_to(root) or target == root:
             raise ValueError(f"prompt-style path outside workdir: {path}")
+        # read_text uses universal newlines, so CRLF delimiters are normalized here.
         text = target.read_text(encoding="utf-8")
         parts = text.split("\n---", 1)
         if not text.startswith("---\n") or len(parts) != 2:

@@ -41,6 +41,17 @@ def test_conforming_skill_passes_pipeline():
     assert step["data"]["findings"] == []
 
 
+def test_crlf_delimiters_parse_without_missing_frontmatter(tmp_path):
+    from engine.prompt_style_stage import grade_prompt_style
+
+    fixture = tmp_path / "skill.md"
+    fixture.write_bytes(
+        b"---\r\nname: example-skill\r\n"
+        b"description: Use when testing. Check parsing.\r\n---\r\nBody.\r\n"
+    )
+    assert grade_prompt_style(str(tmp_path), [fixture.name]) == []
+
+
 def test_frozen_rule_hash_matches_content():
     from engine.prompt_style_stage import (
         PROMPT_STYLE_RULES,
