@@ -25,7 +25,8 @@ evidence — every failure is swallowed and reported as a missing item):
          dispatched for the task, else ``<workdir>/.gitreins/worker-brief.md``
   log    ``GITREINS_DRIVER_LOG`` — path to the worker/driver log; only the tail
          is kept, because the interesting part of a driver log is its end
-  patch  the patch of the commit the verdict stamped — the fix as landed
+  patch  the patch of the commit the verdict stamped — stamped commit only,
+         NOT necessarily the full task fix
   worktree  ``git diff HEAD`` — whatever was uncommitted, i.e. what the judge
          read when it graded; recorded separately so a permanently dirty tree
          (generated files, graph caches) cannot pass itself off as the fix
@@ -65,7 +66,7 @@ WORKTREE_FILENAME = "worktree.patch"
 ITEM_LABELS = {
     BRIEF_NAME: "Worker brief",
     LOG_NAME: "Driver log (tail)",
-    PATCH_NAME: "Landed commit patch",
+    PATCH_NAME: "Stamped commit patch (stamped commit only — not necessarily the full task fix)",
     WORKTREE_NAME: "Working-tree diff (graded)",
 }
 
@@ -150,7 +151,8 @@ def commit_patch(workdir: str, commit: str = "") -> tuple[str, str]:
     """The landed commit's own patch, as ``(text, source)``.
 
     ``commit`` is the SHA the verdict stamped (HEAD at judge time); ``HEAD`` is
-    the fallback for callers that collected evidence without one.
+    the fallback for callers that collected evidence without one. The artifact is
+    that stamped commit's diff only — it is NOT necessarily the full task fix.
     """
     target = commit or "HEAD"
     text = _run_git(

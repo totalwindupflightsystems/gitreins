@@ -1275,6 +1275,57 @@ def test_viewer_page_renders_the_evidence_section(live_server: object) -> None:
     assert "/evidence/" in html
 
 
+def test_evidence_section_discloses_stamped_commit_only(
+    live_server: object, tmp_path: Path
+) -> None:
+    """The patch row carries the stamped-commit-only caveat (JVIEW-009)."""
+    fixture = {
+        "patch": {
+            "evidence": {
+                "items": [
+                    {
+                        "name": "patch",
+                        "label": (
+                            "Stamped commit patch (stamped commit only — "
+                            "not necessarily the full task fix)"
+                        ),
+                        "file": "commit.patch",
+                        "bytes": 10,
+                        "truncated": False,
+                        "source": "git show deadbeef1234",
+                    }
+                ]
+            }
+        },
+        "brief": {
+            "evidence": {
+                "items": [
+                    {
+                        "name": "brief",
+                        "label": "Worker brief",
+                        "file": "worker-brief.md",
+                        "bytes": 10,
+                        "truncated": False,
+                        "source": "GITREINS_WORKER_BRIEF: /tmp/brief.md",
+                    }
+                ]
+            }
+        },
+    }
+    panes = run_viewer_js(
+        viewer_script(live_server),
+        tmp_path,
+        fixture,
+        "process.stdout.write(JSON.stringify({"
+        "patch: evidenceSection(FIXTURE.patch), brief: evidenceSection(FIXTURE.brief)}));",
+    )
+
+    assert "stamped commit" in panes["patch"].lower()
+    assert "not necessarily the full task fix" in panes["patch"].lower()
+    assert "git log" in panes["patch"].lower()
+    assert "not necessarily the full task fix" not in panes["brief"].lower()
+
+
 # ── judge telemetry: tokens/cost per judgment (JVIEW-006) ────────────────────
 
 

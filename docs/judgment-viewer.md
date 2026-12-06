@@ -3,7 +3,7 @@
 `gitreins serve` starts a read-only local web server that renders the judgment
 history of a checkout: every verdict in `.gitreins/history/`, the criteria and
 Tier 1/Tier 2 evidence inside each verdict, the worker evidence embedded next to
-the verdict (brief, driver-log tail, graded patch), what each judgment cost in
+the verdict (brief, driver-log tail, stamped-commit patch), what each judgment cost in
 tokens (`usage.jsonl`), the board event timeline, the QA run ledger, and (when
 asked for) the scheduler tick ledger for a project.
 
@@ -113,7 +113,7 @@ and die with the tick.
 |----------|--------|-------|
 | `worker-brief.md` | `GITREINS_WORKER_BRIEF` (path), else `<checkout>/.gitreins/worker-brief.md` | first 32 KiB, head kept |
 | `driver-log.tail.txt` | `GITREINS_DRIVER_LOG` (path) | last 16 KiB, tail kept |
-| `commit.patch` | the patch of the commit the verdict stamped — the fix as landed (`git show <stamped commit>`, else `git show HEAD`) | first 256 KiB, head kept |
+| `commit.patch` | the diff of the commit the verdict stamped ONLY — NOT necessarily the full task fix (`git show <stamped commit>`, else `git show HEAD`; if the fix landed before the stamped tip, inspect `git log <stamped commit>` or the row's product commit) | first 256 KiB, head kept |
 | `worktree.patch` | `git diff HEAD` — whatever was uncommitted when the verdict was written, i.e. what the judge read | first 256 KiB, head kept |
 
 Each artifact is listed in `verdict.json → evidence.items` with its `name`,
@@ -125,11 +125,16 @@ clip point, naming the arithmetic instead of silently losing text.
 
 Three rules make the section trustworthy:
 
-- **The landed fix and the graded tree are separate artifacts.** `commit.patch`
-  is the patch of the commit the verdict stamped; `worktree.patch` is the
-  uncommitted diff (`git diff HEAD`), recorded only when there is one. A
-  checkout that is never clean — generated files, graph caches — would otherwise
-  store that noise under the name "the fix".
+- **The stamped commit's patch is not automatically the task's fix.** `commit.patch`
+  is the diff of the commit the verdict stamped (HEAD at judge time) — that
+  stamped commit only, NOT necessarily the full task fix. If the verdict was
+  recorded on a later tip (for example a docs/count sync after the fix merged),
+  the artifact shows only that follow-up commit; the task's actual fix may be an
+  ancestor of the stamped tip, so inspect it there (`git log <stamped commit>`,
+  or the row's product commit). `worktree.patch` is the uncommitted diff
+  (`git diff HEAD`), recorded only when there is one. A checkout that is never
+  clean — generated files, graph caches — would otherwise store that noise under
+  the name "the fix".
 - **Absent means absent.** A source that is missing, unreadable or empty is left
   out of the manifest entirely — the pane says the artifact was not recorded
   rather than showing an empty file that reads as "the worker wrote nothing".

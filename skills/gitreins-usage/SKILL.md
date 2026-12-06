@@ -1185,10 +1185,11 @@ real injection lines passed clean — exactly the limitation `docs/cli-reference
 
 32. **`evidence/patch` is the stamped-commit patch, not automatically the fix.**
     If a verdict was recorded on a later tip (for example docs/count sync after
-    the fix merged), the UI's `Landed commit patch` can show only that follow-up
-    commit while the real fix lives in an earlier ancestor (GR-202). Read the
-    row's product commit, not just `commit.patch`, until JVIEW-009 discloses
-    HEAD-only provenance.
+    the fix merged), the patch artifact can show only that follow-up commit
+    while the real fix lives in an earlier ancestor (GR-202). JVIEW-009 now
+    discloses this: the label, the detail pane and the docs state the artifact
+    is the stamped commit's diff only — NOT necessarily the full task fix — and
+    point at `git log <stamped commit>` / the row's product commit.
 
 33. **Header counts and tabs mean different record sets.** On one live load the
     header said 648 Judgments / 379 Passed / 258 Failed, while PASS showed 374

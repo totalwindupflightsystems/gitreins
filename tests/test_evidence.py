@@ -156,6 +156,17 @@ def test_clean_tree_records_only_the_landed_patch(tmp_path: Path) -> None:
     assert "landed fix" in (entry / evidence.PATCH_FILENAME).read_text(encoding="utf-8")
 
 
+def test_patch_label_discloses_stamped_commit_only() -> None:
+    """The patch label names the stamped commit and disclaims the task fix."""
+    label = evidence.ITEM_LABELS[evidence.PATCH_NAME]
+    lowered = label.lower()
+
+    assert "stamped commit" in lowered
+    assert "not necessarily" in lowered
+    assert "full task fix" in lowered
+    assert "landed commit patch" not in lowered
+
+
 def test_repository_without_a_commit_records_no_patch_at_all(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     (repo / "mod.py").write_text("value = 1\n", encoding="utf-8")

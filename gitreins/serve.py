@@ -1035,11 +1035,14 @@ async function show(date,hash){
 function evidenceSection(v){
   const ev=(v.evidence&&v.evidence.items)||[];
   if(!ev.length)return '<div class="sec">Evidence</div><p style="color:#5a5a75;font-size:12px">no worker evidence recorded for this verdict (the brief, driver-log tail and graded patch are collected at task complete)</p>';
+  const patchNote=ev.some(it=>it.name==='patch'||it.file==='commit.patch')
+    ? '<p style="color:#5a5a75;font-size:12px">commit.patch is the diff of the commit the verdict stamped ONLY — it is NOT necessarily the full task fix. If the fix landed before the stamped tip, inspect the stamped tip and its ancestors (for example `git log` on that tip, or the product commit named on the row).</p>'
+    : '';
   return '<div class="sec">Evidence ('+ev.length+')</div>'+ev.map((it,i)=>
     '<div class="ev"><span class="t">'+esc(it.label||it.name)+'</span><span class="v">'+(it.bytes||0)+' B'+
     (it.truncated?' \u00b7 truncated':'')+(it.source?' \u00b7 '+esc(it.source):'')+
     '</span><button class="close" style="float:none" onclick="evload('+i+')">load</button>'+
-    '<pre id="ev'+i+'" style="display:none"></pre></div>').join('');
+    '<pre id="ev'+i+'" style="display:none"></pre></div>').join('')+patchNote;
 }
 async function evload(i){
   const it=CUR&&CUR.items?CUR.items[i]:null;if(!it)return;
