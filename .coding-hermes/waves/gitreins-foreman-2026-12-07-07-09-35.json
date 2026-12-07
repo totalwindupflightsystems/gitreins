@@ -14,12 +14,21 @@
       "worktree": "/home/kara/worktrees/gitreins-GR-207",
       "branch": "wt/GR-207",
       "base_sha": "8fb14f475bc97a0e3c988a39a1f6a53909ea3e5c",
-      "model": "morph-kimik31",
-      "provider": "morph",
+      "model": "glm-5.3-flash",
+      "provider": "ollama-cloud",
+      "attempts": [
+        {"attempt": 1, "model": "morph-kimik31", "provider": "morph", "outcome": "real upstream HTTP 429 after call #1 (24290 uncached tokens/min); killed exact process tree; worktree clean; seat evidence session local-888a18d3db4d...; disclosed"},
+        {"attempt": 2, "model": "glm-5.3-flash", "provider": "ollama-cloud", "lane_probe": "LANE_OK; API call #1 model=glm-5.3-flash provider=custom base_url=ollama.com, no fallback", "worktree_base_before_launch": "b0d8665bafe3d7f706f1b64e96b3b77caaacc25f"}
+      ],
       "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-07-07-09-35/GR-207-worker-brief.md",
       "commit_message": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-07-07-09-35/GR-207-commitmsg.txt",
       "lifecycle": "GR-207 created+started in canonical control root before implementation",
-      "dispatch_state": "arming"
+      "dispatch_state": "dispatched",
+      "process_handle": "proc_e2c9a0ea62fe",
+      "wrapper_pid": 215599,
+      "launched_at_utc": "2026-12-07T07:40Z",
+      "log": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-07-07-09-35/GR-207-worker.log",
+      "exit_sentinel": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-07-07-09-35/GR-207-worker.exit"
     }
   ],
   "canonical_residue_preserved": [
