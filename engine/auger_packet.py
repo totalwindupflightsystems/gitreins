@@ -25,6 +25,14 @@ _SAFE_SELECTOR = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*
 _ACTIVE_STATES = {"active", "current", "approved"}
 
 
+#: AUG-220/GR-AUGER-220: the runner vocabulary mirrors auger's SPEC_RUNNERS so a
+#: Go packet validates through the real consumer without a runner rewrite. A ref
+#: names a REGISTERED runner, or carries an argv matching a registered runner's
+#: argv tail. Any other runner name/argv refuses exactly as before.
+_RUNNER_NAMES = {"pytest", "go"}
+_RUNNER_ARGS_TAILS = {("-m", "pytest"), ("go", "test")}
+
+
 class PacketValidationError(ValueError):
     """The immutable packet cannot be used as judge authority."""
 
@@ -260,8 +268,10 @@ class TaskPacketAdapter:
         path = str(ref.get("path", ""))
         selector = str(ref.get("selector", ""))
         runner = ref.get("runner")
-        valid_runner = runner == "pytest" or (
-            isinstance(runner, list) and len(runner) >= 2 and runner[-2:] == ["-m", "pytest"]
+        valid_runner = (isinstance(runner, str) and runner in _RUNNER_NAMES) or (
+            isinstance(runner, list)
+            and len(runner) >= 2
+            and tuple(runner[-2:]) in _RUNNER_ARGS_TAILS
         )
         if not valid_runner:
             return False
