@@ -1,0 +1,39 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-07-17-17-42",
+  "wave_budget": 12,
+  "workers_dispatched": 0,
+  "wave_composed": false,
+  "dispatch_decision": "no wave composed: both independent ready code rows (GR-AUGER-220, INT-FLAKE-14) already carry their implementation landed on github/main by sibling tick gitreins-foreman-2026-12-07-09-13-05 (commits acac9a3a 2026-12-07 06:20 -0500 and 1f354809 06:55 -0500, both ancestors of 6cb54fd0). Re-dispatching workers onto satisfied premises is forbidden (duplicate-dispatch doctrine / zero-diff phantom risk). This tick runs the remaining verification + judge closeout foreman-direct instead.",
+  "candidate_rows": [
+    {
+      "id": "GR-AUGER-220",
+      "independent": true,
+      "files": ["engine/auger_packet.py", "tests/test_auger_packet_runners.py", "README.md", "CONTRIBUTING.md"],
+      "premise_check": "_valid_test_ref already accepts _RUNNER_NAMES={pytest,go} and _RUNNER_ARGS_TAILS={(-m,pytest),(go,test)} at HEAD; tests/test_auger_packet_runners.py covers go validate + deno/ruby refuse + real-consumer packet",
+      "disposition": "verify + reconstruct-judge + close (inherited implementation)"
+    },
+    {
+      "id": "INT-FLAKE-14",
+      "independent": true,
+      "files": ["tests/test_judge_fanout.py"],
+      "premise_check": "commit 1f354809 replaced id()-address assertions with held-object 'is not' identity + _tool_allowlist field equality; grep -E 'id\\(evaluator\\)|assert [^#]*\\bid\\(' exits 1 (no assertion-site id())",
+      "disposition": "verify (solo 3/3 + 50/50 under load + 60-run pre-fix red attempt) + reconstruct-judge + close (inherited implementation)"
+    }
+  ],
+  "foreman_direct_verification_receipts": {
+    "auger_focused_tests": "14 passed in 1.02s (test_auger_packet_runners.py + test_auger_task_packet.py, canonical HEAD 6cb54fd0)",
+    "flake_node_solo": "3/3 fresh passes (0.78s/0.70s/0.84s)",
+    "flake_node_under_load_postfix": "50/50 passes at loadavg 10.7 (concurrent full suite running)",
+    "full_suite_baseline": "4444 passed, 17 skipped, exit 0 in 204.79s at HEAD under the same concurrent-load window",
+    "preflix_red_proof_attempt": "60 loaded runs of the pre-fix node (worktree at c086bb1b, file-identical pre-fix state) produced 0 divergence — disclosed as not-reproduced; the historical red (b8565964 tier-1 failure on this exact node under fleet load) stands as the flake evidence per the row's own reasoning",
+    "ci_at_head": "gh run 2026-12-07T16:42:05Z success on 6cb54fd0"
+  },
+  "judge_worktrees": {
+    "GR-AUGER-220": "/home/kara/.hermes/cache/scratch/gitreins-auger220-judge-120717 (detached fa3456b9=acac9a3a^, fix paths checked out, write-tree 7d845d08 == acac9a3a^{tree})",
+    "INT-FLAKE-14": "/home/kara/.hermes/cache/scratch/gitreins-flake14-judge-120717 (detached e6aad10a=1f354809^, fix file checked out, write-tree bc716035 == 1f354809^{tree})"
+  },
+  "residue_preserved": {
+    "untracked": "build-loop-paused-lanes.json (fast-build-loop pause/restore state, restored_at 2026-12-07T07:00:16-0500; foreign residue, left in place, not committed)",
+    "sibling_worktree": "/home/kara/.hermes/cache/scratch/gitreins-prefix-rp14 (detached acac9a3a, clean; sibling tick 09-13-05 residue, not reused or reaped)"
+  }
+}
