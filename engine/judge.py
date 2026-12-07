@@ -32,6 +32,11 @@ from engine.review_contract import (
 )
 from engine.task_manager import Task
 from engine.types import GuardResult, Tier1Result
+
+# GR-217: the ONE fence producer lives in engine.untrusted; judge.py keeps
+# the import surface here (engine.untrusted has no dependency on judge/evaluator,
+# so the evaluator can consume the same helper without an import cycle).
+from engine.untrusted import fence_untrusted  # noqa: F401 - re-export
 from engine.usage import provenance_fields
 
 logger = logging.getLogger("gitreins.judge")
@@ -292,6 +297,10 @@ class Judge:
         # out-of-diff consequence without the (fresh) change-impact block
         # behind it is refused — fail-closed, so it is never a pass.
         self._enforce_impact_citation(result)
+        # GR-217: lift the tier-2 run's advisory injection flags (legacy
+        # verdict objects and pipeline ai_eval step data alike) onto the
+        # result so every consumer reads them in one place.
+        self._collect_injection_flags(result)
         # GR-175: stamp the review scope the run judged under — the file
         # scope from the SAME config the evaluator reads (the fallback paths
         # above and the review-contract denial return before this point carry
@@ -469,6 +478,40 @@ class Judge:
             }
             data["items"] = list(data.get("items") or []) + [refusal_item]
         result.passed = False
+
+    # ── GR-217: the advisory injection-flag lift ────────────────────────────
+
+    def _collect_injection_flags(self, result: "JudgeResult") -> None:
+        """Read the run's ``injection_flags`` wherever the verdict lives.
+
+        The evaluator stamps the flags on the verdict object it returned
+        (any loop exit); the pipeline path serializes them into the ai_eval
+        step data the reader reconstructs. Both shapes are scanned here so
+        ``JudgeResult.injection_flags`` carries the same advisory list on
+        either path. Never mutates the verdict; never raises.
+        """
+        flags: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
+        raw_sources: list[Any] = [result.tier2, result.verdict]
+        raw_sources.extend(self._pipeline_verdict_shapes(result))
+        for source in raw_sources:
+            raw = None
+            if isinstance(source, dict):
+                raw = source.get("injection_flags")
+            else:
+                raw = getattr(source, "injection_flags", None)
+            if not isinstance(raw, list):
+                continue
+            for flag in raw:
+                if not isinstance(flag, dict):
+                    continue
+                key = (str(flag.get("label", "")), str(flag.get("snippet", "")))
+                if key in seen:
+                    continue
+                seen.add(key)
+                flags.append({"label": key[0], "snippet": key[1]})
+        if flags:
+            result.injection_flags = flags
 
     @staticmethod
     def _review_policy_failure(task: Task, policy: Any) -> "JudgeResult":
@@ -1553,6 +1596,11 @@ class JudgeResult:
         # GR-216: deterministic sensitive-path / blast-radius findings. None
         # until a verdict surface derives them; an empty list adds no key.
         self.risk_rows: list[dict[str, Any]] | None = None
+        # GR-217: advisory injection flags the tier-2 run's untrusted-input
+        # scan produced (label + ≤200-char snippet each). Lifted from the
+        # verdict shapes in evaluate_task; absent/[] otherwise, never read by
+        # any gate or pass_class.
+        self.injection_flags: list[dict[str, Any]] = []
         self.quality_snapshot = tier1.extra.get("quality_snapshot") if tier1 else None
         # DF-CRIER-529: criteria the legacy-path infra relief judged no grade
         # for (the provider 429/503 class) — set only when the relief fires;
@@ -1709,6 +1757,15 @@ class JudgeResult:
             for row in self.risk_rows:
                 lines.append(f"  — {row['kind']}: {row['reason']}")
                 lines.append(f"    Paths: {', '.join(row['paths'])}")
+
+        # GR-217: the advisory injection flags render beside the verdict so a
+        # reader sees attempts to steer the judge inside the reviewed change.
+        # Nothing renders on a flag-free run, so ordinary summaries are
+        # byte-identical.
+        if self.injection_flags:
+            lines.append("\nAdvisory injection flags (untrusted-input scan):")
+            for flag in self.injection_flags:
+                lines.append(f"  — {flag['label']}: {flag['snippet']}")
 
         # DF-GITREINS-POC-83: a run with skipped lanes is a DEGRADED (partial)
         # run, and this is the LAST line — the one scripted consumers parse.
@@ -1889,6 +1946,18 @@ def judge_result_to_dict(task_id: str, workdir: str, result: Any) -> dict[str, A
             risk_lines.append(f"    Paths: {', '.join(row['paths'])}")
         existing_summary = d.get("summary", "")
         d["summary"] = "\n".join(filter(None, [existing_summary, *risk_lines]))
+    # GR-217: the tier-2 run's advisory injection flags ride the machine-
+    # readable status additively — the labels + snippets the zero-LLM scan
+    # found inside the run's fenced untrusted segments. Key absent when the
+    # list is empty, so flag-free results serialize byte-identically; the
+    # field never participates in pass / pass_class.
+    injection_flags = getattr(result, "injection_flags", None)
+    if isinstance(injection_flags, list) and injection_flags:
+        d["injection_flags"] = [
+            {"label": str(f.get("label", "")), "snippet": str(f.get("snippet", ""))}
+            for f in injection_flags
+            if isinstance(f, dict)
+        ]
     return d
 
 

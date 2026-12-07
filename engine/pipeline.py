@@ -2093,6 +2093,12 @@ class Pipeline:
             # historical shape.
             standards_findings = getattr(verdict, "standards_findings", None)
             standards_lens = getattr(verdict, "standards_lens", None)
+            # GR-217: the advisory injection flags the evaluator stamped on
+            # the verdict (empty/None when the run fenced no untrusted
+            # segment with an injection attempt).
+            verdict_injection_flags = getattr(verdict, "injection_flags", None)
+            if not isinstance(verdict_injection_flags, list):
+                verdict_injection_flags = None
 
             return StepResult(
                 id=step_id,
@@ -2164,6 +2170,17 @@ class Pipeline:
                     **(
                         {"standards_lens": dict(standards_lens)}
                         if isinstance(standards_lens, dict) and standards_lens
+                        else {}
+                    ),
+                    # GR-217: the run's advisory injection flags — labels +
+                    # snippets from the zero-LLM scan over the prompt's fenced
+                    # untrusted segments — ride the step data so `_find_pipeline_verdict`
+                    # reconstructs them on the pipeline path too. Absent when
+                    # the run recorded none (flag-free verdicts stay
+                    # byte-identical), and never read by any gate.
+                    **(
+                        {"injection_flags": [dict(f) for f in verdict_injection_flags]}
+                        if verdict_injection_flags
                         else {}
                     ),
                 },

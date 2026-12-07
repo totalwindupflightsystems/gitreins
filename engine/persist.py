@@ -1574,6 +1574,18 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
     if risk_rows:
         verdict_data["risk_rows"] = risk_rows
 
+    # GR-217: the tier-2 run's advisory injection flags (labels + snippets the
+    # zero-LLM scan found inside the prompt's fenced untrusted segments).
+    # Deterministic, advisory only — the key is absent when the list is empty,
+    # so flag-free verdicts serialize byte-identically; no gate ever reads it.
+    injection_flags = getattr(result, "injection_flags", None)
+    if isinstance(injection_flags, list) and injection_flags:
+        verdict_data["injection_flags"] = [
+            {"label": str(f.get("label", "")), "snippet": str(f.get("snippet", ""))}
+            for f in injection_flags
+            if isinstance(f, dict)
+        ]
+
     # Risk rows are available to the result summary before it is rendered.
     verdict_data["summary"] = result.summary
 
