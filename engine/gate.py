@@ -14,6 +14,14 @@ Reading is deliberately tolerant: the same functions accept the live
 ``Verdict`` / ``JudgeResult`` objects AND a persisted ``verdict.json`` dict,
 and a verdict written before these fields existed is classified from its
 stages instead of failing closed on a missing key (GR-166 AC1).
+
+GR-199: a FAIL or ``tier1-only`` verdict may carry a ``second_opinion`` block
+(one independent judge call recorded by the judge). That block is RECORDED
+EVIDENCE ONLY — nothing in this module reads it, and the merge gate stays
+keyed on the primary verdict plus ``pass_class`` exactly as before. The
+second opinion never votes and can neither flip nor soften any outcome here;
+byte-identical gate results are asserted in
+tests/test_judge_second_opinion.py::TestGateInvariantUnchanged.
 """
 
 from __future__ import annotations
