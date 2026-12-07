@@ -1639,6 +1639,18 @@ def judge_result_to_dict(task_id: str, workdir: str, result: Any) -> dict[str, A
                 "reason": not_reviewed.reason,
                 "areas": list(not_reviewed.areas),
             }
+        # GR-215: the advisory standards-lens block rides the machine-readable
+        # status additively, alongside pass_class: the findings (each citing a
+        # named repo rule) whenever the verdict carries the array, and the
+        # ``standards_lens`` ran/reason record whenever the verdict carries
+        # one. Advisory only — pass_class was computed above and is never
+        # re-read here, so the lens cannot move the gate.
+        standards_findings = getattr(tier2, "standards_findings", None)
+        if isinstance(standards_findings, list):
+            d["standards_findings"] = standards_findings
+        standards_lens = getattr(tier2, "standards_lens", None)
+        if isinstance(standards_lens, dict) and standards_lens:
+            d["standards_lens"] = standards_lens
         # REVIEW-GITREINS-030: the status dict names WHO judged — model,
         # base_url_source, api_key_source — resolved from the judge's own
         # client via engine.usage.provenance_fields() and carried on the result
@@ -1714,6 +1726,13 @@ def _find_pipeline_verdict(pipeline_result: dict[str, Any]) -> Verdict | None:
                             reason=str(nr_raw.get("reason", "") or ""),
                             areas=areas,
                         )
+                # GR-215: the advisory standards-lens block reconstructs the
+                # same way, so the reconstructed verdict (status dict,
+                # persistence) carries the findings and the ran/reason record
+                # exactly as the live evaluator produced them. Absent → None,
+                # never fabricated.
+                sf_raw = data.get("standards_findings")
+                lens_raw = data.get("standards_lens")
                 return Verdict(
                     verdict=str(data.get("verdict")),
                     items=items,
@@ -1721,5 +1740,9 @@ def _find_pipeline_verdict(pipeline_result: dict[str, Any]) -> Verdict | None:
                     outcome=data.get("outcome") if isinstance(data.get("outcome"), str) else None,
                     context_stats=dict(stats) if isinstance(stats, dict) else None,
                     not_reviewed=not_reviewed,
+                    standards_findings=(list(sf_raw) if isinstance(sf_raw, list) else None),
+                    standards_lens=(
+                        dict(lens_raw) if isinstance(lens_raw, dict) and lens_raw else None
+                    ),
                 )
     return None

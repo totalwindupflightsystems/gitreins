@@ -2086,6 +2086,13 @@ class Pipeline:
             # them serializes exactly as before.
             context_stats = getattr(verdict, "context_stats", None)
             tier2_outcome = getattr(verdict, "outcome", None)
+            # GR-215: the advisory standards-lens block rides the step data
+            # so the reconstructed verdict (status dict, persistence) reads
+            # the same findings and ran/reason record the live evaluator
+            # produced. Absent when the verdict carries none — the
+            # historical shape.
+            standards_findings = getattr(verdict, "standards_findings", None)
+            standards_lens = getattr(verdict, "standards_lens", None)
 
             return StepResult(
                 id=step_id,
@@ -2141,6 +2148,22 @@ class Pipeline:
                             }
                         }
                         if getattr(verdict, "not_reviewed", None) is not None
+                        else {}
+                    ),
+                    # GR-215: the advisory standards-lens findings and its
+                    # ran/reason record ride the step data additively —
+                    # findings without a named rule were already dropped and
+                    # counted by the evaluator's parser. Absent when the
+                    # verdict carries none — the historical shape. Advisory
+                    # only: nothing downstream reads these to pass or fail.
+                    **(
+                        {"standards_findings": list(standards_findings)}
+                        if isinstance(standards_findings, list)
+                        else {}
+                    ),
+                    **(
+                        {"standards_lens": dict(standards_lens)}
+                        if isinstance(standards_lens, dict) and standards_lens
                         else {}
                     ),
                 },

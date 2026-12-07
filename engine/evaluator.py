@@ -42,6 +42,12 @@ from engine.prescreen import (
     attach_prescreen,
     run_prescreen,
 )
+from engine.standards_lens import (
+    extract_standards_findings,
+    lens_record,
+    no_context_files_record,
+    resolve_lens_context,
+)
 
 logger = logging.getLogger("gitreins.evaluator")
 
@@ -633,6 +639,20 @@ class Verdict:
     # citations were actually checked. The per-item downgrades themselves
     # ride the existing items/not_verifiable_reason serialization.
     citation_check: dict[str, Any] | None = None
+    # GR-215: the advisory standards-lens findings — each finding cites a
+    # named repo rule (from the resolved standards context files), a quote or
+    # reference of it, and the diff file:line it applies to. Populated by the
+    # parse step whenever the lens ran (an empty list = lens ran, judge found
+    # nothing); None (absent) when the lens did not run, so a pre-lens
+    # verdict serializes exactly as before. Advisory ONLY: never read by the
+    # gate, never flips pass/fail or pass_class.
+    standards_findings: list[dict[str, Any]] | None = None
+    # GR-215: what the lens did for this run — {ran: True, files: [...]} when
+    # context files were resolved, {"ran": False, "reason": "no context
+    # files"} when they were not (plus dropped_uncited when uncited findings
+    # were rejected at parse time). None (absent) on cap/LLM-failure exits
+    # that never reached a parsed verdict; additive otherwise.
+    standards_lens: dict[str, Any] | None = None
 
 
 # GR-195: the execution transcript persisted under ``stages.tier2.tool_calls``
@@ -1280,6 +1300,12 @@ class AgenticEvaluator:
         # graded no change checks no citations.
         self._citation_scope_diff_text = ""
         self._citation_scope_changed_files: frozenset[str] = frozenset()
+        # GR-215: the standards-lens state for the CURRENT run — False until
+        # _evaluate_loop resolves it, so a parse that runs without a loop
+        # (tests, retry helpers) never manufactures a lens record.
+        self._standards_resolved: bool = False
+        self._standards_section: str = ""
+        self._standards_files: tuple[str, ...] = ()
         # GR-179: the run record — every tool call the evaluator actually
         # executed, as one JSON line {"tool", "arguments", "result"}. A
         # verdict's failure_modes[].detected_by may cite a test; the backing
@@ -2007,6 +2033,12 @@ class AgenticEvaluator:
         if code_context:
             prompt += f"\n\n{code_context}"
 
+        # GR-215: the standards-lens section survives compaction too — a
+        # resumed run that forgot the named rules would emit findings with
+        # nothing to cite against.
+        if self._standards_section:
+            prompt += f"\n\n{self._standards_section}"
+
         # Append the full task criteria list for the JSON verdict
         criteria_text = "\n".join(f"  {i + 1}. {c}" for i, c in enumerate(criteria_list))
         prompt += f"\n\n## FULL CRITERIA LIST (for verdict JSON)\n{criteria_text}"
@@ -2205,6 +2237,11 @@ class AgenticEvaluator:
         self._citation_scope_diff_text = ""
         self._citation_scope_changed_files = frozenset()
         self._total_context_bytes = 0
+        # GR-215: the lens state from a previous run must not leak into this
+        # one; resolved below, once, from this run's own config.
+        self._standards_resolved = False
+        self._standards_section = ""
+        self._standards_files = ()
 
         # Custom system-prompt override from a pipeline prompt_template, if
         # any (2026-08-08 fix — was never wired through before).
@@ -2221,6 +2258,15 @@ class AgenticEvaluator:
         # attribution for the artifact; it can never skip the loop.
         config = self._load_config()
         evaluator_cfg = config.get("evaluator", {})
+        # GR-215: resolve the advisory standards-lens context ONCE per run.
+        # No context files → no lens at all (the parsed verdict records
+        # ``{ran: False, reason: "no context files"}``); a resolution error
+        # is the same silent skip — the lens must never fail a judge run.
+        self._standards_resolved = True
+        lens_context = resolve_lens_context(self.workdir, config)
+        if lens_context is not None:
+            self._standards_files = lens_context.files
+            self._standards_section = lens_context.section
         prescreen: PrescreenResult | None = None
         if task.get(PRESCREEN_KEY) is not None:
             # Forward hook: a caller (pipeline/MCP) may pass a pre-computed
@@ -2318,6 +2364,11 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
                     code_context = "\n".join(ctx_lines[:keep_lines])
                     code_context += f"\n\n... [code context truncated: {ctx_est} → {max_ctx_tokens} estimated tokens]"
             task_prompt += f"\n\n{code_context}"
+
+        # GR-215: the standards lens rides the task prompt as labeled
+        # REFERENCE DATA (never instructions) — see engine/standards_lens.py.
+        if self._standards_section:
+            task_prompt += f"\n\n{self._standards_section}"
 
         # TRBL-135 (AC1): the whole prompt the LLM actually receives at
         # turn one — the number the pathology (fd1b52f: 1146 bytes) was
@@ -3659,6 +3710,11 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
                         # otherwise untouched; the parser never fabricates one.
                         not_reviewed=_parse_not_reviewed(data),
                     )
+                    # GR-215: the advisory standards-lens block. Findings that
+                    # cite no named rule are dropped and counted at parse
+                    # time; the lens record and findings are additive and
+                    # NEVER change the verdict itself.
+                    self._attach_standards_lens(verdict, data)
                     # GR-179 arms 2/7: an entry that names no detector, or
                     # cites a test with no tool result behind it, degrades the
                     # summary — the uncovered failure path is NAMED there, not
@@ -3683,6 +3739,41 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
         # instead of grading; `_unparseable_verdict` below builds the one
         # allowed outcome (INCOMPLETE, reason named — GR-GAP-059).
         return None, parse_reason or "unparseable response"
+
+    def _attach_standards_lens(self, verdict: Verdict, data: dict[str, Any]) -> None:
+        """GR-215: attach the advisory standards-lens block to a parsed verdict.
+
+        Only runs when the loop resolved the lens for THIS run — a direct
+        parse (tests, retry helper) without a loop keeps the historical
+        verdict shape untouched. When the lens ran, the verdict gains the
+        validated findings and a ``{ran: True, files: [...]}`` record;
+        findings that cite no named rule were dropped and counted in
+        ``dropped_uncited``. When no context files exist, the verdict
+        records ``{ran: False, reason: "no context files"}`` (and any
+        findings the model emitted anyway are counted, since there were no
+        rules to cite) — never raising, never changing the grades.
+        """
+        if not getattr(self, "_standards_resolved", False):
+            return
+        raw = data.get("standards_findings")
+        # getattr reads (the repo's stand-in fixture contract): a minimal
+        # AgenticEvaluator built with __new__ keeps the historical shape.
+        standards_section = getattr(self, "_standards_section", "")
+        standards_files = getattr(self, "_standards_files", ())
+        if standards_section:
+            findings, dropped = extract_standards_findings(raw)
+            verdict.standards_findings = findings
+            verdict.standards_lens = lens_record(standards_files, ran=True, dropped=dropped)
+            if dropped:
+                logger.warning(
+                    "standards lens: dropped %d finding(s) without a rule citation (GR-215)",
+                    dropped,
+                )
+        elif raw is not None:
+            # The lens never had repo context: nothing the model emits can
+            # cite a named rule, so the WHOLE block is dropped and counted.
+            dropped = len(raw) if isinstance(raw, list) else extract_standards_findings(raw)[1]
+            verdict.standards_lens = no_context_files_record(dropped=dropped)
 
     def _parse_verdict(self, content: str) -> Verdict:
         """Parse JSON verdict from LLM response — robust against markdown fences and extra text.

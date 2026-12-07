@@ -1339,6 +1339,19 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
             "areas": list(not_reviewed.areas),
         }
 
+    # GR-215: the advisory standards-lens block rides the persisted record
+    # additively — the findings (each citing a named repo rule) whenever the
+    # verdict carries the array, and the ``standards_lens`` ran/reason record
+    # whenever the verdict carries one. Absent otherwise (absent, never
+    # null), so a pre-GR-215 verdict serializes byte-identically. Advisory
+    # ONLY: nothing in the gate reads these keys.
+    standards_findings = getattr(verdict_obj, "standards_findings", None)
+    if isinstance(standards_findings, list):
+        verdict_data["standards_findings"] = standards_findings
+    standards_lens = getattr(verdict_obj, "standards_lens", None)
+    if isinstance(standards_lens, dict) and standards_lens:
+        verdict_data["standards_lens"] = standards_lens
+
     # GR-178: the advisory merge recommendation (no_concerns_found /
     # needs_review / changes_required), degraded to needs_review while any
     # NOT_VERIFIABLE item exists. Advisory ONLY — the merge gate keys on
