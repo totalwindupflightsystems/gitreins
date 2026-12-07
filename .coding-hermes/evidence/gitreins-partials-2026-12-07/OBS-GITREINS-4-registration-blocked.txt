@@ -1,0 +1,40 @@
+OBS-GITREINS-4 — scrape job registration BLOCKED in this session; exact ready-to-apply change filed (2026-12-07)
+
+PROVEN this tick (all read-only or local steps):
+  - fleet-monitor reachable: ssh -o BatchMode=yes fleet-monitor works; prometheus API healthy
+    (curl 127.0.0.1:9090/-/healthy -> 200; /api/v1/targets status success with activeTargets).
+  - Registration surface exists and is sudo-writable: sudo -n test -w /root/fleet-monitoring/prometheus/prometheus.yml -> writable;
+    grep gitreins -> NO-GITREINS-JOB; grep pushgateway -> NO-PUSHGATEWAY (still absent).
+  - Serve target started and verified IN-WINDOW: .venv/bin/python -m gitreins serve --host 100.97.236.14 --port 8616
+    (tailscale IP of karaHermes-mde-7840hs; NOT durably supervised — OBS-GITREINS-5 owns supervision):
+      curl 100.97.236.14:8616/            -> 200 text/html; charset=utf-8
+      curl 100.97.236.14:8616/metrics     -> 49 'gitreins_' lines; gitreins_serve_up 1.0;
+                                             2 gitreins_serve_http_requests_total series (metrics/other routes)
+  - Monitor -> target reachability PROVEN: from fleet-monitor, curl 100.97.236.14:8616/metrics -> 200, 69 gitreins_ lines.
+
+BLOCKED STEP (the only one): the config WRITE on fleet-monitor is a remote root-owned monitoring-stack change.
+The execution sandbox requires interactive user consent for it; none is available in this unattended session
+(the consent prompt timed out). Per the row's own instruction the change is filed here instead of forced.
+
+READY-TO-APPLY CHANGE (append to /root/fleet-monitoring/prometheus/prometheus.yml scrape_configs, following
+the file's existing static_configs job pattern; backup first: cp prometheus.yml prometheus.yml.bak-obs4):
+
+  # OBS-GITREINS-4: gitreins serve verdict-history UI on karaHermes-mde-7840hs (tailnet).
+  # Verification-window target: the process is not durably supervised (OBS-GITREINS-5 owns
+  # that decision), so the target reads `down` whenever serve is not running.
+  - job_name: gitreins
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["100.97.236.14:8616"]
+        labels: { host: karaHermes-mde-7840hs, product: gitreins, service: serve }
+
+  Then reload: ssh fleet-monitor 'cd /root/fleet-monitoring && docker compose exec -T prometheus kill -HUP 1'
+  Verify arm b: curl -sS http://127.0.0.1:9090/api/v1/targets | jq -r '.data.activeTargets[] | select(.labels.job=="gitreins") | .health' -> up
+  Verify AC2:    PromQL count(gitreins_serve_up{product="gitreins"}) >= 1 while serve is up.
+  START SERVE for the window: cd /home/kara/gitreins && .venv/bin/python -m gitreins serve --host 100.97.236.14 --port 8616
+
+PUSHGATEWAY ANSWER (AC3): the fleet runs NO pushgateway (grep pushgateway prometheus.yml -> no match,
+2026-12-07 re-confirmed). Product push path = prometheus remote_write receiver (per the file header).
+The textfile fallback (node-exporter --collector.textfile.directory) remains the only non-remote_write
+push path; docs/observability-spec.md section 5c should state exactly that when the owner-gated doc
+pass lands. Serve process stopped after the verification window (target legitimately returns to down).

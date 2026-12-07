@@ -1,0 +1,19 @@
+RELEASE-031 — deployed pipx gitreins engine parity receipt (2026-12-07, repo HEAD e6aad10a369c35af339925c26c175e116e19df1c)
+
+Installed venv: /home/kara/.local/share/pipx/venvs/gitreins (reinstalled 2026-12-07 06:28:08 -0500 by parent tick)
+site-packages:  .../lib/python3.14/site-packages
+
+1) Byte parity (verified this tick):
+   $ diff -r engine <sp>/engine --exclude=__pycache__      -> exit 0 (identical)
+   $ diff -r gitreins_mcp <sp>/gitreins_mcp --exclude=__pycache__ -> exit 0 (identical)
+   $ diff -rq gitreins <sp>/gitreins --exclude=__pycache__ -> only "Only in gitreins: install"
+     (repo-only untracked dev dir, not part of the wheel; not a drift)
+   $ cmp engine/criteria.py <sp>/engine/criteria.py        -> CRITERIA-BYTE-MATCH-OK
+2) DF-037 PROOF fix present in the INSTALLED copy:
+   $ grep -c 'DF-037' <sp>/engine/criteria.py -> 2
+   $ grep -n '"grep"' <sp>/engine/criteria.py -> 58:    "grep",
+   (RUNNER_TOKENS carries grep/rg/sed/awk/find/ls/cat/jq/diff/git/docker/ssh/gh/uv/pip/node/deno — commit d5b8b7d4)
+3) Version parity: `gitreins --version` -> gitreins 0.23.0; pyproject.toml line 7: version = "0.23.0" (tip).
+4) github/main tip at verification: e6aad10a369c35af339925c26c175e116e19df1c (acac9a3a99639b470516cf0c48ae7d5416f55224)
+AC MET: engine/criteria.py byte-matches tip; --version equals tip pyproject version; this note quotes the
+reinstall timestamp (2026-12-07 06:28 local) and the diff-clean receipt above.

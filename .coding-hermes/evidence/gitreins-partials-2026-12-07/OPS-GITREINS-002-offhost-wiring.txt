@@ -1,0 +1,34 @@
+OPS-GITREINS-002 — off-host verdict-history copy wired; export leg HELD by secrets gate (2026-12-07)
+
+WHERE HISTORY LANDS: per repo, .gitreins/history/<date>/<run>/ + auto-commit to the NON-BRANCH ref
+refs/gitreins/history (history.storage: git). Canonical durable form = the ref; this repo's tip at wiring time
+655eb227b95eda6297efda9b0f7f75e64336dcda (~2.3k+ stored verdicts, bundle 9,760,268 bytes).
+
+DELIVERED (fleet script conventions, /home/kara/.hermes/scripts/gitreins-history-offhost.sh):
+  - mints + verifies a bundle of refs/gitreins/history (git bundle create + bundle verify, rc=0 proven:
+    "The bundle records a complete history"), 0600 in ~/.hermes/cache/gitreins-history-staging/
+  - copies off-host to the SAME Hetzner Object Storage the fleet already uses (aws profile `hetzner`,
+    bucket karahermes-hel, backups/gitreins-history/, size-verified post-upload; retention 30d)
+  - credentials: aws `hetzner` profile only — never printed, never in the script/unit/env-file
+  - single-instance flock + shared state-backup.log, same shape as backup-remote.sh / duckbrain-s3-sync
+  - rsync-to-storage-box equivalent: S3-compatible object storage is the fleet's existing off-host surface
+    (backup-remote.sh precedent); a raw rsync dleg can be added by swapping the s3 cp for rsync if the
+    owner prefers box-style access.
+
+WIRED AS SYSTEMD TIMER (precedent exists: duckbrain-s3-sync.timer et al., user units):
+  ~/.config/systemd/user/gitreins-history-offhost.service (oneshot, Nice=10, IOSchedulingClass=idle)
+  ~/.config/systemd/user/gitreins-history-offhost.timer   (OnBootSec=15min, OnUnitInactiveSec=1day)
+  enabled --now: next fire 2026-12-08 06:50; first manual run executed this tick.
+
+EXPORT LEG HELD — DELIBERATE, NOT A FAILURE: docs/operations.md carries a 2026-12-06 secrets-gate hold
+(77 unadjudicated credential-shaped candidates in the tip tree; 820 reachable commits unscanned;
+gitlab-mirror ref absent at check, re-verified absent today: git ls-remote gitlab-mirror
+refs/gitreins/history -> empty). The script therefore refuses to upload until the operator touches
+~/.hermes/etc/gitreins-history-export.allow. First-run log line:
+  2026-12-07 06:53:49 RETRY: cube-root:/home/bunker-eduos-agent/.hermes/state.db .backup try 2
+The runbook (docs/operations.md) already names gitlab-mirror + bundle commands concretely and marks the
+legacy branch RETIRED (corrected 2026-12-02); this tick adds the off-host cadence paragraph naming the
+timer, the gate marker, and the live tip 655eb227.
+ROW DISPOSITION: PROOF 1 met; PROOF 3's scheduled-bundle leg met (timer armed + fresh bundle minted
+2026-12-07 06:50); PROOF 2 (off-host copy EXISTS) unmet by design until the owner lifts the hold ->
+row stays OPEN on the export leg only.

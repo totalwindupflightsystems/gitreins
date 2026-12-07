@@ -1,0 +1,17 @@
+GR-AUGER-220 — go runner form accepted by the real consumer (2026-12-07, repo HEAD e6aad10a369c35af339925c26c175e116e19df1c)
+
+Fix under test: engine/auger_packet.py _RUNNER_NAMES = {"pytest", "go"}; _RUNNER_ARGS_TAILS = {("-m","pytest"),("go","test")}
+(commit acac9a3a "feat(gitreins): accept the go runner form in packet validation").
+
+Packet tests: $ .venv/bin/python -m pytest tests/ -k packet -q  -> 14 passed in 7.33s
+
+LIVE end-to-end validator run (no monkeypatch; TaskPacketAdapter against a fresh git fixture
+/home/kara/.hermes/cache/scratch/aug220-79vg3jq3, HEAD 2836f56aaa305fd5b66c23b37dd473638d736025,
+tracked tests/test_x.py, packet carrying spec block + one test ref):
+  GO FORM ACCEPTED: runner='go'          -> prepare() returned context id=AUG-220-LIVE (0 unresolved)
+  GO FORM ACCEPTED: runner=['x','go','test'] -> prepare() returned context id=AUG-220-LIVE (0 unresolved)
+  REFUSED: runner='deno'  -> PacketValidationError: unresolved Auger packet references: T-GO-1
+  REFUSED: runner='ruby'  -> PacketValidationError: unresolved Auger packet references: T-GO-1
+  ACCEPTED: runner='pytest' (existing path unchanged)
+AC MET: go name + SPEC_RUNNERS['go'] argv tail validate; deno/ruby still refuse; pytest path byte-identical
+(suite green, 14/14 packet nodes). No auger-repo change touched.

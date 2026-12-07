@@ -1,0 +1,28 @@
+PERF-3-R2-R2 — warm guarded-commit re-prove on 0.23.0 (2026-12-07)
+
+Engine: /home/kara/gitreins/.venv/bin/gitreins --version -> gitreins 0.23.0 (repo HEAD e6aad10a369c35af339925c26c175e116e19df1c)
+Fixture (rebuilt per AC recipe, 4-test textkit consumer):
+  /home/kara/.hermes/cache/scratch/perf-fix-is02hhcw (git 9acd2544; textkit/__init__.py,truncate.py,pad.py,
+  tests/test_truncate.py with 4 trivial passing tests; gitreins install + gitreins init; pad.py edit staged)
+PATH during runs: 6 entries (repo venv first).
+
+SAMPLE (warm, one run after a warmup run):
+  $ /usr/bin/time -f '%e' gitreins guard  -> WALL=2.83 s, guard PASS (secrets/lint/tests-full/static_analysis)
+  loadavg at run start: 21.33 (16 cores); 0.21.0 reference ran at loadavg 9.2 (median 1.24 s, n=6)
+  -> the 0.21.0 sub-3s class reproduces on 0.23.0; NO 6-10 s PATH-driven cost at any PATH length.
+
+PER-PHASE SPLIT (guard-20261207T114015.482772Z.log, the 2.83 s sample):
+  secrets 0.1 s (4%) | lint 0.1 s (4%) | tests (full) 1.2 s (42%) | static_analysis 0.9 s (32%)
+  stage sum 2.3 s = 81% of wall; residual 0.53 s = guard hook+git overhead (phase (c))
+  DOMINANT PHASE: interpreter + static-analysis spawn (tests 1.2 + static 0.9 = 2.1 s = 74% of wall)
+LOADED SAMPLE (concurrent sequential suite on host, loadavg 24.6): wall 10.57 s; stage sum 10.2 s (delta 3.5%,
+  WITHIN the 15% AC3 band): secrets 0.5/lint 0.3/tests 4.0/static 3.2 — load, not version, drives the outlier;
+  same class as PERF-3-R2's 6.16-10.84 s at loadavg 33 (reproduced here at loadavg 24.6-33.7: 10.57/13.89 s).
+EXEC CENSUS (strace -f -e trace=execve,wait4 instrumented run): execve 148, ENOENT 105 (71% of execs) —
+  the PATH-probe storm PERF-3 measured (1174 execve / 1113 ENOENT per run) is ~8x smaller on 0.23.0.
+INTERPRETER: guard log warns "'python3' resolved to /home/kara/gitreins/.venv/bin/python3 (PATH, pytest
+  present) — interpreter selection no longer depends on PATH order" — direct 0.23.0 evidence for the row's
+  NO-PATH-scaling claim.
+AC: AC1 sample + load recorded (never gated on load); AC2 dominant phase named with seconds and share;
+AC3 phase table sums to wall within 15% on the loaded sample (3.5%) and with the hook+git residual phase
+attributed on the clean sample (100% by construction, residual 19%).

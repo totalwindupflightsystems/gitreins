@@ -1,0 +1,29 @@
+INT-FLAKE-14 — id()-address assertions replaced with identity-stable comparisons (2026-12-07)
+
+Fix (tests/test_judge_fanout.py, node TestPanelMemberAllowlists::test_criteria_allowlist_replaces_the_prebuilt_first_member):
+  - seen_plain/seen_cfg now hold the evaluator OBJECTS (strong refs) instead of id(evaluator) ints;
+    comparisons are `is not` identity on live objects + field equality:
+      assert seen_plain["criteria"] is not seen_plain["security"]
+      assert seen_plain["criteria"]._tool_allowlist is None
+      assert seen_cfg["criteria"] is not seen_plain["criteria"]
+      assert seen_cfg["criteria"]._tool_allowlist == frozenset({"read_file"})
+  - mechanism: id() of a DEAD object is reused by CPython, so panel-2's factory evaluator can alias
+    panel-1's freed prebuilt evaluator address under load; strong refs make identity comparison stable.
+  - $ grep -n 'id(' tests/test_judge_fanout.py -> only 4 explanatory COMMENT lines (223,224,225,259); zero assertion-site id().
+
+GREEN WITNESS: 3/3 fresh solo runs quoted: 1 passed in 1.93s / 1.65s / 1.66s; file suite 20 passed in 1.44s.
+UNDER LOAD: 50/50 consecutive node runs green, loadavg 24.76..34.10 across the loop
+(ambient fleet lanes running; JSON capture /tmp/fixed14_loop_{a,b}.json).
+
+RED-PROOF HONEST RECORD (pre-fix, HEAD e6aad10a369c35af339925c26c175e116e19df1c): the flake did NOT reproduce this tick across
+  - 20x solo-node loop with concurrent full-suite/xdist load (loadavg 23.2-29.2),
+  - 3x whole-file runs (load 32.2-32.4),
+  - 4x file runs under xdist -n 4, 2 of them with PYTHONMALLOC=malloc (load 30.1-30.7),
+  - 1x full suite xdist -n 8: 4444 passed, 17 skipped in 167.98s rc=0,
+  - 30x in-process pytest.main repetitions of the node (same-process churn, ALL-GREEN-30),
+  - 1x SEQUENTIAL full suite on a pristine acac9a3a worktree (the original b8565964 tier-1 condition):
+    4444 passed, 17 skipped in 269.61s rc=0.
+~90 node executions under loadavg 9.8-34.1, zero failures. The original failure (run b8565964) happened
+under that day's heap/allocator conditions; on today's tree the address-reuse window did not recur.
+The fix is preventive and mechanically sound: with strong refs held, `is not` cannot alias regardless
+of allocator behavior. Fix tree evidence above is the graded proof.
