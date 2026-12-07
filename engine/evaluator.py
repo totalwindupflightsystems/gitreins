@@ -1257,8 +1257,18 @@ class AgenticEvaluator:
         config_root: str | None = None,
         *,
         progress: Callable[[str], None] | None = None,
+        tool_allowlist: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         self.llm = llm
+        # GR-207: optional per-evaluator tool allowlist (judge sub-agents).
+        # None (every existing caller) keeps the historical full tool set; a
+        # configured allowlist both filters the advertised tool schemas in
+        # evaluate() and gates the dispatch boundary in _execute_tool /
+        # _execute_tool_with_dedup, so an off-list call returns a typed error
+        # without its handler ever running.
+        self._tool_allowlist: frozenset[str] | None = (
+            None if tool_allowlist is None else frozenset(str(name) for name in tool_allowlist)
+        )
         # DF-034: optional phase callback — one call per evaluator phase
         # transition (each loop iteration, judging). None (every existing
         # caller) keeps the historical silence; the closeout CLI passes one so
@@ -2461,6 +2471,10 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
         tools = list(EVALUATOR_TOOLS)  # copy
         if not evaluator_cfg.get("static_analysis_diagnostics", False):
             tools = [t for t in tools if t["function"]["name"] != "read_static_analysis"]  # type: ignore[index]
+        # GR-207: a configured tool allowlist narrows the advertised schemas
+        # too — the model should only ever see the tools it may call.
+        if self._tool_allowlist is not None:
+            tools = [t for t in tools if t["function"]["name"] in self._tool_allowlist]  # type: ignore[index]
 
         # Start tracking
         self.eval_cap.start()
@@ -2950,6 +2964,14 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
         TIME_CRITICAL error so the LLM can deliver a verdict immediately.
         If over budget, return TIME_EXCEEDED.
         """
+        # ── Allowlist pre-check (BEFORE dedup tracking and the time budget; GR-207) ──
+        # A call whose tool is not on this evaluator's allowlist returns a
+        # typed error at the dispatch boundary: the handler below never runs.
+        # The result still rides the normal loop path, so the GR-179 run
+        # record captures the rejected call instead of silently dropping it.
+        if self._tool_allowlist is not None and tc.name not in self._tool_allowlist:
+            return self._tool_allowlist_error(tc.name), False
+
         # ── Time-budget pre-check (BEFORE dedup tracking) ─────────
         # When time is critical we want to intercept quickly — don't
         # pollute dedup state with skipped calls.
@@ -3066,9 +3088,30 @@ Output ONLY the JSON verdict when done — no markdown fences, no extra text."""
             }
         return filtered, None
 
+    def _tool_allowlist_error(self, tool_name: str) -> dict[str, Any]:
+        """GR-207: typed rejection for a call whose tool is off-allowlist.
+
+        Called at the dispatch boundary BEFORE any handler executes, by both
+        _execute_tool_with_dedup and _execute_tool (defense in depth). The
+        message names the permitted tools so the model can self-correct or
+        deliver its verdict from what the allowlist still allows.
+        """
+        allowed = sorted(self._tool_allowlist or frozenset())
+        return {
+            "error": (
+                f"TOOL_NOT_ALLOWED: tool '{tool_name}' is not in this evaluator's "
+                f"tool allowlist ({', '.join(allowed)}). Use only the listed tools "
+                "and deliver your verdict from them."
+            )
+        }
+
     def _execute_tool(self, tc: ToolCall) -> dict[str, Any]:
         """Execute a tool call and return the result."""
         try:
+            # GR-207 defense in depth: an off-allowlist call never reaches a
+            # handler, even if a future caller bypasses the dedup wrapper.
+            if self._tool_allowlist is not None and tc.name not in self._tool_allowlist:
+                return self._tool_allowlist_error(tc.name)
             arguments, tool_error = self._prepare_tool_arguments(tc)
             if tool_error is not None:
                 return tool_error
