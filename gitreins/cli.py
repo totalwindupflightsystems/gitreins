@@ -2841,6 +2841,22 @@ def cmd_task_delete(args: argparse.Namespace) -> None:
     print(f"Deleted: {args.id}")
 
 
+def cmd_review_pr(args: argparse.Namespace) -> None:
+    """Review one GitHub pull request with inline anchored comments (GR-188)."""
+    from engine.pr_review import PrReviewError, run_pr_review
+
+    try:
+        run_pr_review(
+            get_workdir(),
+            args.pr,
+            dry_run=bool(getattr(args, "dry_run", False)),
+            force=bool(getattr(args, "force", False)),
+        )
+    except PrReviewError as exc:
+        print(f"review pr: {exc}", file=sys.stderr)
+        raise SystemExit(exc.exit_code) from exc
+
+
 def cmd_review_dismiss(args: argparse.Namespace) -> None:
     """Persist an explicit human dismissal for one finding fingerprint."""
     from engine.review_state import HumanReviewDecision, ReviewStateStore
@@ -5434,6 +5450,30 @@ def _add_review_parser(sub: _SubParsers) -> None:
     dismiss_p.add_argument("fingerprint")
     dismiss_p.add_argument("--reviewer", required=True)
     dismiss_p.add_argument("--reason", default="")
+    pr_p = review_sub.add_parser(
+        "pr",
+        help="Review a GitHub pull request with inline anchored comments",
+        description=(
+            "Review a GitHub pull request using the repo's own review machinery: "
+            "the PR diff feeds the diff-based second-pass reviewer; findings post "
+            "as ONE COMMENT review with inline file:line comments. Incremental by "
+            "default — an unchanged head is skipped when "
+            "trigger.review_new_pushes is enabled (the default). Requires the gh "
+            "CLI logged in (`gh auth status`)."
+        ),
+    )
+    pr_p.add_argument("pr", help="PR number or full pull-request URL")
+    pr_p.add_argument(
+        "--dry-run",
+        dest="dry_run",
+        action="store_true",
+        help="Print the exact review payload as JSON and post nothing (state is still persisted)",
+    )
+    pr_p.add_argument(
+        "--force",
+        action="store_true",
+        help="Review even when the head is unchanged (overrides review_new_pushes)",
+    )
 
 
 def _add_worktree_parser(sub: _SubParsers) -> None:
@@ -6062,6 +6102,8 @@ def _parse_review_effort_flags(flags: list[str]) -> dict[str, Any]:
 def _dispatch_review_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     if args.review_command == "dismiss":
         _run_subcommand_handler("cmd_review_dismiss", args)
+    elif args.review_command == "pr":
+        _run_subcommand_handler("cmd_review_pr", args)
     else:
         parser.print_help()
 
