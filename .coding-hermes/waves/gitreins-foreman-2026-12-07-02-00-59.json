@@ -1,0 +1,24 @@
+{
+  "wave_id": "gitreins-foreman-2026-12-07-02-00-59",
+  "scheduler_tick_id": "gitreins-foreman-2026-12-07-02-00-59",
+  "composed_at": "2026-12-07T02:25:00Z",
+  "mode": "serial-singleton",
+  "wave_size_rationale": "Wave floor satisfied at 1: exactly one mutually-independent ready code row this tick. The four judge-family P3 rows (GR-199/207/215/217) share the engine/judge.py seam per prior-tick handoff directive (serialize) and GR-188 overlaps them only in cli.py argparse wiring; committing one worker avoids contested seams and the single-judge checkout constraint.",
+  "workers": [
+    {
+      "row": "GR-188",
+      "title": "P2 — PR reviewer experience: inline review comments, incremental re-reviews, per-repo config",
+      "worktree": "/home/kara/worktrees/gitreins-GR-188",
+      "branch": "wt/GR-188",
+      "base": "github/main@3a31c591",
+      "brief": "/home/kara/.hermes/cache/scratch/gr-brief-GR-188-2026-12-07-020059.md",
+      "model": "morph-kimik31",
+      "provider": "morph",
+      "fallback": "glm-5.3-flash@ollama-cloud (only on real 429/unavailable; disclose on row)",
+      "status": "dispatched"
+    }
+  ],
+  "foreman_session": "a1651739-7693-4a29-a3e1-8d1a370dcee3",
+  "plan_review": "plan-unreviewed: fresh COS ruling requested 02:10Z (hermes -z --skills coding-hermes-cos); attempt 1 failed (flag error: -Q not valid for hermes -z), attempt 2 failed (Gateway connection failed; no local fallback). Doctrine fallback: execute as drafted, stamp plan-unreviewed. Plan itself follows prior tick's reviewed handoff NEXT + board priority order.",
+  "picked_over": ["GR-199/207/215/217 (P3 judge family — serialized next ticks, shared engine/judge.py seam)", "GR-182 (awaiting owner ruling, re-judge reproduces inherited red)", "QA/RELEASE/P1 rows (owner-gated or routed)"]
+}
