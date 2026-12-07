@@ -1,0 +1,44 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-07-21-09-28",
+  "created_at_utc": "2026-12-07T21:18:32Z",
+  "wave_budget": 12,
+  "workers_dispatched": 0,
+  "mode": "foreman-direct-verification-only",
+  "decision": "No worktree workers dispatched: both selected rows are verification-only closeouts whose acceptance evidence is host state (pipx venv parity) and recorded measurement (PERF fixture guard run) — no implementation surface exists for a worker; a dispatch would be pure overhead. No implementation-ready rows exist to fill wave slots (inventory below), so serial foreman-direct closeout is the correct tick shape per the wave mandate (2+ independent IMPLEMENTATION rows did not exist).",
+  "selected_rows": [
+    {
+      "id": "RELEASE-031",
+      "priority": "P2",
+      "reason": "AC live-TRUE at tick start: pipx venv engine/criteria.py sha256 45b3accd20a420b3ad913c5392f756bf54900ae834ac5e50ef44d0e092f2d51d == canonical /home/kara/gitreins/engine/criteria.py; pipx gitreins --version 0.23.0 == pyproject 0.23.0. Closeout = the evidence-binding path the row note names ('close still awaits the evidence-binding path (verification-only row)')."
+    },
+    {
+      "id": "PERF-3-R2-R2",
+      "priority": "P3",
+      "reason": "Measurement delivered by sibling tick gitreins-foreman-2026-12-07-03-08-39 foreman-direct (AC1 per-phase split; AC2 dominant phase named 2.782s/43.7%; AC3 0.0% deviation <15%). This tick: re-verify the AC verification command live at the surviving fixture, then close, and disposition the blocked predecessors PERF-3 and PERF-3-R2 per the PM 2026-11-21 directive ('both must be closed or converted by the same run that decides AC1')."
+    }
+  ],
+  "predecessor_dispositions": [
+    {"id": "PERF-3", "plan": "close citing the deciding run (superseded predecessor, verify-at-HEAD measurement family)"},
+    {"id": "PERF-3-R2", "plan": "close citing the deciding run (superseded predecessor, verify-at-HEAD measurement family)"}
+  ],
+  "blocked_inventory": [
+    {"id": "INT-STATE-DB-001", "priority": "P1", "reason": "final criterion owner-gated (state.db shrink/cleanup execution on the live shared DB); census + proposal already delivered"},
+    {"id": "OPS-GITREINS-002", "priority": "P2", "reason": "AC2/AC3 gated on the owner decision for the gitlab-mirror secret-detection push refusal (exemption vs rotate+strip vs alternate host); no owner authorization at tick time"},
+    {"id": "RELEASE-030", "priority": "P1", "reason": "AC1 met (zero-delta-descendant verdicts 1ce1a8f6/8ac0299d), AC2 battery-with-cells at cut SHA unmet and the QA battery is blocked per QA-GITREINS-19 (no verified safe clean host); AC3 release notes authorable but the cut (AC4/AC5) stays gated behind AC2"},
+    {"id": "QA-GITREINS-19", "priority": "P2", "reason": "no verified safe clean-machine host; launcher/orphan-lock risks documented on the row"}
+  ],
+  "ownership": {
+    "checkout": "/home/kara/gitreins",
+    "branch": "main",
+    "parity_at_tick_start": "HEAD == github/main at 8711797210c138d634954220627495fca9c7069e (0 ahead, 0 behind)",
+    "porcelain_clean_at": "2026-12-07T21:18:32Z",
+    "canonical_remote": "github (totalwindupflightsystems/gitreins); no origin remote by design"
+  },
+  "foreign_activity_observed": {
+    "processes": [
+      "gitreins judge DOC-033 (cwd /home/kara/worktrees/logsey-DOC-031, pid 2509565) — sibling PROJECT judge",
+      "gitreins task complete DOC-031 (same logsey worktree, pid 2752886) — sibling PROJECT lifecycle close"
+    ],
+    "classification": "different repository/worktree (logsey); not a checkout-serialization conflict for /home/kara/gitreins; no writer observed on the canonical checkout (porcelain clean)"
+  }
+}
