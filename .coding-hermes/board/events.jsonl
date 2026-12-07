@@ -1589,3 +1589,5 @@
 {"id":1794171000000000428,"timestamp":"2026-12-07 05:19:22.898456","event_type":"task_completed","task_id":"GR-217","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"5b7395ee\"}","tick_number":null}
 {"id":1794171000000000429,"timestamp":"2026-12-07 06:27:07.972126","event_type":"task_completed","task_id":"GR-182","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"f28d63e7\"}","tick_number":null}
 {"id":1794171000000000430,"timestamp":"2026-12-07 08:43:32.428529","event_type":"task_completed","task_id":"GR-207","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"5f4fdb5f\"}","tick_number":null}
+{"id":1794171000000000431,"timestamp":"2026-12-07 09:30:59.678312","event_type":"task_updated","task_id":"SKIPPED-install-bunker-2026-10-09-las-03","actor":"foreman","detail":"{\"status\":\"in_progress\"}","tick_number":null}
+{"id":1794171000000000432,"timestamp":"2026-12-07 09:31:08.908622","event_type":"task_updated","task_id":"QA-GITREINS-18","actor":"foreman","detail":"{\"status\":\"in_progress\"}","tick_number":null}
