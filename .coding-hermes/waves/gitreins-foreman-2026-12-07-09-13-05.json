@@ -71,5 +71,28 @@
     "close-phase: serial judge -> boardctl complete -> task complete chain per landed row; serial due to judge-serialization rule"
   ],
   "independent": "no depends_on edges between the 2 dispatched rows; seams disjoint (remote-host install leg vs local test-run evidence); both base 0869fd84",
-  "gates": "each merge gated individually on the merged tree (guard + acceptance greps) before the next; no landing past a red gate"
+  "gates": "each merge gated individually on the merged tree (guard + acceptance greps) before the next; no landing past a red gate",
+  "outcomes": {
+    "closed_rows": [
+      {
+        "id": "SKIPPED-install-bunker-2026-10-09-las-03",
+        "outcome": "clause-2 SKIP receipted (leg NOT run: host isolation report fails both SKIPPED-INSTALL-BUNKER-1 arms)",
+        "product_commit": "5058025e (landed --no-ff as a1960708)",
+        "primary_verdict": "9f6c4f0e passed=true pass_class=judged commit=5058025e (anchor task-complete run)",
+        "superseded_verdicts": ["b8565964 passed=false degraded (tier-1 flake + coverage artifact; all bands green)", "9faf6fd5 passed=false (compound criterion shape, amended)"]
+      },
+      {
+        "id": "QA-GITREINS-18",
+        "outcome": "AC1-AC3 met: external rc=7 + loopback 200 under cut, SUITE_EXIT=0 both runs 4435/17, named test PASSED",
+        "product_commit": "b806d6ff (landed by path-scoped transplant as fa3456b9; sibling staged residue blocked merge)",
+        "primary_verdict": "d79cb66c passed=false judged tier1 PASS + criterion graded in-band (fix_verification artifact cap)",
+        "superseded_verdicts": ["0bc96aaf/ae33454b/b6d9b76e transport 503 degraded-empty (kimi lane)", "b9b854b9 task-complete run: substance PASS, derived coverage arm 'no settling step named' (7b artifact); lifecycle stamped complete"]
+      }
+    ],
+    "foreman_direct": ["QA-GITREINS-RELENG-1-R2 ARM4 EVIDENCE-VERIFY=MATCH (29 rows, digest db7146...cdee4); judge run dfdfc7f3/6c1fe2d6 passed=true degraded (tier1 tests skipped, no venv) re-judged with venv provisioned"],
+    "filed": ["INT-FLAKE-14 (test_judge_fanout id()-address flake, red-proof AC)"],
+    "carriers_disclosed": ["526f6d10 (dispatch events delta)", "eb692a01 + 75b3c18f (R1 closure + ARM4 note sweeps)"],
+    "sibling_residue_preserved": "engine/auger_packet.py + tests/test_auger_packet_runners.py staged by a live session-hosted GR-AUGER-220 writer (last write 05:49 local, README.md unstaged mod active), untouched; forced path-scope commits",
+    "deferred": ["PERF-3-R2-R2 close (AC measured 03-08-39; needs fixture-independent gradeable criterion)", "QA-GITREINS-19 (battery launch queue behind QA9-HARNESS-RUNNER)", "RELEASE-030 (candidate stale: c086bb1b landed after 3f589b19)", "RELEASE-031/OPS-GITREINS-002/INT-*: verification-only or owner-gated as classified above"]
+  }
 }
