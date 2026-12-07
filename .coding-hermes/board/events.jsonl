@@ -1574,3 +1574,5 @@
 {"id":1794171000000000413,"timestamp":"2026-12-06 23:58:17.003025","event_type":"task_completed","task_id":"GR-212","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"505363e1\"}","tick_number":null}
 {"id":1794171000000000414,"timestamp":"2026-12-07 01:32:45.464269","event_type":"task_type_changed","task_id":"GR-173","actor":"foreman","detail":"{\"old_type\":\"\",\"new_type\":\"task\"}","tick_number":null}
 {"id":1794171000000000415,"timestamp":"2026-12-07 01:32:45.516667","event_type":"task_completed","task_id":"GR-173","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"1c525129\"}","tick_number":null}
+{"id":1794171000000000416,"timestamp":"2026-12-07 01:54:47.278382","event_type":"task_type_changed","task_id":"GR-208","actor":"foreman","detail":"{\"old_type\":\"\",\"new_type\":\"task\"}","tick_number":null}
+{"id":1794171000000000417,"timestamp":"2026-12-07 01:54:47.301437","event_type":"task_completed","task_id":"GR-208","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"d71aff55\"}","tick_number":null}
