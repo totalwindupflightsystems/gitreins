@@ -13,7 +13,13 @@ from typing import Any, Callable, cast
 
 from engine.auger_packet import PacketValidationError, TaskPacketAdapter
 from engine.eval_cap import EvalCap
-from engine.evaluator import AgenticEvaluator, NotReviewed, Verdict, VerdictItem
+from engine.evaluator import (
+    EVALUATOR_TOOLS,
+    AgenticEvaluator,
+    NotReviewed,
+    Verdict,
+    VerdictItem,
+)
 from engine.guard_manager import GuardManager
 
 # Tier1Result is imported from its DEFINING module: --strict mypy's
@@ -71,18 +77,86 @@ _PANEL_CRITERIA = {
 }
 
 
+def _subagents_config_error(
+    judge_subagents: Any,
+    judge_panel: Any,
+    known_tools: set[str],
+) -> str | None:
+    """GR-207: validate the ``judge_subagents`` config, fail closed.
+
+    Returns a fail-closed reason string, or None when the config is absent or
+    valid. Validity: a mapping of panel role -> mapping with exactly one
+    ``tools`` key, naming non-empty tool-name strings that exist in the
+    evaluator's tool set (``EVALUATOR_TOOLS``). A configured ``judge_panel``
+    must already exist — the allowlists attach to it and nothing else; no
+    fallback roles are invented and a malformed entry can never pass.
+    """
+    if not isinstance(judge_subagents, dict):
+        return "Invalid judge_subagents: expected a mapping of role -> {tools: [...]} (GR-207)"
+    panel_roles = judge_panel if isinstance(judge_panel, list) else []
+    if not panel_roles:
+        return "Invalid judge_subagents: configured without a valid judge_panel (GR-207)"
+    for role, spec in judge_subagents.items():
+        if not isinstance(role, str) or role not in panel_roles:
+            return (
+                f"Invalid judge_subagents: unknown role {role!r} "
+                f"(panel roles are {sorted(panel_roles)}) (GR-207)"
+            )
+        if not isinstance(spec, dict):
+            return (
+                f"Invalid judge_subagents[{role}]: expected a mapping with a 'tools' key (GR-207)"
+            )
+        extra = sorted(str(key) for key in set(spec) - {"tools"})
+        if extra:
+            return (
+                f"Invalid judge_subagents[{role}]: unexpected key(s) {extra}; "
+                f"only 'tools' is supported (GR-207)"
+            )
+        tools = spec.get("tools")
+        if (
+            not isinstance(tools, list)
+            or not tools
+            or any(not isinstance(name, str) or not name for name in tools)
+        ):
+            return (
+                f"Invalid judge_subagents[{role}]: 'tools' must be a non-empty "
+                f"list of tool-name strings (GR-207)"
+            )
+        unknown = [name for name in tools if name not in known_tools]
+        if unknown:
+            return (
+                f"Invalid judge_subagents[{role}]: unknown tool name(s) {unknown}; "
+                f"known evaluator tools are {sorted(known_tools)} (GR-207)"
+            )
+    return None
+
+
 def run_judge_panel(
     evaluator: AgenticEvaluator,
     task: dict[str, Any],
     judge_panel: Any,
-    evaluator_factory: Callable[[], AgenticEvaluator],
+    evaluator_factory: Callable[..., AgenticEvaluator],
+    judge_subagents: Any = None,
 ) -> Verdict:
     """Run isolated concern evaluations before the existing coverage gate.
 
     An absent or empty list retains the original evaluator call. Other invalid
     configurations and missing/indeterminate member grades fail closed.
+
+    GR-207: ``judge_subagents`` is an additive mapping of panel role ->
+    ``{"tools": [...]}`` giving that member a per-sub-judge tool allowlist.
+    Known tools come from ``EVALUATOR_TOOLS``; the fan-out stays strictly
+    depth-1 — members never see the subagent config and every member is a
+    plain evaluate() run, so no panel can recursively spawn another panel.
     """
     if judge_panel is None or judge_panel == []:
+        if judge_subagents:
+            # Fail closed: an allowlist keyed on panel roles with no panel to
+            # attach to is malformed config, not a no-op.
+            reason = "Invalid judge_subagents: configured without a valid judge_panel (GR-207)"
+            return Verdict(
+                "NOT_VERIFIABLE", [VerdictItem("judge panel", "NOT_VERIFIABLE", reason)], reason
+            )
         return evaluator.evaluate(task)
     if (
         not isinstance(judge_panel, list)
@@ -98,6 +172,24 @@ def run_judge_panel(
             "NOT_VERIFIABLE", [VerdictItem("judge panel", "NOT_VERIFIABLE", reason)], reason
         )
 
+    allowlists: dict[str, frozenset[str]] = {}
+    if judge_subagents not in (None, {}):
+        subagents_reason = _subagents_config_error(
+            judge_subagents,
+            judge_panel,
+            {t["function"]["name"] for t in EVALUATOR_TOOLS},  # type: ignore[index]
+        )
+        if subagents_reason is not None:
+            return Verdict(
+                "NOT_VERIFIABLE",
+                [VerdictItem("judge panel", "NOT_VERIFIABLE", subagents_reason)],
+                subagents_reason,
+            )
+        allowlists = {
+            role: frozenset(spec["tools"])
+            for role, spec in cast("dict[str, dict[str, Any]]", judge_subagents).items()
+        }
+
     from engine.gate import verdict_is_passing
 
     items: list[VerdictItem] = []
@@ -109,12 +201,26 @@ def run_judge_panel(
         scoped = copy.deepcopy(task)
         if role != "criteria":
             scoped["criteria"] = [_PANEL_CRITERIA[role]]
+        # GR-207 depth-1: a panel member never sees the subagent config. The
+        # member's evaluate() is a single flat run; anything nested under this
+        # key is the parent panel's concern, not the member's.
+        scoped.pop("judge_subagents", None)
         scoped["_overlay_instructions"] = tuple(scoped.get("_overlay_instructions", ())) + (
             f"Panel role: {role}. Evaluate only this role's assigned criteria; "
             "do not grade other panel concerns.",
         )
+        member_allowlist = allowlists.get(role)
         try:
-            member = (evaluator if index == 0 else evaluator_factory()).evaluate(scoped)
+            # GR-207: the first member keeps the prebuilt evaluator only when
+            # it has no allowlist; a role with an allowlist is always built
+            # through the factory so the config reaches its constructor. The
+            # kwarg rides only on the allowlisted path — zero-arg factories
+            # on the historical path stay untouched.
+            if member_allowlist is None:
+                member_evaluator = evaluator if index == 0 else evaluator_factory()
+            else:
+                member_evaluator = evaluator_factory(tool_allowlist=member_allowlist)
+            member = member_evaluator.evaluate(scoped)
             summaries.append(f"{role}: {member.summary}")
             items.extend(member.items)
             failure_modes.extend(member.failure_modes)
@@ -1204,18 +1310,21 @@ class Judge:
         if tier1_diagnostics:
             task_dict["tier1_diagnostics"] = tier1_diagnostics
         try:
-            panel = load_pipeline_config(self.workdir, scan_root=self.scan_root).get("judge_panel")
+            panel_cfg = load_pipeline_config(self.workdir, scan_root=self.scan_root)
+            panel = panel_cfg.get("judge_panel")
             tier2 = run_judge_panel(
                 evaluator,
                 task_dict,
                 panel,
-                lambda: AgenticEvaluator(
+                lambda tool_allowlist=None: AgenticEvaluator(
                     self.llm,
                     self.scan_root,
                     eval_cap=self.eval_cap,
                     config_root=self.workdir,
                     progress=self._progress,
+                    tool_allowlist=tool_allowlist,
                 ),
+                judge_subagents=panel_cfg.get("judge_subagents"),
             )
             result.tier2 = tier2
             # GR-167: `passed` is a COVERAGE verdict, not the model's own word.

@@ -1999,17 +1999,25 @@ class Pipeline:
             llm = self._llm
             assert llm is not None
 
-            def panel_evaluator() -> AgenticEvaluator:
+            def panel_evaluator(
+                tool_allowlist: tuple[str, ...] | list[str] | None = None,
+            ) -> AgenticEvaluator:
                 kwargs: dict[str, Any] = {
                     "config_root": self.workdir,
                     "progress": self._progress,
                 }
+                if tool_allowlist is not None:
+                    kwargs["tool_allowlist"] = tool_allowlist
                 if explicit_caps:
                     kwargs["eval_cap"] = eval_cap
                 return AgenticEvaluator(llm, self.scan_root, **kwargs)
 
             verdict = run_judge_panel(
-                evaluator, task, self.config.get("judge_panel"), panel_evaluator
+                evaluator,
+                task,
+                self.config.get("judge_panel"),
+                panel_evaluator,
+                judge_subagents=self.config.get("judge_subagents"),
             )
             # GR-167: a COMPLETE verdict is not a pass on its own word. The
             # items must grade every task criterion (76 of 297 stored passes
