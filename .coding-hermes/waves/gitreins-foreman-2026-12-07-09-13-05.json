@@ -1,0 +1,75 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-07-09-13-05",
+  "project": "gitreins",
+  "created_at": "2026-12-07T09:30:00Z",
+  "wave_budget": 12,
+  "wave_size": 2,
+  "composition_rule": "min(independent ready rows eligible for worker dispatch, budget); 11 board-ready rows, 2 dispatchable after row-level barrier classification",
+  "worker_seat": {
+    "model": "morph-kimik31",
+    "provider": "morph",
+    "authoritative": true,
+    "verification": "session_model_usage per worker at +60s; seat receipts appended to this manifest"
+  },
+  "base": {"ref": "github/main", "base_sha": "0869fd84f87d22deb2d68a1c9b190a1c3dce2ca9"},
+  "canonical_head_at_dispatch": "2380dfef (board dispatch commit, pushed, secret-check clean)",
+  "workers": [
+    {
+      "row_id": "SKIPPED-install-bunker-2026-10-09-las-03",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-SKIPPED-install-bunker-2026-10-09-las-03",
+      "branch": "wt/SKIPPED-install-bunker-2026-10-09-las-03",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-20261207/brief-SKIPPED-install-las-03.txt",
+      "lifecycle": {"task": "SKIPPED-install-bunker-2026-10-09-las-03", "state": "in_progress (created+started pre-dispatch)"},
+      "seam": "remote host bunker-las-03 install leg + .coding-hermes/evidence/skipped-install-las-03-20261207/",
+      "dispatch": {
+        "attempt": 1,
+        "launched_at": "2026-12-07T09:34:14Z",
+        "pid": 1953961,
+        "proc_session": "proc_3a4e5a418182",
+        "session_id": "local-de2269336377939677053b79f24fa5dc407ef73256f1f6720eb8c4e5662409c0",
+        "seat_requested": "morph-kimik31 @ morph",
+        "seat_effective": "glm-5.3-flash @ ollama-cloud (https://ollama.com/v1/)",
+        "seat_check": "API call #1 model=morph-kimik31 provider=custom in=82815; call #2 HTTP 429 morph 24290-uncached-tok/min cap; Fallback activated morph-kimik31 -> hf:zai-org/GLM-5.3-Flash (synthetic, also 429) -> glm-5.3-flash (ollama-cloud); calls #2-#16 served glm-5.3-flash@ollama-cloud; RATIFIED as the sanctioned rate-limit switch (tick instruction escape clause); terra@openai-codex probe timed out 120s (404 on 12-06) so no better verified lane",
+        "exit": null
+      }
+    },
+    {
+      "row_id": "QA-GITREINS-18",
+      "priority": "P2",
+      "worktree": "/home/kara/worktrees/gitreins-QA-GITREINS-18",
+      "branch": "wt/QA-GITREINS-18",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-20261207/brief-QA-GITREINS-18.txt",
+      "lifecycle": {"task": "QA-GITREINS-18", "state": "in_progress (created+started pre-dispatch)"},
+      "seam": "local suite-under-cut run + .coding-hermes/evidence/qa-gitreins-18-20261207/ (no product files)",
+      "dispatch": {
+        "attempt": 1,
+        "launched_at": "2026-12-07T09:34:13Z",
+        "pid": 1954178,
+        "proc_session": "proc_e8327c0dd129",
+        "session_id": "local-b27d85cbc932c1c09f8a826bfbc50ac61bfaf1d55b907d9222418e2a2e8b2830",
+        "seat_requested": "morph-kimik31 @ morph",
+        "seat_effective": "glm-5.3-flash @ ollama-cloud (https://ollama.com/v1/)",
+        "seat_check": "API call #1 model=morph-kimik31 provider=custom in=82937; call #2 HTTP 429 morph 24290-uncached-tok/min cap; Fallback activated morph-kimik31 -> hf:zai-org/GLM-5.3-Flash (synthetic, also 429) -> glm-5.3-flash (ollama-cloud); calls #2-#16 served glm-5.3-flash@ollama-cloud; RATIFIED as the sanctioned rate-limit switch (tick instruction escape clause); terra@openai-codex probe timed out 120s (404 on 12-06) so no better verified lane",
+        "exit": null
+      }
+    }
+  ],
+  "ready_rows_not_dispatched": [
+    {"id": "INT-STATE-DB-001", "priority": "P1", "reason": "owner-gated host state: shrink + gateway restart ends every live session on this host (row's own criterion 4 names the owner action)"},
+    {"id": "INT-GATEWAY-SECRET-SCOPE-1", "priority": "P1", "reason": "owner-gated: repair requires gateway restart from a shell outside the gateway process, which would end this tick's own session"},
+    {"id": "RELEASE-030", "priority": "P1", "reason": "foreman/releng-owned evidence plane: candidate 3f589b19 is stale (product commit c086bb1b landed after it), so exact-candidate verdict + candidate-bound battery must be re-derived on a fresh candidate; judge serialization + tag cut belong to a dedicated releng tick"},
+    {"id": "OBS-GITREINS-4", "priority": "P2", "reason": "host-state on fleet-monitor: prometheus service absent from the running compose set and gitreins serve has no supervisor (OBS-GITREINS-5, blocked, owner decision) — acceptance unreachable without owner action"},
+    {"id": "QA-GITREINS-RELENG-1-R2", "priority": "P2", "reason": "not a dispatch: ARM1-ARM4 all PASS this tick (ARM4 EVIDENCE-VERIFY=MATCH, 29 rows) — handled foreman-direct in the close phase"},
+    {"id": "OPS-GITREINS-002", "priority": "P2", "reason": "owner decision required (a/b/c) after the gitlab-mirror secret-detection push refusal — AC2/AC3 blocked on the owner's choice"},
+    {"id": "RELEASE-031", "priority": "P2", "reason": "verification-only host-state chore; AC currently true live, close awaits an evidence-run binding path with no verdict-bearing commit (per row note)"},
+    {"id": "QA-GITREINS-19", "priority": "P2", "reason": "deferred one tick: launching another full bunker battery while the harness pytest-provisioning defect (QA9-HARNESS-RUNNER) leaves fresh-install/tests/ci cells UNVERIFIED (measured on this tick's drs-01 battery) burns a host for little signal; hosts also contended with the las-03 install leg this wave"},
+    {"id": "PERF-3-R2-R2", "priority": "P3", "reason": "AC1-AC3 measured 2026-12-07 (tick 03-08-39): dominant phase = resolution/which-discovery 2.782s/43.7%, slice sum deviation 0.0% — evidence-row close foreman-direct, no worker needed"}
+  ],
+  "foreman_direct_this_tick": [
+    "QA-GITREINS-RELENG-1-R2 ARM4 verify-evidence -> EVIDENCE-VERIFY=MATCH (db714629..., 29 rows, dir qa-20261207T004524Z)",
+    "close-phase: serial judge -> boardctl complete -> task complete chain per landed row; serial due to judge-serialization rule"
+  ],
+  "independent": "no depends_on edges between the 2 dispatched rows; seams disjoint (remote-host install leg vs local test-run evidence); both base 0869fd84",
+  "gates": "each merge gated individually on the merged tree (guard + acceptance greps) before the next; no landing past a red gate"
+}
