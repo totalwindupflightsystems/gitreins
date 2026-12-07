@@ -1,0 +1,35 @@
+{
+  "wave_id": "gitreins-foreman-2026-12-07-03-08-39",
+  "tick": "gitreins-foreman-2026-12-07-03-08-39",
+  "project": "gitreins",
+  "workdir": "/home/kara/gitreins",
+  "base_sha": "e1e741d2",
+  "worker_model": "morph-kimik31",
+  "worker_provider": "morph",
+  "rows": [
+    {"id": "GR-199", "title": "Second opinion on FAIL / merge-gate verdicts (single-judge homogeneity)", "worktree": "/home/kara/worktrees/gitreins-GR-199", "branch": "wt/GR-199", "merge_order": 1},
+    {"id": "GR-215", "title": "Standards-compliance lens citing named rules (PR-Agent: skills_context/repo_context)", "worktree": "/home/kara/worktrees/gitreins-GR-215", "branch": "wt/GR-215", "merge_order": 2},
+    {"id": "GR-217", "title": "Prompt-injection hardening of judge inputs (PR-Agent: untrusted-data markers)", "worktree": "/home/kara/worktrees/gitreins-GR-217", "branch": "wt/GR-217", "merge_order": 3}
+  ],
+  "held_back": [
+    {"id": "GR-207", "reason": "orchestration seam overlaps GR-199/215/217 (all restructure judge LLM call path); queued as follow-on after the trio merges to keep serial merges conflict-bounded"}
+  ],
+  "routed_out": [
+    {"id": "INT-STATE-DB-001", "reason": "owner-gated gateway infra (not this repo)"},
+    {"id": "INT-GATEWAY-SECRET-SCOPE-1", "reason": "owner-gated gateway config"},
+    {"id": "RELEASE-030", "reason": "cut legs owner-gated/releng lane"},
+    {"id": "QA-GITREINS-19", "reason": "QA-host blocker, qa/bunker lane"},
+    {"id": "QA-GITREINS-RELENG-1-R2", "reason": "QA-host blocker, qa/bunker lane"},
+    {"id": "QA-GITREINS-18", "reason": "AC1 landed; AC3 is a bunker battery (qa lane); foreman proofs AC2 inline this tick"},
+    {"id": "OBS-GITREINS-4", "reason": "monitoring lane (fleet-monitor repo)"},
+    {"id": "OPS-GITREINS-002", "reason": "in-row secrets-gate hold: no push/bundle until reachable history reviewed"},
+    {"id": "RELEASE-031", "reason": "host-state chore, parity conjunct verified true 3x; awaits evidence-binding path"},
+    {"id": "PERF-3-R2-R2", "reason": "measurement row, foreman-direct per clause 10 during wave wait"},
+    {"id": "SKIPPED-install-bunker-2026-10-09-las-03", "reason": "historical SKIPPED receipt, informational"}
+  ],
+  "foreman_direct_parallel": [
+    {"id": "GR-182", "action": "era-pinned re-judge attempt of landed commit 2b09ee56 (tier2 PASS COMPLETE, overall FAIL on inherited test_review_stale_bugs red)"},
+    {"id": "PERF-3-R2-R2", "action": "strace per-phase split of one guarded commit per converted AC"},
+    {"id": "QA-GITREINS-18", "action": "AC2 local proof: fixed cut kills external egress, preserves loopback"}
+  ]
+}
