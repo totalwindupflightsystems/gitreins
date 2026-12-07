@@ -1,3 +1,5 @@
+CORRECTION: The packet was manually constructed, not emitted by Auger. The actual Auger-emitted packet acceptance criterion remains unverified. run_tests always constructs a pytest command; Go execution is not proven.
+
 GR-AUGER-220 — go runner form accepted by the real consumer (2026-12-07, repo HEAD e6aad10a369c35af339925c26c175e116e19df1c)
 
 Fix under test: engine/auger_packet.py _RUNNER_NAMES = {"pytest", "go"}; _RUNNER_ARGS_TAILS = {("-m","pytest"),("go","test")}

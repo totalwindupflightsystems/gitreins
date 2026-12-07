@@ -1,3 +1,5 @@
+CORRECTION: These were guard command timings, not timed git commits. No PATH A/B was conducted; no conclusion about PATH scaling or its cause is supported. The loaded stage breakdown quoted below does not sum to the claimed 10.2 seconds. The prescribed phase split remains unverified.
+
 PERF-3-R2-R2 — warm guarded-commit re-prove on 0.23.0 (2026-12-07)
 
 Engine: /home/kara/gitreins/.venv/bin/gitreins --version -> gitreins 0.23.0 (repo HEAD e6aad10a369c35af339925c26c175e116e19df1c)

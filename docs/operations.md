@@ -215,14 +215,13 @@ findings and the entire reachable history are reviewed; see
 `.coding-hermes/evidence/ops-gitreins-002-secrets-scan-2026-12-06.md`.
 A clean tip alone does not establish that older commits are safe to export.
 
-Off-host cadence (OPS-GITREINS-002, wired 2026-12-07): the user timer
-`gitreins-history-offhost.timer` mints and verifies a fresh bundle of this ref
-daily (`/home/kara/.hermes/scripts/gitreins-history-offhost.sh`, logs in
-`~/.hermes/logs/state-backup.log`). The off-host upload leg is GATED by the
-secrets hold above: the script refuses to export until the operator touches
-`~/.hermes/etc/gitreins-history-export.allow`, so arming the timer does not
-defeat the hold. As of 2026-12-07 the ref tip was
-`655eb227b95eda6297efda9b0f7f75e64336dcda` and the gate was still closed.
+A provisional local bundle script and user timer were created on 2026-12-07,
+but the timer is disabled pending review: the upload and restore paths have not
+been verified, and the secrets hold above remains in force. The script is at
+`~/.hermes/scripts/gitreins-history-offhost.sh`; do not enable its export gate
+until the complete reachable history has been reviewed and the destination and
+restore process have been verified. The ref tip observed on 2026-12-07 was
+`655eb227b95eda6297efda9b0f7f75e64336dcda`.
 
 Also arrange host backup for the gitignored local ledgers (`tasks.yaml`,
 `qa-ledger.jsonl`, `usage.jsonl`, the job store). None of those are reconstructible

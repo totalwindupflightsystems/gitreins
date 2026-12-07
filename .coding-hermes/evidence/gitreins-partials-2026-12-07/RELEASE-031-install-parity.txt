@@ -1,3 +1,5 @@
+CORRECTION: acac9a3a was local candidate HEAD, not github/main at verification. Remote has since advanced.
+
 RELEASE-031 — deployed pipx gitreins engine parity receipt (2026-12-07, repo HEAD e6aad10a369c35af339925c26c175e116e19df1c)
 
 Installed venv: /home/kara/.local/share/pipx/venvs/gitreins (reinstalled 2026-12-07 06:28:08 -0500 by parent tick)

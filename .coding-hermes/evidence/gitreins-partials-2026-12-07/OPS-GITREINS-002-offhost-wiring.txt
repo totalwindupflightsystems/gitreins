@@ -1,3 +1,5 @@
+CORRECTION: The timer has been disabled pending review. No off-host upload or restore was verified; local bundle alone is not an off-host copy. The provisional script has not been validated for safe retention or remote readback.
+
 OPS-GITREINS-002 — off-host verdict-history copy wired; export leg HELD by secrets gate (2026-12-07)
 
 WHERE HISTORY LANDS: per repo, .gitreins/history/<date>/<run>/ + auto-commit to the NON-BRANCH ref

@@ -1,3 +1,5 @@
+CORRECTION: The proposed reload command and textfile fallback availability have not been verified. The external write was blocked by an approval timeout; do not apply without operator review.
+
 OBS-GITREINS-4 — scrape job registration BLOCKED in this session; exact ready-to-apply change filed (2026-12-07)
 
 PROVEN this tick (all read-only or local steps):
