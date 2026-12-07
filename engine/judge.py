@@ -6,6 +6,7 @@ Now delegate to the Pipeline engine for configurable multi-stage evaluation.
 
 import copy
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Any, Callable, cast
@@ -306,6 +307,12 @@ class Judge:
         # block, never raised: a second pass must not fail the run it
         # accompanies.
         self._run_second_pass(result, skip_tier2=skip_tier2)
+        # GR-199: ONE independent second-opinion judgment when the primary
+        # outcome would gate a merge decision on a single judge's word (FAIL,
+        # or a tier1-only pass class). RECORDED EVIDENCE ONLY — the merge gate
+        # reads the primary verdict + pass_class exactly as before; the block
+        # never votes and engine.gate never reads it.
+        self._run_second_opinion(result, task)
         if packet_context is not None:
             self._attach_auger_evidence(result, packet_context)
         # TRBL-135 (AC2): the timeout path must not orphan what the run
@@ -630,6 +637,190 @@ class Judge:
             receipt["state_error"] = state_result.state_error
         review_data["review_state"] = receipt
         result.second_pass_review = review_data
+
+    # ── GR-199: second opinion on FAIL / tier1-only verdicts ────────────────
+    #
+    # A FAIL verdict or a tier1-only pass class currently comes from ONE judge
+    # call — single-judge homogeneity risk. When the primary outcome would gate
+    # a merge decision on weak evidence, the judge asks ONE more, independent
+    # LLM call and records the outcome on the result as a ``second_opinion``
+    # block. The block is RECORDED EVIDENCE ONLY: the merge gate
+    # (engine.gate) stays keyed on the primary verdict + pass_class exactly as
+    # before — the second opinion never votes, never flips an outcome, and no
+    # gate function reads it.
+
+    #: Env vars carrying an independent second-judge model (plus optional
+    #: endpoint/key overrides). When GITREINS_LLM_SECOND_MODEL is unset the
+    #: primary LLM config is simply called a second time.
+    SECOND_OPINION_MODEL_ENV = "GITREINS_LLM_SECOND_MODEL"
+    SECOND_OPINION_BASE_URL_ENV = "GITREINS_LLM_SECOND_BASE_URL"
+    SECOND_OPINION_API_KEY_ENV = "GITREINS_LLM_SECOND_API_KEY"
+
+    #: Reply summary cap in the recorded block (the rationale, not the whole
+    #: reply).
+    SECOND_OPINION_SUMMARY_CHARS = 400
+
+    _SECOND_OPINION_RE = re.compile(r"verdict\s*[:\-]\s*(pass|fail)\b", re.IGNORECASE)
+    _SECOND_OPINION_FALLBACK_RE = re.compile(r"\b(PASS|FAIL)\b")
+
+    @staticmethod
+    def _parse_second_opinion_reply(text: str) -> tuple[str, str] | None:
+        """``(verdict, summary)`` from the second judge's reply, or None.
+
+        The explicit ``verdict: PASS|FAIL`` line wins; a bare whole-word
+        PASS/FAIL token in the text is the fallback. Nothing parseable means
+        the caller records an error — prose is never promoted to a verdict.
+        """
+        match = Judge._SECOND_OPINION_RE.search(text)
+        if match is not None:
+            word = match.group(1).lower()
+        else:
+            fallback = Judge._SECOND_OPINION_FALLBACK_RE.search(text)
+            if fallback is None:
+                return None
+            word = fallback.group(1).lower()
+        summary = " ".join(str(text).split())[: Judge.SECOND_OPINION_SUMMARY_CHARS]
+        return word, summary
+
+    @staticmethod
+    def _second_opinion_prompt(result: "JudgeResult", task: Task | None) -> list[dict[str, str]]:
+        """The independent second-judge prompt over the run's recorded evidence.
+
+        Deliberately omits the primary verdict's aggregate word
+        (COMPLETE/INCOMPLETE) so the reply is not anchored on it; the primary
+        run's human summary rides as context the second judge is told not to
+        lean on. The second judge has no tools — it adjudicates the evidence
+        the run recorded, which is exactly what the block records.
+        """
+        criteria = [str(c) for c in (getattr(task, "criteria", None) or []) if str(c).strip()]
+        lines = [
+            "You are an independent second-opinion judge reviewing a completed "
+            "coding task. Judge ONLY the evidence provided below; do not assume "
+            "the primary judge was right, and do not anchor on any summary of "
+            "its conclusion.",
+            "",
+            f"Task: {getattr(task, 'title', '')}",
+        ]
+        if criteria:
+            lines.append("Task criteria:")
+            lines.extend(f"  - {criterion}" for criterion in criteria)
+        tier1 = result.tier1
+        if tier1 is not None:
+            lines.append("")
+            lines.append("Tier 1 guard-lane outcomes (mechanical checks):")
+            for lane in getattr(tier1, "results", None) or []:
+                lines.append(
+                    f"  - {getattr(lane, 'name', '?')}: "
+                    f"{getattr(lane, 'status', '?')} "
+                    f"(exit {getattr(lane, 'exit_code', '?')})"
+                )
+        tier2 = result.tier2
+        if tier2 is not None and getattr(tier2, "items", None):
+            lines.append("")
+            lines.append("Per-criterion grades recorded against the diff:")
+            for item in tier2.items:
+                lines.append(
+                    f"  - criterion: {getattr(item, 'criterion', '')!s} — "
+                    f"status: {getattr(item, 'status', '')!s} — "
+                    f"detail: {getattr(item, 'detail', '')!s}"
+                )
+        summary = getattr(tier2, "summary", None) if tier2 is not None else None
+        if summary:
+            lines.append("")
+            lines.append(f"Primary run summary (context only — do not lean on it): {summary}")
+        lines.extend(
+            [
+                "",
+                "Independently adjudicate whether the task criteria are met by "
+                "this evidence. Reply with a short rationale (at most five "
+                "sentences), then a final line exactly:",
+                "verdict: PASS",
+                "or",
+                "verdict: FAIL",
+            ]
+        )
+        return [
+            {
+                "role": "system",
+                "content": "You are an independent judge. Be concise and decisive.",
+            },
+            {"role": "user", "content": "\n".join(lines)},
+        ]
+
+    def _run_second_opinion(self, result: "JudgeResult", task: Task | None = None) -> None:
+        """GR-199: ONE independent second-judge call on weak-evidence outcomes.
+
+        Triggered when the primary outcome FAILED or the pass class is
+        tier1-only — the two classes that would gate a merge decision on a
+        single judge's word. The block is recorded evidence only: it never
+        feeds ``engine.gate``, so the merge outcome is byte-identical with and
+        without it. Nothing here raises — a failed second call is recorded as
+        an error on the block, never thrown away from the run's result.
+        """
+        from engine.gate import PASS_CLASS_TIER1_ONLY, pass_class
+
+        triggered = (not result.passed) or (pass_class(result) == PASS_CLASS_TIER1_ONLY)
+        if not triggered:
+            return
+        if self.llm is None:
+            result.second_opinion = {
+                "ran": False,
+                "summary": "second opinion not requested: no LLM client configured",
+            }
+            return
+        self._report("second-opinion judgment")
+        try:
+            block = self._second_opinion_block(result, task)
+        except Exception as exc:  # noqa: BLE001 - the opinion is evidence, never a crash
+            logger.exception("Second-opinion judgment failed unexpectedly")
+            block = {"ran": True, "error": f"second-opinion call failed: {exc}"}
+        result.second_opinion = block
+
+    def _second_opinion_block(self, result: "JudgeResult", task: Task | None) -> dict[str, Any]:
+        """Make the independent call and shape its recorded block."""
+        model_env = os.getenv(self.SECOND_OPINION_MODEL_ENV, "").strip()
+        base_env = os.getenv(self.SECOND_OPINION_BASE_URL_ENV, "").strip()
+        key_env = os.getenv(self.SECOND_OPINION_API_KEY_ENV, "").strip()
+        if model_env or base_env or key_env:
+            try:
+                second_llm = LLMClient(
+                    base_url=base_env or getattr(self.llm, "base_url", None),
+                    api_key=key_env or getattr(self.llm, "api_key", None),
+                    model=model_env or getattr(self.llm, "model", None),
+                    provider=getattr(self.llm, "provider", None),
+                )
+            except Exception as exc:  # noqa: BLE001 - degrade, never raise
+                logger.exception("Second-opinion client build failed")
+                return {"ran": True, "error": f"second-opinion client build failed: {exc}"}
+        else:
+            # Same config, re-called: the independent call rides the judge's
+            # own client — a fresh LLM request, not a new client build, so the
+            # credential plumbing stays exactly the primary run's.
+            second_llm = self.llm
+        try:
+            response = second_llm.chat(
+                self._second_opinion_prompt(result, task),
+                max_tokens=2048,
+            )
+        except Exception as exc:  # noqa: BLE001 - degrade, never raise
+            logger.exception("Second-opinion judge call failed")
+            return {"ran": True, "error": f"second-opinion judge call failed: {exc}"}
+        parsed = self._parse_second_opinion_reply(str(getattr(response, "content", "") or ""))
+        if parsed is None:
+            reply = str(getattr(response, "content", "") or "")[: self.SECOND_OPINION_SUMMARY_CHARS]
+            return {
+                "ran": True,
+                "error": (
+                    f"second-opinion reply carried no parseable verdict (PASS/FAIL): {reply!r}"
+                ),
+            }
+        verdict, summary = parsed
+        return {
+            "ran": True,
+            "verdict": verdict,
+            "summary": summary,
+            "model": getattr(second_llm, "model", None),
+        }
 
     def _prepare_auger_task(
         self, task: Task
@@ -1323,6 +1514,12 @@ class JudgeResult:
         # None unless the judge ran with ``review.second_pass: true`` —
         # absent from every persisted shape otherwise.
         self.second_pass_review: dict[str, Any] | None = None
+        # GR-199: the second-opinion block — {ran, verdict?, summary, model}
+        # or {ran, error} — recorded by ONE independent judge call when the
+        # primary outcome FAILED or is tier1-only. None when the primary
+        # outcome was a clean judged pass (no second call is made), so every
+        # historical result shape is preserved.
+        self.second_opinion: dict[str, Any] | None = None
         # GR-211: shared authoritative observation for state and persistence.
         self.working_tree_fingerprint: str | None = None
         # TRBL-135 (AC2): what the timeout teardown did to the detached
@@ -1659,6 +1856,14 @@ def judge_result_to_dict(task_id: str, workdir: str, result: Any) -> dict[str, A
     review = getattr(result, "second_pass_review", None)
     if isinstance(review, dict) and review:
         d["review"] = review
+    # GR-199: the independent second-opinion block rides the machine-readable
+    # status additively — present ONLY when a second judgment was made (FAIL
+    # or tier1-only primary outcomes). It is recorded evidence for the human
+    # reviewer: the merge gate reads the primary verdict + pass_class and
+    # never consults this block.
+    second_opinion = getattr(result, "second_opinion", None)
+    if isinstance(second_opinion, dict) and second_opinion:
+        d["second_opinion"] = dict(second_opinion)
     # GR-216: advisory-only risk rows reach the status dict additively. They
     # are derived after pass/pass_class and never participate in either.
     from engine.risk_rows import risk_rows_for_result

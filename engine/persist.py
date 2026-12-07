@@ -1473,6 +1473,16 @@ def build_verdict_data(workdir: str, task: Task, result: JudgeResult) -> dict[An
     if isinstance(review, dict) and review:
         verdict_data["review"] = review
 
+    # GR-199: the second-opinion block rides the persisted verdict additively
+    # — present only when the judge made the independent second call (FAIL or
+    # tier1-only primary outcomes). RECORDED EVIDENCE ONLY: the merge gate
+    # (engine.gate) keys on the primary verdict + pass_class and NEVER reads
+    # this block, so a record with a dissenting second opinion gates exactly
+    # as a record without one.
+    second_opinion = getattr(result, "second_opinion", None)
+    if isinstance(second_opinion, dict) and second_opinion:
+        verdict_data["second_opinion"] = dict(second_opinion)
+
     # INT-CI-098: the tier-1 lanes (which ran, pass/skip, exit code, wall
     # seconds) persist under a ``tier1`` key so a verdict can answer "which
     # guard lanes ran and how long did go_tests take" without the run log —
