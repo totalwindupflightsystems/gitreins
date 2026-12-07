@@ -220,11 +220,15 @@ class TestPanelMemberAllowlists:
         from engine.task_manager import Task
 
         self._config(tmp_workdir, ["criteria", "security"])
-        seen_plain: dict[str, int] = {}
+        # INT-FLAKE-14: hold the evaluator OBJECTS, not id() addresses. A dead
+        # object's address is reused by CPython, so id() from the first panel
+        # can equal id() of a later, unrelated instance under load; keeping
+        # strong references makes `is not` an identity-stable comparison.
+        seen_plain: dict[str, AgenticEvaluator] = {}
 
         def evaluate_plain(evaluator, scoped):
             role = scoped["_overlay_instructions"][-1].split()[2].rstrip(".")
-            seen_plain[role] = id(evaluator)
+            seen_plain[role] = evaluator
             return Verdict("COMPLETE", [VerdictItem(scoped["criteria"][0], "PASS", "ok")])
 
         with patch.object(AgenticEvaluator, "evaluate", evaluate_plain):
@@ -235,11 +239,11 @@ class TestPanelMemberAllowlists:
             ["criteria", "security"],
             subagents={"criteria": {"tools": ["read_file"]}},
         )
-        seen_cfg: dict[str, int] = {}
+        seen_cfg: dict[str, AgenticEvaluator] = {}
 
         def evaluate_cfg(evaluator, scoped):
             role = scoped["_overlay_instructions"][-1].split()[2].rstrip(".")
-            seen_cfg[role] = id(evaluator)
+            seen_cfg[role] = evaluator
             return Verdict("COMPLETE", [VerdictItem(scoped["criteria"][0], "PASS", "ok")])
 
         with patch.object(AgenticEvaluator, "evaluate", evaluate_cfg):
@@ -247,11 +251,14 @@ class TestPanelMemberAllowlists:
 
         # Historical run sanity: the criteria member is the prebuilt Judge
         # evaluator, distinct from the factory-built security member.
-        assert seen_plain["criteria"] != seen_plain["security"]
+        assert seen_plain["criteria"] is not seen_plain["security"]
+        assert seen_plain["criteria"]._tool_allowlist is None
         # With a criteria allowlist the criteria member is a DIFFERENT,
         # factory-built instance — the allowlist could not have reached the
-        # prebuilt evaluator any other way.
-        assert seen_cfg["criteria"] != seen_plain["criteria"]
+        # prebuilt evaluator any other way. Field equality (INT-FLAKE-14) is
+        # identity-stable where a reused id() address is not.
+        assert seen_cfg["criteria"] is not seen_plain["criteria"]
+        assert seen_cfg["criteria"]._tool_allowlist == frozenset({"read_file"})
 
 
 class TestSubagentConfigFailClosed:
