@@ -210,6 +210,11 @@ class Judge:
             scan_root=self.scan_root,
         )
         self.eval_cap = eval_cap
+        # GR-173: the change-impact block built once per run (None before
+        # evaluate_task builds it; STALE/EMPTY blocks hold, they are just
+        # never rendered into the prompt).
+        self._impact_block: Any = None
+        self._impact_overlay: str | None = None
         # DF-034: optional phase callback — the closeout CLI passes one so each
         # pipeline phase (guard, evaluator, second pass) prints a progress line
         # instead of the whole tier-2 wall running silent. None (every existing
@@ -248,6 +253,23 @@ class Judge:
             task = copy.copy(task)
             setattr(task, "_review_policy", policy)
         self._pass_on_error = self._read_pass_on_error()
+        # GR-173: build the change-impact block ONCE per run, before the
+        # pipeline runs, so the tier-2 prompt construction can carry it with
+        # the diff. The module's own contract does the staleness work: a
+        # graph that does not match HEAD renders None and is omitted — never
+        # silently used (STALE, labelled on the block the run records). A
+        # broken reader must never fail the judge run.
+        try:
+            from engine.repo_context import build_change_impact_block, impact_overlay_instruction
+
+            self._impact_block = build_change_impact_block(self.workdir)
+            self._impact_overlay = impact_overlay_instruction(self._impact_block)
+        except Exception:  # noqa: BLE001 - the impact block is a signal, never a gate for build errors
+            logger.debug("change-impact block build failed", exc_info=True)
+            self._impact_block = None
+            self._impact_overlay = None
+        if self._impact_overlay is not None:
+            setattr(task, "_impact_overlay", self._impact_overlay)
 
         if config.get("pipeline", {}).get("stages"):
             result = self._run_pipeline(task, config, skip_tier2=skip_tier2)
@@ -265,6 +287,10 @@ class Judge:
         # fails the gate. No block (or no criteria) is a no-op, so every repo
         # without one behaves exactly as before.
         self._apply_verdict_contract(task, result)
+        # GR-173: the verdict/prompt citation contract. A text claiming an
+        # out-of-diff consequence without the (fresh) change-impact block
+        # behind it is refused — fail-closed, so it is never a pass.
+        self._enforce_impact_citation(result)
         # GR-175: stamp the review scope the run judged under — the file
         # scope from the SAME config the evaluator reads (the fallback paths
         # above and the review-contract denial return before this point carry
@@ -352,6 +378,90 @@ class Judge:
         result.verdict_contract = decision.to_dict()
         if not decision.passed:
             result.passed = False
+
+    # ── GR-173: the impact-citation guard over the run's verdict text ────
+
+    @staticmethod
+    def _pipeline_verdict_shapes(result: "JudgeResult") -> list[dict[str, Any]]:
+        """The step-data dicts that carry a verdict on the pipeline path.
+
+        The legacy path rebuilds nothing (``result.tier2`` IS the verdict
+        object); the pipeline path leaves the verdict buried in
+        ``stages.<id>.steps[].data`` (the shape ``_find_pipeline_verdict``
+        reconstructs from). The guard needs to see BOTH shapes to refuse an
+        unbacked claim on either path.
+        """
+        shapes: list[dict[str, Any]] = []
+        pipeline_result = result.pipeline_result
+        if not isinstance(pipeline_result, dict):
+            return shapes
+        for stage in (pipeline_result.get("stages") or {}).values():
+            if not isinstance(stage, dict):
+                continue
+            for step in stage.get("steps") or []:
+                data = (step.get("data") or {}) if isinstance(step, dict) else {}
+                if data.get("verdict"):
+                    shapes.append(data)
+        return shapes
+
+    def _enforce_impact_citation(self, result: "JudgeResult") -> None:
+        """Refuse out-of-diff claims the impact block does not back (GR-173).
+
+        The tier-2 prompt carries the change-impact block alongside the diff
+        (when the graph matches HEAD). A verdict text that claims a
+        consequence OUTSIDE the diff must cite that block; a claim with no
+        block, an EMPTY block, or a STALE graph behind it gains a
+        ``impact citation`` NOT_VERIFIABLE record and fails the run —
+        fail-closed, never a silent pass. Legacy-path verdicts are appended
+        to directly; pipeline-path verdicts are appended into the step data
+        the persister serializes (the same shape ``_find_pipeline_verdict``
+        reads back).
+        """
+        from engine.repo_context import (
+            IMPACT_CITATION_ENTRYNAME,
+            impact_claim_refusal,
+            impact_claim_text,
+        )
+
+        refusal: str | None = None
+        verdict_obj: Verdict | None = None
+        for verdict in (result.tier2, result.verdict):
+            if verdict is None or verdict is verdict_obj:
+                continue
+            refusal = impact_claim_refusal(impact_claim_text(verdict), self._impact_block)
+            if refusal:
+                verdict_obj = verdict
+                break
+        data: dict[str, Any] | None = None
+        if refusal is None:
+            for shape in self._pipeline_verdict_shapes(result):
+                text = "\n".join(
+                    [str(shape.get("summary") or "")]
+                    + [
+                        str(item.get("detail") or "")
+                        for item in shape.get("items") or []
+                        if isinstance(item, dict)
+                    ],
+                )
+                refusal = impact_claim_refusal(text, self._impact_block)
+                if refusal:
+                    data = shape
+                    break
+        if refusal is None:
+            return
+        logger.warning("GR-173 impact citation refused: %s", refusal)
+        if verdict_obj is not None:
+            verdict_obj.items.append(
+                VerdictItem(IMPACT_CITATION_ENTRYNAME, "NOT_VERIFIABLE", refusal)
+            )
+        elif data is not None:
+            refusal_item = {
+                "criterion": IMPACT_CITATION_ENTRYNAME,
+                "status": "NOT_VERIFIABLE",
+                "detail": refusal,
+            }
+            data["items"] = list(data.get("items") or []) + [refusal_item]
+        result.passed = False
 
     @staticmethod
     def _review_policy_failure(task: Task, policy: Any) -> "JudgeResult":
@@ -645,6 +755,16 @@ class Judge:
         policy = getattr(task, "_review_policy", None)
         if policy is not None and policy.overlay_instructions:
             task_dict["_overlay_instructions"] = policy.overlay_instructions
+        # GR-173: the change-impact overlay rides the same channel — appended
+        # AFTER the policy overlays so the block sits at the prompt tail, next
+        # to the diff context it governs.
+        impact_overlay = getattr(task, "_impact_overlay", None)
+        if isinstance(impact_overlay, str) and impact_overlay:
+            existing_raw = task_dict.get("_overlay_instructions")
+            existing: tuple[str, ...] = (
+                tuple(existing_raw) if isinstance(existing_raw, (list, tuple)) else ()
+            )
+            task_dict["_overlay_instructions"] = existing + (impact_overlay,)
         return task_dict
 
     def _run_quality_snapshot(self) -> dict[str, Any] | None:
