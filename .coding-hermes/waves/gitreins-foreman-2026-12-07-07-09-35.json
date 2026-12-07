@@ -1,0 +1,42 @@
+{
+  "tick": "gitreins-foreman-2026-12-07-07-09-35",
+  "wave_budget": 12,
+  "dispatch_mode": "serial-single-worker",
+  "selection_reason": "12 pending rows are technically ready, but only GR-207 is an in-scope independent implementation row for the gitreins foreman lane; the other ready rows are monitoring/QA/releng/ops satellites or owner-gated infrastructure. PERF-3-R2-R2 is evidence-complete and held for a separate owner/releng closeout. Serial wave floor 1 satisfies the owner wave mandate.",
+  "plan_review": {
+    "ruling": "RUN IT",
+    "reviewer": "fresh COS subagent sa-0-36fe697c (deleg_37f4a7e3)",
+    "timestamp_utc": "2026-12-07T07:36Z"
+  },
+  "workers": [
+    {
+      "row": "GR-207",
+      "worktree": "/home/kara/worktrees/gitreins-GR-207",
+      "branch": "wt/GR-207",
+      "base_sha": "8fb14f475bc97a0e3c988a39a1f6a53909ea3e5c",
+      "model": "morph-kimik31",
+      "provider": "morph",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-07-07-09-35/GR-207-worker-brief.md",
+      "commit_message": "/home/kara/.hermes/cache/scratch/gitreins-foreman-2026-12-07-07-09-35/GR-207-commitmsg.txt",
+      "lifecycle": "GR-207 created+started in canonical control root before implementation",
+      "dispatch_state": "arming"
+    }
+  ],
+  "canonical_residue_preserved": [
+    ".vfs/.dirty (6 bytes, generated runtime marker, mtime 2026-12-07 00:51:12 -0500, stale; no live writer)",
+    "ORIG_HEAD c7d9eee5d73ff7ba3fd5706bc6e3f7e392ee4eeb mtime 2026-12-07 00:28:33 -0500 (completed-merge residue; reflog shows ordinary commits after; left untouched)"
+  ],
+  "no_dispatch_rows": [
+    {"id": "INT-STATE-DB-001", "reason": "P1 owner-gated shared state.db cleanup execution"},
+    {"id": "INT-GATEWAY-SECRET-SCOPE-1", "reason": "P1 owner-gated gateway restart from outside gateway process"},
+    {"id": "RELEASE-030", "reason": "P1 releng-owned exact-candidate verdict/dogfood gates"},
+    {"id": "RELEASE-031", "reason": "P2 verification-only host-state closeout awaits releng evidence binding; no code diff"},
+    {"id": "OPS-GITREINS-002", "reason": "P2 ops lane; off-host history copy owner decision required"},
+    {"id": "OBS-GITREINS-4", "reason": "monitoring lane owns fleet-monitor prometheus config"},
+    {"id": "QA-GITREINS-18", "reason": "AC3 belongs to the QA/bunker lane; AC1/AC2 already proven"},
+    {"id": "QA-GITREINS-19", "reason": "QA lane owns clean-machine host selection/battery"},
+    {"id": "QA-GITREINS-RELENG-1-R2", "reason": "verification-only closeout awaits owner ruling/evidence path"},
+    {"id": "SKIPPED-install-bunker-2026-10-09-las-03", "reason": "infra/bunker lane; leg rerun outside gitreins repo"},
+    {"id": "PERF-3-R2-R2", "reason": "evidence-complete measurement row; closure needs evidence-binding decision; no worker"}
+  ]
+}
