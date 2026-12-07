@@ -1596,3 +1596,4 @@
 {"id":1794171000000000435,"timestamp":"2026-12-07 11:20:18.512521","event_type":"task_completed","task_id":"QA-GITREINS-18","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"d79cb66c\"}","tick_number":null}
 {"id":1794171000000000436,"timestamp":"2026-12-07 11:23:30.360783","event_type":"task_created","task_id":"INT-FLAKE-14","actor":"foreman","detail":"{\"id\":\"INT-FLAKE-14\",\"status\":\"pending\"}","tick_number":null}
 {"id":1794171000000000437,"timestamp":"2026-12-07 11:42:04.954314","event_type":"task_completed","task_id":"QA-GITREINS-RELENG-1-R2","actor":"foreman","detail":"{\"status\":\"complete\",\"evidence_run_id\":\"6c1fe2d6\"}","tick_number":null}
+{"id":1794171000000000438,"timestamp":"2026-12-07 11:58:12.606192","event_type":"task_updated","task_id":"OBS-GITREINS-4","actor":"foreman","detail":"{\"status\":\"blocked\"}","tick_number":null}
