@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
+from engine import citation_verifier
 from engine import command_hygiene
 from engine.eval_cap import EvalCap, _fmt_tokens, eval_cap_from_config, parse_eval_cap
 from engine.llm import LLMClient, ToolCall
@@ -624,6 +625,14 @@ class Verdict:
     # change?" from the verdict instead of re-measuring the prompt. Absent
     # (None) where no prompt was built.
     context_stats: dict[str, Any] | None = None
+    # GR-208: deterministic citation verification diagnostics —
+    # {"checked": <n citations extracted>, "unverified": [{scope, citation,
+    # reason}, ...]} in verdict traversal order. None (absent, never empty)
+    # when nothing was checked — a citation-free verdict serializes exactly
+    # as before — so the additive block reads only on verdicts whose
+    # citations were actually checked. The per-item downgrades themselves
+    # ride the existing items/not_verifiable_reason serialization.
+    citation_check: dict[str, Any] | None = None
 
 
 # GR-195: the execution transcript persisted under ``stages.tier2.tool_calls``
@@ -1265,6 +1274,12 @@ class AgenticEvaluator:
         # diff_bytes, prompt_bytes. Read off the run's verdict (attached in
         # evaluate()) and persisted in verdict.json as ``context_stats``.
         self.context_stats: dict[str, Any] = {}
+        # GR-208: the graded change scope the citation pass verifies against —
+        # the changed-file set and diff text the prompt itself was built on
+        # (snapshot in _build_code_context). Empty between runs, so a run that
+        # graded no change checks no citations.
+        self._citation_scope_diff_text = ""
+        self._citation_scope_changed_files: frozenset[str] = frozenset()
         # GR-179: the run record — every tool call the evaluator actually
         # executed, as one JSON line {"tool", "arguments", "result"}. A
         # verdict's failure_modes[].detected_by may cite a test; the backing
@@ -1599,6 +1614,12 @@ class AgenticEvaluator:
         # will actually carry (before the 500-line render cap).
         self.context_stats["diff_bytes"] = len(diff_text)
 
+        # GR-208: snapshot the graded change scope — the same changed-file set
+        # and diff the prompt is built on — for the deterministic citation pass
+        # that runs at the verdict-acceptance point (AgenticEvaluator.evaluate).
+        self._citation_scope_diff_text = diff_text
+        self._citation_scope_changed_files = frozenset(changed_files)
+
         # GR-GAP-046: a judge run after a COMMITTED change has an empty
         # `git diff HEAD` — without a fallback the evaluator would see no
         # changed code and confabulate stale state ("config unchanged"
@@ -1609,6 +1630,12 @@ class AgenticEvaluator:
             commit_context = self._last_commit_context()
             if not commit_context:
                 return ""
+            # GR-208: the graded change is HEAD itself here (clean tree) and
+            # the working-tree diff is empty — the citation pass verifies
+            # against the last commit's own changed-file set, read through the
+            # same read-only git boundary _last_commit_context uses.
+            self._citation_scope_changed_files = frozenset(self._last_commit_changed_files())
+            self._citation_scope_diff_text = commit_context
 
         lines: list[str] = []
 
@@ -1751,6 +1778,31 @@ class AgenticEvaluator:
             return block
         except Exception:
             return ""
+
+    def _last_commit_changed_files(self) -> list[str]:
+        """The files HEAD changed: ``git show --name-only --format=`` (best-effort).
+
+        GR-208: when the tree is clean the graded change is HEAD itself and the
+        working-tree diff is empty — the citation pass still needs the change's
+        file set, read through the same read-only git boundary
+        :meth:`_last_commit_context` uses. Any failure (fresh repo, git outage)
+        returns an empty list and the citation pass simply checks nothing.
+        """
+        import subprocess
+
+        try:
+            result = subprocess.run(
+                ["git", "show", "--name-only", "--format=", "HEAD"],  # noqa: S607 - git resolved via PATH by design
+                capture_output=True,
+                text=True,
+                timeout=10,
+                cwd=self.workdir,
+            )
+            if result.returncode != 0:
+                return []
+            return [line.strip() for line in result.stdout.strip().splitlines() if line.strip()]
+        except Exception:
+            return []
 
     def _compute_allowed_files(self) -> set[str]:
         """Compute the set of files the evaluator is allowed to touch.
@@ -2089,6 +2141,14 @@ class AgenticEvaluator:
                         leftovers,
                         pgid,
                     )
+        # GR-208: deterministic citation verification runs here, at the one
+        # point every loop exit funnels through before the verdict is
+        # accepted — the model's file:line citations are grep-checked against
+        # the graded scope (snapshot in _build_code_context) and the
+        # post-change tree, and a citation that fails verification downgrades
+        # ONLY its item to NOT_VERIFIABLE (reuse of the GR-178 state). Zero
+        # LLM calls; never fails the verdict; citation-free runs are untouched.
+        verdict = self._run_citation_check(verdict)
         # TRBL-135 (AC1): attach the run's context provenance to whatever
         # verdict the loop returned — items, cap verdict or LLM failure — so
         # the persisted record answers "did the judge actually see the
@@ -2097,6 +2157,34 @@ class AgenticEvaluator:
         if self.context_stats:
             verdict.context_stats = dict(self.context_stats)
         return verdict
+
+    def _run_citation_check(self, verdict: Verdict) -> Verdict:
+        """GR-208: verify every file:line citation the verdict cites, zero-LLM.
+
+        Reads the graded change scope the prompt build left on the evaluator
+        (:meth:`_build_code_context` snapshot) and, in-process, the files under
+        the workdir — no LLM call, no network, no shell (SPEC-GR208 R2). A
+        citation that fails verification downgrades ONLY its item to
+        NOT_VERIFIABLE with reason ``citation_unverified`` (GR-178 state
+        reuse); the verdict, its summary and every verified or citation-free
+        item pass through byte-identically. Never raises — a failing check
+        leaves the verdict exactly as graded. Runs no-op when the run graded
+        no change (no scope snapshot).
+        """
+        diff_text = self._citation_scope_diff_text
+        changed_files = self._citation_scope_changed_files
+        if not diff_text and not changed_files:
+            return verdict
+        try:
+            return citation_verifier.verify_verdict_citations(
+                verdict,
+                scan_root=self.workdir,
+                diff_paths=changed_files,
+                diff_text=diff_text,
+            )
+        except Exception as e:  # pragma: no cover - defensive boundary (R15)
+            logger.warning("Citation check unavailable — verdict returned unchanged: %s", e)
+            return verdict
 
     def _evaluate_loop(self, task: dict[str, Any]) -> Verdict:
         """The agentic loop proper — evaluate() wraps this with the reap."""
@@ -2112,6 +2200,10 @@ class AgenticEvaluator:
         self._commands_run.clear()
         self._searches_done.clear()
         self.context_stats = {}
+        # GR-208: stale scope from a previous run must never verify this run's
+        # citations against a change that is no longer under review.
+        self._citation_scope_diff_text = ""
+        self._citation_scope_changed_files = frozenset()
         self._total_context_bytes = 0
 
         # Custom system-prompt override from a pipeline prompt_template, if
