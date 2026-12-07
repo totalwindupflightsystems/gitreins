@@ -1,0 +1,32 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-07-00-39-12",
+  "composed_at": "2026-12-07T05:44:00Z",
+  "base_sha": "7bbb0c44e489946dc1b29592615dd456cb19554a",
+  "base_ref": "github/main",
+  "wave_budget": 12,
+  "workers_dispatched": 2,
+  "independence_analysis": "GR-173 (judge prompt change-impact block; tests/test_judge_repo_read.py) and GR-208 (mechanical citation verification; new verifier module + own test file) have no depends_on edges between them and touch disjoint seams of engine/judge.py (input prompt construction vs output citation post-processing). Both workers must sync README/CONTRIBUTING test counts in their own worktrees; foreman re-syncs the merged count at wave end. PERF-3-R2-R2 excluded: timing measurement contaminated by wave load. GR-182 excluded: implementation already on main, close awaits owner ruling on inherited-baseline tier-1 red (deterministic, re-judge reproduces it).",
+  "workers": [
+    {
+      "task_id": "GR-173",
+      "title": "Wire repo graph context into the judge (change-impact block)",
+      "model": "morph-kimik31",
+      "provider": "morph",
+      "worktree": "/home/kara/worktrees/gitreins-GR-173",
+      "branch": "wt/GR-173",
+      "status": "dispatch-pending"
+    },
+    {
+      "task_id": "GR-208",
+      "title": "Mechanical citation verification: grep-verify citations before verdict acceptance",
+      "model": "morph-kimik31",
+      "provider": "morph",
+      "worktree": "/home/kara/worktrees/gitreins-GR-208",
+      "branch": "wt/GR-208",
+      "status": "dispatch-pending"
+    }
+  ],
+  "foreman_direct_track": [
+    "QA-GITREINS-RELENG-1-R2 ARM3 collect (battery agent 93f1b557 on bunker-drs-01, evidence /tmp/qa-releng1r2.jsonl); grade QA-GITREINS-18 AC2/AC3 if battery finished"
+  ]
+}
