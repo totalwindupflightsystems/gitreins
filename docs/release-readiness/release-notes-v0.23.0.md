@@ -4,41 +4,25 @@ v0.23.0 is the pending minor release since v0.22.0. The release census is bound 
 
 ## Known issues
 
-### DF-GITREINS-MCP-1 (P2) — MCP base-protocol ping is refused
+### Release evidence: no completed clean-machine QA battery at the cut SHA (QA-GITREINS-19)
 
-- **Symptom:** The MCP server refuses the base-protocol `ping` with `-32601` on every supported protocol revision, and the refusal is undocumented.
-- **Measured evidence:** Dogfood tick `gitreins-dogfood-2026-12-01-04-40-53` on fresh `git archive` HEAD `0c513d01`: a raw JSON-RPC client `ping` returned error `-32601`, `"Unknown method: ping"`; the official SDK client's `send_ping()` fails with `mcp.shared.exceptions.MCPError: Unknown method: ping`. Evidence is at `.coding-hermes/evidence/gitreins-dogfood-2026-12-01-04-40-53/`.
-- **Impact:** Clients cannot use the standard MCP ping successfully against the server, including the official SDK client, and the documented behavior does not disclose that limitation.
+- **Symptom:** The release QA gate (AC2 of the readiness row) is unmet — no verified safe clean host exists for the battery, so per-cell behavior at the exact cut is unverified.
+- **Measured:** Tick `gitreins-qa-2026-12-08-00-57-16` was refused pre-launch by the lifecycle guard before any cell ran, all 15 product cells UNVERIFIED; evidence at `.coding-hermes/evidence/gitreins-qa-2026-12-08-00-57-16/blocked.json`; intended target `5d277390`.
 
-### DF-GITREINS-MCP-2 (P2) — MCP paths ignore repository guard budgets
+### Verdict history has no verified off-host copy (OPS-GITREINS-002)
 
-- **Symptom:** MCP `judge.evaluate`, `task.complete`, and default-workdir paths commit-grade tier-1 with built-in guard defaults, ignoring the repository's `.gitreins/config.yaml` guards block; the boot WARN also misquotes the operator's values.
-- **Measured evidence:** Dogfood tick `gitreins-dogfood-2026-12-01-04-40-53` measured a boot WARN reporting `300/1200` on a repository configured with `1020/900`. The warning is user-visible at every MCP server boot; no tool call is needed to observe it.
-- **Impact:** MCP-initiated grading can run with budgets other than those configured for the repository, while the boot warning misreports the effective values to the operator.
+- **Symptom:** `refs/gitreins/history` exists only on this host; the gitlab-mirror push is refused by the mirror's own secret-detection rule (three blobs classified TEST-FIXTURE); owner decision (rule exemption, history rewrite, or alternate target) is pending.
+- **Measured:** Full-scan evidence at `.coding-hermes/evidence/ops-gitreins-002-secrets-scan-2026-12-06.md`, scan pin `0dd85a89`.
 
-### QA-GITREINS-18 (P2) — chaos-disconnect breaks loopback traffic
+### Exact-candidate verdict binding is ancestor-scoped
 
-- **Symptom:** The chaos-disconnect cut proxies loopback through a dead proxy at `127.0.0.1:9`, breaking local mock-lane tests during a cut that should remove only external network access.
-- **Measured evidence:** Dogfood tick `gitreins-dogfood-2026-12-01-03-03-09` fire 5, battery agent `051e918d` on `bunker-las-03`, tree `d8404673`: the chaos-disconnect cell failed with suite `rc=2`, `1 failed / 3763 passed / 38 skipped in 100.85s`. The failing test is `tests/test_task_complete_progress.py::TestTaskCompleteProgress::test_complete_prints_job_id_and_phase_lines_before_verdict`.
-- **Impact:** The disconnect scenario is broader than its stated external-network scope and can produce suite failures in local mock-lane tests that do not depend on external access.
+- **Symptom:** The tier-2 verdicts gating the cut grade zero-delta descendant `2e880a8a` rather than the cut SHA itself (product-identical, disclosed).
+- **Measured:** Runs `1ce1a8f6` (GR-AUGER-220) and `8ac0299d` (INT-FLAKE-14) in `refs/gitreins/history`, both passed=true at `2e880a8a`.
 
-### GR-195-FU — judge transcripts are lost on failure and cap paths
+### Ops-plane pending rows are host infrastructure, not product code
 
-- **Symptom:** Judge transcripts do not reliably survive failure and cap paths: a judge run that raises inside `evaluator.evaluate()` or hits the eval cap leaves `_last_tool_transcript` as `None`, so the persisted verdict carries no `tool_calls` even though commands ran.
-- **Measured evidence:** The failure-path reproduction also shows that a `run_command` result carrying an `error` but no `exit_code` yields a transcript entry without `exit_code`; transcript persistence currently depends on a clean `evaluate()` path rather than preserving the commands that ran.
-- **Impact:** Persisted verdicts can omit the tool-call evidence needed to reconstruct a failed or capped judge run, and error results can lack their exit status even in the entries that are retained.
-
-### DF-GITREINS-RES-2 — excluded question-named paths silently resolve as UNRESOLVED
-
-- **Symptom:** A question naming an **existing** repository file inside `.gitreins/` returns `UNRESOLVED` with a manifest citing an unrelated lexically matching file, while the verdict object carries no field disclosing the exclusion.
-- **Measured evidence:** Dogfood tick `gitreins-dogfood-2026-11-30-22-01-19` fire 5 measured the behavior. The mechanism is `engine/resolution.py:497`, where `_EXCLUDED_DIR_PARTS` includes `.gitreins`, and `is_excluded_path` at `engine/resolution.py:502`, which hard-drops the path before Hilo trace and assembly.
-- **Impact:** An explicitly named, existing file can disappear from resolution without an exclusion disclosure, leaving the caller with an `UNRESOLVED` verdict as the visible outcome and an unrelated file in the manifest instead of a clear explanation.
-
-### DF-GITREINS-RES-3 (P3) — persisted resolution records omit preflight demotion
-
-- **Symptom:** The persisted resolution record and `gitreins report` drop the preflight dispatch demotion: on a floor demotion, the audit record retains only the resolver band, and the policy decision (`dispatch-with-note`) appears nowhere in the store.
-- **Measured evidence:** Dogfood tick `gitreins-dogfood-2026-12-01-03-03-09` fire 5 measured the record and report reading `RESOLVED 0.87`. In that run, `gitreins preflight --surface cli` returned band `REVIEW`, decision `dispatch-with-note`, and demotion reason `evidence_quality below MIN_RESOLVED_EVIDENCE_QUALITY`.
-- **Impact:** The persisted audit trail shows the resolver's band but omits the policy decision that actually governed dispatch, so the stored record and report cannot explain why the demoted run proceeded with a note.
+- **Symptom:** Two fleet-gateway caveats affect this project's operating environment, not shipped gitreins behavior.
+- **Measured:** INT-STATE-DB-001 (state.db writer-mutex wedge; per-table census committed at `.coding-hermes/evidence/state-db-20261202/`) and INT-GATEWAY-SECRET-SCOPE-1 (gateway restart required from a shell outside the gateway process).
 
 ## What's in v0.23.0
 
@@ -57,3 +41,10 @@ v0.23.0 is the pending minor release since v0.22.0. The release census is bound 
 - **More reliable guard and verdict behavior:** Whole-tree gitleaks scans now run from the resolved repository root so path allowlists match correctly (GR-245), and superseding a verdict creates a successor without modifying historical verdict bytes (GR-202).
 - **Less misleading analysis and shell probing:** Static analysis no longer claims a clean result for a tool that did not run, skips zero-match diffs, and identifies missing sibling tools (DF-028, GR-MYPY-001); judge wait probes no longer match their own command lines (DF-031).
 - **Smaller correctness and flake repairs:** This release validates explicit `command_timeout` consistently (GR-243), accepts `-m`/`--message` as a commit-message alias (DF-033), makes guard-timeout output identify `hook_timeout` (SCHED-GAP-17082), clarifies guard help and index-scoped mode (README-013), and hardens heartbeat and semgrep retry behavior against flakes (INT-FLAKE-10, INT-FLAKE-11).
+- **Resolved late-breaking findings:**
+  - DF-GITREINS-MCP-1 — MCP base-protocol ping handling was resolved in this release (fix `3f589b19`).
+  - DF-GITREINS-MCP-2 — Repository guard budgets are now honored by MCP paths (fix `4092b919`).
+  - QA-GITREINS-18 — The chaos-disconnect loopback-traffic finding was closed in this release (closure `e6aad10a`).
+  - DF-GITREINS-RES-2 — Excluded question-named paths no longer silently resolve as UNRESOLVED (fix `bad680d5`).
+  - DF-GITREINS-RES-3 — Persisted resolution records now retain preflight demotion information (fix `ed38a52e`).
+  - GR-195-FU — Judge transcripts are now retained on failure and cap paths (fix `2e7070ab`).
