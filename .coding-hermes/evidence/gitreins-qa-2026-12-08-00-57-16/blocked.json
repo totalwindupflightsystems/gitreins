@@ -1,0 +1,63 @@
+{
+  "tick": "gitreins-qa-2026-12-08-00-57-16",
+  "lane": "gitreins-qa",
+  "project": "gitreins",
+  "verdict": "FAILED",
+  "mode": "preflight-blocked",
+  "battery": "not-run",
+  "requested_target": "/home/kara/gitreins",
+  "resolved_target": null,
+  "intended_sha": "5d27739028dd4b1bd1cfff6aa03b023670e868de",
+  "intended_tree": "97e20a30e5f13edbc316dc12b25adcc42b964800",
+  "intended_archive_sha256": "52908493038164f1fbff194560ae4a5b501a869dc62caf1bbc66ea99284e658a",
+  "remote": "github",
+  "remote_branch": "main",
+  "remote_sha": "5d27739028dd4b1bd1cfff6aa03b023670e868de",
+  "launch": {
+    "attempted": false,
+    "agent": null,
+    "server": null,
+    "evidence_jsonl": null,
+    "completion_marker": null,
+    "refused_command": "bash /home/kara/.hermes/scripts/bunker-qa.sh resolve /home/kara/gitreins",
+    "refusal": "Blocked: the lifecycle guard could not scan this command or referenced script: the scan budget was exhausted (remote reads at depth 1). Nothing in the command is known to contain a gateway lifecycle command, but a script the command executes must be scannable (a regular text file under 1 MiB) before it can run inside the gateway process.",
+    "refusal_count": 2,
+    "runner_stat": {
+      "type": "regular file",
+      "bytes": 464766,
+      "mode": "775"
+    }
+  },
+  "census": {
+    "bunker-las-03": "No agents found.",
+    "dedi-2": "No agents found.",
+    "bunker-mvp": "2 running agents: cf-node, ci-e2e-01",
+    "note": "Resolve was refused before launch, so no server was selected and no host capacity was consumed."
+  },
+  "product_cells": {
+    "toolchain-bootstrap": "UNVERIFIED",
+    "fresh-install": "UNVERIFIED",
+    "lint": "UNVERIFIED",
+    "tests": "UNVERIFIED",
+    "docker_build": "UNVERIFIED",
+    "compose_config": "UNVERIFIED",
+    "ci-pass": "UNVERIFIED",
+    "upgrade": "UNVERIFIED",
+    "docker-deploy": "UNVERIFIED",
+    "ui-probe": "UNVERIFIED",
+    "chaos-disconnect": "UNVERIFIED",
+    "chaos-shutdown": "UNVERIFIED",
+    "chaos-corruption": "UNVERIFIED",
+    "chaos-resource": "UNVERIFIED",
+    "chaos-errorpath": "UNVERIFIED"
+  },
+  "teardown": "N/A; no agent was created",
+  "existing_owner": "QA-GITREINS-19",
+  "product_finding": false,
+  "notes": [
+    "Both QA ledger stores and exact-tick artifact searches were empty before preflight.",
+    "The canonical checkout was level with github/main; only pre-existing untracked .vfs/ was present.",
+    "The lifecycle guard refused resolve before execution. Launch and collect were withheld without a bypass.",
+    "No product cell ran and no product defect is asserted."
+  ]
+}

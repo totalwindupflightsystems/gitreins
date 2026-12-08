@@ -1,0 +1,20 @@
+{
+  "tick": "gitreins-qa-2026-12-08-00-57-16",
+  "lane": "gitreins-qa",
+  "project": "gitreins",
+  "verdict": "FAILED",
+  "mode": "preflight-blocked",
+  "battery": "not-run",
+  "agent": null,
+  "server": null,
+  "tested_sha": null,
+  "intended_sha": "5d27739028dd4b1bd1cfff6aa03b023670e868de",
+  "evidence": ".coding-hermes/evidence/gitreins-qa-2026-12-08-00-57-16/blocked.json",
+  "evidence_sha256": "70cfb3725804241f5813e13859f55080e88eeede822d1787f9b0074baa50619e",
+  "existing_owner": "QA-GITREINS-19",
+  "new_rows": 0,
+  "product_cells": "all 15 UNVERIFIED",
+  "reason": "bunker-qa.sh resolve was refused twice before execution by the lifecycle guard (scan budget exhausted at remote reads depth 1); launch and collect were withheld without a bypass",
+  "teardown": "N/A; no agent created",
+  "reproduction": "bash /home/kara/.hermes/scripts/bunker-qa.sh resolve /home/kara/gitreins"
+}
