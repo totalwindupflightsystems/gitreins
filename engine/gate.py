@@ -81,6 +81,13 @@ _PREFIX_MIN_CHARS = 10
 #: cannot sum up to an unbounded paraphrase allowance.
 _IMPLICIT_GAP_MAX_CHARS = 64
 
+#: RELEASE-032 rework: memo-entry budget for the explicit-stack matcher.  The
+#: match state graph is a finite DAG, but adversarial inputs can make it visit
+#: a very large number of states; past this many, the helper reports a clean
+#: no-match instead of burning unbounded time or memory.  Ordinary echoes
+#: (contiguous with small gaps) stay orders of magnitude below it.
+_IMPLICIT_GAP_STATE_BUDGET = 200_000
+
 #: DF-CRIER-529: the summary marker the evaluator writes when the LLM provider
 #: itself could not serve the run (429/503 after retries, transport outage,
 #: refused credential). Canonical definition lives here so the gate can key on
@@ -425,29 +432,74 @@ def _implicit_gap_span(
         return None
     memo: dict[tuple[int, int, int], int | None] = {}
 
-    def go(i: int, j: int, left: int) -> int | None:
-        # When the next characters agree, consuming the match is never worse
-        # than skipping a criterion character (skipping only burns gap
-        # budget), so the gap branch is explored only on a literal mismatch.
-        # That keeps agreeing prefixes linear and bounds the search to the
-        # places an elision can actually hide.
-        key = (i, j, left)
-        if key in memo:
-            return memo[key]
-        result: int | None = None
-        if i == m:
-            result = j
-        elif j < n and part[i] == wanted[j]:
-            result = go(i + 1, j + 1, left)
-        else:
-            for skip in range(1, left + 1):
-                if j + skip > n:
+    # The recurrence below was originally a nested recursive function, one
+    # frame per criterion character matched — which blew Python's call stack
+    # (RecursionError) on echoes longer than ~1000 normalized characters
+    # (RELEASE-032 rework, judge run e9ee3b7e).  It is now evaluated with an
+    # explicit stack: same memo, same exploration order, same results, no
+    # depth limit, plus a memo-entry budget so a pathological input degrades
+    # to a clean no-match instead of exhausting time or memory.
+    #
+    # When the next characters agree, consuming the match is never worse than
+    # skipping a criterion character (skipping only burns gap budget), so the
+    # gap branch is explored only on a literal mismatch.  That keeps agreeing
+    # prefixes linear and bounds the search to the places an elision can
+    # actually hide.
+
+    #: Stack frames.  ``("call", i, j, left)`` evaluates a fresh state;
+    #: ``("await_match", i, j, left)`` copies the already-computed child value
+    #: into the parent state; ``("await_skip", i, j, left, s)`` resumes the
+    #: skip loop of the parent state at skip distance *s*.  A child is pushed
+    #: after the frame that awaits it, so depth-first order is preserved.
+    stack: list[tuple] = []
+
+    def resolve(root_i: int, root_j: int) -> int | None:
+        stack.clear()
+        stack.append(("call", root_i, root_j, _IMPLICIT_GAP_MAX_CHARS))
+        while stack:
+            if len(memo) > _IMPLICIT_GAP_STATE_BUDGET:
+                # Pathological blow-up: report "no bounded match" cleanly.
+                return None
+            frame = stack.pop()
+            kind, i, j, left = frame[0], frame[1], frame[2], frame[3]
+            key = (i, j, left)
+            if kind == "await_match":
+                # The child (i+1, j+1, left) is always memoized by the time
+                # this frame resurfaces: it was pushed beneath this frame and
+                # the state graph is acyclic.
+                memo[key] = memo[(i + 1, j + 1, left)]
+                continue
+            if kind == "call":
+                if key in memo:
+                    continue
+                if i == m:
+                    memo[key] = j
+                    continue
+                if j < n and part[i] == wanted[j]:
+                    stack.append(("await_match", i, j, left))
+                    stack.append(("call", i + 1, j + 1, left))
+                else:
+                    stack.append(("await_skip", i, j, left, 1))
+                continue
+            # await_skip: try skip distances s = s0 .. left, first success
+            # wins; a failed child just means "try the next distance".
+            s = frame[4]
+            matched_end: int | None = None
+            while s <= left and j + s <= n:
+                child = (i, j + s, left - s)
+                if child not in memo:
+                    stack.append(("await_skip", i, j, left, s))
+                    stack.append(("call", i, j + s, left - s))
                     break
-                result = go(i, j + skip, left - skip)
-                if result is not None:
+                if memo[child] is not None:
+                    matched_end = memo[child]
                     break
-        memo[key] = result
-        return result
+                s += 1
+            else:
+                memo[key] = None
+            if matched_end is not None:
+                memo[key] = matched_end
+        return memo[(root_i, root_j, _IMPLICIT_GAP_MAX_CHARS)]
 
     if anchored:
         if wanted[start : start + 1] != part[:1]:
@@ -456,7 +508,7 @@ def _implicit_gap_span(
     else:
         candidates = [i for i in range(start, n) if wanted[i] == part[0]]
     for s in candidates:
-        end = go(0, s, _IMPLICIT_GAP_MAX_CHARS)
+        end = resolve(0, s)
         if end is not None and end - s >= 2 * _PREFIX_MIN_CHARS:
             return (s, end)
     return None
