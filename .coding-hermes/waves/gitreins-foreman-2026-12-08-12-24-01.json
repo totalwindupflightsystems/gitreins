@@ -1,0 +1,26 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-08-12-24-01",
+  "status": "partial-published-branch-needs-integration-and-judge",
+  "outcome": "Worker commit 9c6abeb3c88da4b23a6da36ba631fe108d83c2c0 pushed to github branch wt/RELEASE-032-R2 and verified by ls-remote. Focused tests 150 passed; full-tree guard passed with all six lanes using worker venv on PATH. Main advanced to 05bbe3d400e79091aa5a9e212085296a70477400 after worker base; no rebase, integration, post-integration gate, new verdict, task complete, or board close was performed. RELEASE-032 remains open. Prior e9ee3b7e verdict found recursion crash on original commit. Preserve both worktrees and this manifest for recovery.",
+  "wave_size": 1,
+  "wave_budget": 12,
+  "note": "Serial tick: only one independently dispatchable ready row (RELEASE-032). All other pending rows are owner-gated (INT-STATE-DB-001, INT-GATEWAY-SECRET-SCOPE-1, OPS-GITREINS-002, QA-GITREINS-19) or sibling-lane-owned (RELEASE-030 releng, active passes). RELEASE-032 implementation was found ALREADY LANDED at HEAD 01d438a9 (prior tick, interrupted close); this tick re-judged it 3x and attempt e9ee3b7e found a REAL RecursionError defect in _implicit_gap_span. This wave is the REWORK dispatch.",
+  "rows": [
+    {
+      "row_id": "RELEASE-032",
+      "worktree": "/home/kara/worktrees/gitreins-RELEASE-032-R2",
+      "branch": "wt/RELEASE-032-R2",
+      "base": "github/main",
+      "base_sha": "01d438a9",
+      "brief": "/home/kara/.hermes/cache/scratch/gitreins-foreman-20261208-122401/brief-rel032-r2.md",
+      "worker_model": "z-ai/glm-5.3-flashx",
+      "worker_provider": "commandcode",
+      "lifecycle_task": "RELEASE-032 (in_progress, criteria: matcher fix + elision regression tests)",
+      "prior_judge_runs": {
+        "a754e7a7": "passed=false — artifact: derived reachability item NOT_VERIFIABLE + fix-verification cap + second-opinion fail; all bands pass",
+        "ba7169bc": "passed=false — artifact: 3 derived items NOT_VERIFIABLE, all bands pass",
+        "e9ee3b7e": "passed=false — REAL defect: _implicit_gap_span RecursionError at >~1000 normalized chars (old code: clean False); blast radius panel/gate/persist"
+      }
+    }
+  ]
+}
