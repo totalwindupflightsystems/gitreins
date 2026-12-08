@@ -69,6 +69,18 @@ STATUS_NOT_VERIFIABLE = "NOT_VERIFIABLE"
 #: criteria ("c1" vs "c10") match by exact text only.
 _PREFIX_MIN_CHARS = 10
 
+#: RELEASE-032: how much criterion text an evaluator echo may skip WITHOUT an
+#: explicit ``...`` marker and still count as an echo of the same criterion.
+#: Ground truth is verdict 5ef76532 (task RELEASE-030-NOTES): the judge echoed
+#: ``grep -cE '...' (must print 6 or more)`` having dropped the 47-character
+#: notes path ``docs/release-readiness/release-notes-v0.23.0.md`` between the
+#: pattern and its tail with no marker at all.  An unmarked interior gap up to
+#: this bound is the same trust decision as a marked ellipsis, just smaller;
+#: anything longer is a paraphrase and stays ungraded.  The bound is TOTAL
+#: skipped text per echoed part, not per gap, so several small omissions
+#: cannot sum up to an unbounded paraphrase allowance.
+_IMPLICIT_GAP_MAX_CHARS = 64
+
 #: DF-CRIER-529: the summary marker the evaluator writes when the LLM provider
 #: itself could not serve the run (429/503 after retries, transport outage,
 #: refused credential). Canonical definition lives here so the gate can key on
@@ -392,35 +404,127 @@ def _norm(text: object) -> str:
     return " ".join(str(text or "").split()).casefold()
 
 
+def _implicit_gap_span(
+    wanted: str, part: str, start: int, anchored: bool
+) -> tuple[int, int] | None:
+    """Locate *part* inside *wanted*, allowing bounded unmarked gaps.
+
+    Every character of *part* must occur literally and in order; the only
+    freedom is skipping criterion text between matched characters, and the
+    TOTAL skipped text never exceeds ``_IMPLICIT_GAP_MAX_CHARS``.  Returns
+    the ``(span_start, span_end)`` of the matched region — first to last
+    matched criterion character — or ``None``.
+
+    With *anchored* the match must begin exactly at *start*: an echo with no
+    ``...`` still has to start the criterion, or it is a truncated paraphrase
+    (AUG-164).  Without it, *start* is only a lower bound: the preceding
+    explicit ``...`` already stands for that unbounded gap.
+    """
+    n, m = len(wanted), len(part)
+    if m == 0 or n - start < m:
+        return None
+    memo: dict[tuple[int, int, int], int | None] = {}
+
+    def go(i: int, j: int, left: int) -> int | None:
+        # When the next characters agree, consuming the match is never worse
+        # than skipping a criterion character (skipping only burns gap
+        # budget), so the gap branch is explored only on a literal mismatch.
+        # That keeps agreeing prefixes linear and bounds the search to the
+        # places an elision can actually hide.
+        key = (i, j, left)
+        if key in memo:
+            return memo[key]
+        result: int | None = None
+        if i == m:
+            result = j
+        elif j < n and part[i] == wanted[j]:
+            result = go(i + 1, j + 1, left)
+        else:
+            for skip in range(1, left + 1):
+                if j + skip > n:
+                    break
+                result = go(i, j + skip, left - skip)
+                if result is not None:
+                    break
+        memo[key] = result
+        return result
+
+    if anchored:
+        if wanted[start : start + 1] != part[:1]:
+            return None
+        candidates = [start]
+    else:
+        candidates = [i for i in range(start, n) if wanted[i] == part[0]]
+    for s in candidates:
+        end = go(0, s, _IMPLICIT_GAP_MAX_CHARS)
+        if end is not None and end - s >= 2 * _PREFIX_MIN_CHARS:
+            return (s, end)
+    return None
+
+
 def _matches(wanted: str, graded: str) -> bool:
     """Match an evaluator echo without weakening coverage to fuzzy similarity.
 
-    Exact text remains the first choice.  Evaluator output can, however, replace
-    a long interior token with ``...`` when echoing a criterion.  Treat that
-    marker as a single elided span only when both sides retain substantial
-    context that occurs in the authored criterion.  A short prefix or an
-    unrelated paraphrase therefore remains ungraded.
+    Exact text remains the first choice.  Evaluator output can, however,
+    shorten a criterion when echoing it back, in two bounded, structural
+    ways — never fuzzy:
+
+    * an explicit ``...`` may stand for any number of elided interior spans
+      (RELEASE-032, verdict 5ef76532: ONE ``...`` covered both a regex
+      interior and the notes file path, so the tail after it was no longer
+      contiguous in the authored criterion);
+    * a criterion region of up to ``_IMPLICIT_GAP_MAX_CHARS`` characters may
+      be dropped with NO marker at all (same verdict: the notes path vanished
+      between the grep pattern and its ``(must print ...)`` tail).  An
+      unmarked interior gap up to the bound is the same trust decision as a
+      marked ellipsis, just smaller.
+
+    Every retained character must still occur literally and in order, the
+    outermost retained parts need ``_PREFIX_MIN_CHARS`` of context, an
+    unmarked echo must start AND end the criterion (so a bare truncated
+    prefix — AUG-164 — or a truncated tail stays ungraded), and the total
+    text an unmarked echo may skip is capped so a long paraphrase cannot
+    hide.  A short prefix or an unrelated paraphrase therefore remains
+    ungraded.
     """
     if wanted == graded:
         return True
     if len(graded) < _PREFIX_MIN_CHARS or len(wanted) < _PREFIX_MIN_CHARS:
         return False
     # A bare prefix is a genuinely truncated echo, not evidence of identity.
-    # Only an explicit ellipsis may stand for omitted interior text.
-    if "..." not in graded:
-        return False
+    # Only an explicit ellipsis — or a bounded unmarked interior gap — may
+    # stand for omitted interior text.
+    if "..." in graded:
+        parts = [part for part in graded.split("...") if part]
+        anchors_ok = len(parts[0]) >= _PREFIX_MIN_CHARS and len(parts[-1]) >= _PREFIX_MIN_CHARS
+        if len(parts) < 2 or not anchors_ok:
+            return False
+        unmarked = False
+    else:
+        # No marker: the whole echo is one part whose interior gap(s) must
+        # fit inside the implicit allowance.
+        parts = [graded]
+        unmarked = True
 
-    parts = [part for part in graded.split("...") if part]
-    if len(parts) < 2 or len(parts[0]) < _PREFIX_MIN_CHARS or len(parts[-1]) < _PREFIX_MIN_CHARS:
-        return False
     position = 0
     retained = 0
     for part in parts:
-        found = wanted.find(part, position)
-        if found < 0:
+        if not unmarked:
+            found = wanted.find(part, position)
+            if found >= 0:
+                position = found + len(part)
+                retained += len(part)
+                continue
+        span = _implicit_gap_span(wanted, part, position, anchored=unmarked)
+        if span is None:
             return False
-        position = found + len(part)
+        span_end = span[1]
+        if unmarked and span_end != len(wanted):
+            # An unmarked echo must still end the criterion: trailing text
+            # dropped without a marker is a truncated paraphrase (AUG-164).
+            return False
         retained += len(part)
+        position = span_end
     return retained >= 2 * _PREFIX_MIN_CHARS
 
 
