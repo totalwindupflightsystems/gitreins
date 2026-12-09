@@ -1,0 +1,12 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-09-07-11-14",
+  "composed_at": "2026-12-09T07:20:00Z",
+  "wave_budget": 12,
+  "workers": [
+    {"row": "GR-251", "worktree": "/home/kara/worktrees/gitreins-GR-251", "branch": "wt/GR-251", "independence": "engine/citation_verifier.py + judge item serialization; no depends_on"},
+    {"row": "RELEASE-032", "worktree": "/home/kara/worktrees/gitreins-RELEASE-032", "branch": "wt/RELEASE-032", "independence": "engine/gate.py composite coverage mapping; no depends_on"}
+  ],
+  "merge_order": ["GR-251", "RELEASE-032"],
+  "worker_model": "z-ai/glm-5.3-flashx",
+  "worker_provider": "commandcode"
+}
