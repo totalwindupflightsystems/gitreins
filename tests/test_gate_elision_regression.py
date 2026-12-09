@@ -24,6 +24,8 @@ from engine.evaluator import Verdict, VerdictItem
 from engine.gate import (
     _IMPLICIT_GAP_MAX_CHARS,
     _PREFIX_MIN_CHARS,
+    _matches,
+    _norm,
     check_coverage,
     ungraded_note,
 )
@@ -143,3 +145,32 @@ class TestGateElisionRegression:
         assert coverage.ungraded == ()
         assert coverage.complete is True
         assert ungraded_note(coverage) == ""
+
+    def test_oversized_echo_returns_clean_false(self) -> None:
+        """Echoes beyond ~1000 normalized chars never raise (RELEASE-032 rework).
+
+        Judge run e9ee3b7e found ``_matches`` raising RecursionError on
+        echoes of 1170-2579 normalized characters: the gap-span search
+        recursed once per matched criterion character.  The matcher now
+        evaluates the same recurrence iteratively, so a criterion that long
+        produces a clean verdict either way.
+        """
+        criterion = "word " * 400 + "and omega tail"
+        wanted = _norm(criterion)
+        assert len(wanted) > 1170  # squarely inside the reported crash range
+
+        # A small unmarked gap (4 chars, well under _IMPLICIT_GAP_MAX_CHARS)
+        # at crash length still grades — now returning True where the old
+        # code raised RecursionError before it could answer at all.
+        matching_echo = _norm("word " * 400 + "omega tail")
+        assert _matches(wanted, matching_echo) is True
+
+        # An echo that does not match returns False — no exception escapes.
+        non_matching_echo = _norm("word " * 400 + "omega different tail")
+        assert _matches(wanted, non_matching_echo) is False
+
+        # And the gate as a whole stays crash-free at that length: the
+        # non-matching echo lands in ungraded, never in an evaluator error.
+        coverage = check_coverage(_passing_verdict(non_matching_echo), [criterion])
+        assert coverage.ungraded == (criterion,)
+        assert coverage.complete is False
