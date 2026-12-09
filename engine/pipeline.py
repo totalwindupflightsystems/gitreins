@@ -648,6 +648,17 @@ class FixVerification:
                 status = str(item.get("status") or "").strip().upper()
                 if status not in ("FAIL", "NOT_VERIFIABLE"):
                     continue
+                if item.get("derived") and status == "NOT_VERIFIABLE":
+                    # GR-251: a derived coverage probe left NOT_VERIFIABLE is
+                    # evaluator mechanics (an unsettled reachability/seam/
+                    # persistence derivation, e.g. downgraded by the citation
+                    # pass), not a review finding about the judged code. Its
+                    # prose cites code that exists by design, so the tree
+                    # check below would always mint a not_fixed disposition
+                    # and cap the verdict at needs_review forever — a correct
+                    # change could never reach an uncapped verdict. A derived
+                    # item that FAILs is a real signal and stays a finding.
+                    continue
                 text = " ".join(str(item.get(k) or "") for k in ("criterion", "detail")).strip()
                 if not text:
                     continue

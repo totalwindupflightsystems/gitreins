@@ -16,7 +16,12 @@ from engine.gate import (
     fix_verification_unhandled,
     merge_recommendation,
 )
-from engine.pipeline import FIX_VERIFICATION_STAGE_ID, Pipeline, load_pipeline_config
+from engine.pipeline import (
+    FIX_VERIFICATION_STAGE_ID,
+    FixVerification,
+    Pipeline,
+    load_pipeline_config,
+)
 
 _FINDING_DETAIL = "foo.py:2 `eval(user_input)` — high severity finding"
 
@@ -346,3 +351,59 @@ def test_fix_verification_unhandled_reader_shapes() -> None:
     assert fix_verification_unhandled({"stages": {}}) == []
     assert fix_verification_unhandled({}) == []
     assert fix_verification_unhandled({"stages": {"fix_verification": {}}}) == []
+
+
+# ── GR-251: derived NOT_VERIFIABLE coverage probes are not findings ─────────
+
+
+def test_derived_not_verifiable_item_is_not_a_finding() -> None:
+    """A derived coverage probe left NOT_VERIFIABLE by evaluator mechanics
+    (e.g. the citation pass) must not become a fix-verification finding: its
+    prose cites code that exists by design, so it would mint a not_fixed
+    disposition and cap every future verdict at needs_review forever."""
+    fv = FixVerification(workdir=".")
+    prior = [
+        {
+            "id": "tier2",
+            "data": {
+                "items": [
+                    {
+                        "criterion": "derived: Reachability — the citation pass is reachable",
+                        "detail": "engine/evaluator.py:2246 `verdict = self._run_citation_check(verdict)` funnels the loop exit",
+                        "status": "NOT_VERIFIABLE",
+                        "rubric_band": "pass",
+                        "derived": True,
+                    },
+                    {
+                        "criterion": "plain criterion",
+                        "detail": "foo.py:2 `eval(user_input)` — high severity finding",
+                        "status": "NOT_VERIFIABLE",
+                    },
+                ]
+            },
+        }
+    ]
+    findings = fv.extract(prior)
+    assert [f["finding_id"] for f in findings] == ["tier2:item_1"]
+
+
+def test_derived_fail_item_stays_a_finding() -> None:
+    """A derived probe that FAILs is a real coverage signal — it stays."""
+    fv = FixVerification(workdir=".")
+    prior = [
+        {
+            "id": "tier2",
+            "data": {
+                "items": [
+                    {
+                        "criterion": "derived: Reachability — the new path is reachable",
+                        "detail": "engine/evaluator.py:2246 — the judged diff removed the only caller",
+                        "status": "FAIL",
+                        "derived": True,
+                    }
+                ]
+            },
+        }
+    ]
+    findings = fv.extract(prior)
+    assert [f["finding_id"] for f in findings] == ["tier2:item_0"]
