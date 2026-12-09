@@ -1973,6 +1973,20 @@ def judge_result_to_dict(task_id: str, workdir: str, result: Any) -> dict[str, A
                     else {}
                 ),
                 **({"cited_path": i.cited_path} if getattr(i, "cited_path", None) else {}),
+                # GR-251: when the deterministic citation pass downgraded this
+                # item, the WHY rides the machine-readable status additively —
+                # the check reason and the raw citation text — so consumers can
+                # tell evaluator mechanics from product defects. Absent (never
+                # null) for judge-decided and non-downgraded items, so the
+                # historical dict shape is untouched otherwise.
+                **(
+                    {
+                        "citation_downgrade_reason": i.citation_downgrade_reason,
+                        "citation": i.citation_downgrade_citation,
+                    }
+                    if getattr(i, "citation_downgrade_reason", None)
+                    else {}
+                ),
                 **({"derived": True} if getattr(i, "derived", False) else {}),
             }
             for i in tier2.items

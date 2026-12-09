@@ -22,6 +22,12 @@ Contract highlights:
 * The downgrade REUSES the existing GR-178 vocabulary
   (:data:`engine.gate.STATUS_NOT_VERIFIABLE` with
   :data:`CITATION_UNVERIFIED_REASON`) — no parallel status is invented.
+* GR-251: a citation whose path is absent from BOTH the changed-file set and
+  the post-change tree is a narrative/fixture mention (the judge describing a
+  test's temp repo) — it is recorded as an unverified diagnostic but never
+  downgrades its item. A downgraded item carries ``citation_downgrade_reason``
+  and ``citation_downgrade_citation`` so consumers can tell evaluator
+  mechanics from product defects.
 * Fail-closed everywhere: an unreadable file, an undecodable encoding, a
   path that escapes the scan root, or a range that does not exist in the
   actual UTF-8 line count is UNVERIFIED — never a pass, and never a crash.
@@ -41,6 +47,14 @@ logger = logging.getLogger("gitreins.citation_verifier")
 
 #: The GR-178 reason a citation-downgraded item carries (SPEC-GR208 §1, R4).
 CITATION_UNVERIFIED_REASON = "citation_unverified"
+
+#: GR-251: the reason a citation carries when its path is absent from BOTH the
+#: changed-file set and the post-change tree. Such a citation names something
+#: that never existed in the reviewed repo — a test's temp-repo fixture or a
+#: narrative mention (``docs/ghost.md:2``) — so it is recorded as an unverified
+#: diagnostic but never downgrades an otherwise-verified item: the judge was
+#: DESCRIBING the fixture, not claiming it as changed-product evidence.
+NARRATIVE_PATH_ABSENT_REASON = "narrative_path_absent"
 
 #: Extraction grammar (SPEC-GR208 §3.1) with the documented deviations:
 #: a backslash is blocked in the look-behind, so Windows ``C:\\path\\file.py:12``
@@ -77,6 +91,10 @@ class CitationCheck:
     citation: Citation
     verified: bool
     reason: str = ""
+    #: GR-251: False when an unverified citation is diagnostic-only — it must
+    #: never flip its item's status (narrative/fixture mentions). True for the
+    #: genuine unverifiable-claim failures that downgrade (SPEC-GR208 R3-R5).
+    downgrades: bool = True
 
 
 def _path_looks_extractable(path: str) -> bool:
@@ -190,7 +208,11 @@ def check_citation(
 
     Reasons are deterministic: ``outside_scan_root``, ``outside_diff``,
     ``deleted_or_missing``, ``line_range``, ``citation_unverified``
-    (read/decode failures).
+    (read/decode failures), and — since GR-251 — ``narrative_path_absent``,
+    a diagnostic-only outcome (``downgrades=False``) for a path absent from
+    BOTH the changed-file set and the post-change tree: the judge was
+    describing a fixture or narrative artifact, not claiming changed-product
+    evidence, so the caller records the citation but must not downgrade.
     """
 
     def unverified(reason: str) -> CitationCheck:
@@ -207,9 +229,21 @@ def check_citation(
         target.relative_to(root)
     except (ValueError, OSError):
         return unverified("outside_scan_root")
-    if path not in diff_paths:
+    in_diff = path in diff_paths
+    in_tree = target.is_file()
+    # GR-251: a path in NEITHER the change nor the tree names something that
+    # never existed in the reviewed repo — a test's temp-repo fixture or a
+    # narrative mention. Diagnostic only; see NARRATIVE_PATH_ABSENT_REASON.
+    if not in_diff and not in_tree:
+        return CitationCheck(
+            citation=citation,
+            verified=False,
+            reason=NARRATIVE_PATH_ABSENT_REASON,
+            downgrades=False,
+        )
+    if not in_diff:
         return unverified("outside_diff")
-    if not target.is_file():
+    if not in_tree:
         return unverified("deleted_or_missing")
     try:
         content = target.read_bytes().decode("utf-8")
@@ -292,7 +326,15 @@ def verify_verdict_citations(
                             "reason": check.reason,
                         }
                     )
-                    _downgrade_item(item)
+                    # GR-251: narrative/fixture citations never downgrade —
+                    # the item keeps its verified status; only the diagnostic
+                    # above records the unverified citation. A genuine failure
+                    # downgrades, and the item carries WHY (reason + the raw
+                    # citation text) so consumers can tell evaluator mechanics
+                    # from product defects.
+                    if check.downgrades and _downgrade_item(item):
+                        item.citation_downgrade_reason = check.reason
+                        item.citation_downgrade_citation = check.citation.raw
 
         failure_modes = getattr(verdict, "failure_modes", None) or []
         for fm_index, failure_mode in enumerate(failure_modes):

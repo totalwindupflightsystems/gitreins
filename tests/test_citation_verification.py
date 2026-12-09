@@ -518,3 +518,109 @@ class TestEvaluatorCitationWiring:
         out = evaluator._run_citation_check(verdict)
         assert out.items[0].status == NOT_VERIFIABLE
         assert out.citation_check["unverified"][0]["reason"] == "line_range"
+
+
+# ── GR-251: fixture-narrative citations must not false-downgrade ─────────────
+
+
+class TestNarrativeFixtureCitations:
+    """A citation to a path absent from BOTH the diff and the tree names a
+    test's temp-repo fixture (or a narrative artifact): the judge was
+    DESCRIBING it, not claiming changed-product evidence, so an otherwise
+    verified item keeps its status (GR-251)."""
+
+    def test_check_citation_absent_from_both_is_diagnostic_only(self, tree: Path) -> None:
+        for path in ("docs/ghost.md", "src/phantom/widget.py"):
+            check = check_citation(
+                _citation(path, 2),
+                scan_root=str(tree),
+                diff_paths=_scope(),
+            )
+            assert not check.verified
+            assert check.reason == "narrative_path_absent"
+            assert check.downgrades is False
+
+    def test_fixture_mention_keeps_the_item_verified(self, tree: Path) -> None:
+        verdict = Verdict(
+            verdict="COMPLETE",
+            items=[
+                _item(
+                    "all PROOF legs verified; the negative control "
+                    "docs/ghost.md:2 and src/phantom/widget.py:2 live only in "
+                    "the test's temp repo"
+                )
+            ],
+        )
+        out = verify_verdict_citations(
+            verdict, scan_root=str(tree), diff_paths=_scope(), diff_text=FULL_DIFF
+        )
+        item = out.items[0]
+        assert item.status == "PASS"  # NOT downgraded
+        assert item.not_verifiable_reason is None
+        assert item.citation_downgrade_reason is None
+        assert item.citation_downgrade_citation is None
+        # The mentions are still recorded, as diagnostics — never silently dropped.
+        assert out.citation_check is not None
+        assert {u["reason"] for u in out.citation_check["unverified"]} == {"narrative_path_absent"}
+        assert {u["citation"] for u in out.citation_check["unverified"]} == {
+            "docs/ghost.md:2",
+            "src/phantom/widget.py:2",
+        }
+
+    def test_genuine_downgrade_still_downgrades_and_carries_the_why(self, tree: Path) -> None:
+        verdict = Verdict(verdict="COMPLETE", items=[_item("wrong line src/widget.py:40")])
+        out = verify_verdict_citations(
+            verdict, scan_root=str(tree), diff_paths=_scope(), diff_text=FULL_DIFF
+        )
+        item = out.items[0]
+        assert item.status == NOT_VERIFIABLE
+        assert item.citation_downgrade_reason == "line_range"
+        assert item.citation_downgrade_citation == "src/widget.py:40"
+
+    def test_pre_existing_not_verifiable_does_not_gain_downgrade_fields(self, tree: Path) -> None:
+        verdict = Verdict(
+            verdict="INCOMPLETE",
+            items=[_item("broken src/widget.py:40", status=NOT_VERIFIABLE)],
+        )
+        verdict.items[0].not_verifiable_reason = "needs a browser to settle"
+        out = verify_verdict_citations(
+            verdict, scan_root=str(tree), diff_paths=_scope(), diff_text=FULL_DIFF
+        )
+        # The GR-178 reason the judge wrote is preserved untouched; the citation
+        # pass never performed the downgrade, so it never claims credit for it.
+        assert out.items[0].not_verifiable_reason == "needs a browser to settle"
+        assert out.items[0].citation_downgrade_reason is None
+        assert out.items[0].citation_downgrade_citation is None
+
+
+class TestJudgePathDowngradeSerialization:
+    """GR-251: judge-path serialized items carry citation_downgrade_reason and
+    the citation text when (and only when) the citation pass downgraded them."""
+
+    def _status_dict(self, *items: VerdictItem) -> dict:
+        from engine.guard_manager import Tier1Result
+        from engine.judge import JudgeResult, judge_result_to_dict
+
+        tier1 = Tier1Result(passed=True, results=[])
+        tier2 = Verdict(verdict="COMPLETE", items=list(items), summary="sum")
+        result = JudgeResult(task_id="t1", passed=True, tier1=tier1, tier2=tier2, verdict=tier2)
+        return judge_result_to_dict("t1", "/wd", result)
+
+    def test_downgraded_item_serializes_reason_and_citation(self, tree: Path) -> None:
+        verdict = Verdict(verdict="COMPLETE", items=[_item("wrong line src/widget.py:40")])
+        out = verify_verdict_citations(
+            verdict, scan_root=str(tree), diff_paths=_scope(), diff_text=FULL_DIFF
+        )
+        d = self._status_dict(*out.items)
+        assert d["items"][0]["status"] == NOT_VERIFIABLE
+        assert d["items"][0]["citation_downgrade_reason"] == "line_range"
+        assert d["items"][0]["citation"] == "src/widget.py:40"
+        # backward compatibility: the historical keys are all still present
+        assert d["items"][0]["criterion"] == "c1"
+        assert d["items"][0]["detail"] == "wrong line src/widget.py:40"
+
+    def test_non_downgraded_items_keep_the_historical_shape(self) -> None:
+        d = self._status_dict(_item("clean prose, no citations"))
+        assert d["items"] == [
+            {"criterion": "c1", "status": "PASS", "detail": "clean prose, no citations"}
+        ]
