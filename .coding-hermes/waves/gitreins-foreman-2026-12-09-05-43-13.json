@@ -1,0 +1,37 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-09-05-43-13",
+  "created_at": "2026-12-09T05:50:00Z",
+  "workdir": "/home/kara/gitreins",
+  "budget": 12,
+  "workers": [
+    {
+      "task_id": "GR-250",
+      "worktree": "/home/kara/worktrees/gitreins-GR-250",
+      "branch": "wt/GR-250",
+      "base_sha": "090e7a97",
+      "brief": "/tmp/brief-GR-250-20261209.txt",
+      "model": "z-ai/glm-5.3-flashx",
+      "provider": "commandcode",
+      "seam": "engine/evaluator.py + engine/citation_verifier.py + tests/",
+      "independence": "engine code seam; disjoint from OPS-GITREINS-002 docs/ops seam"
+    },
+    {
+      "task_id": "OPS-GITREINS-002",
+      "worktree": "/home/kara/worktrees/gitreins-OPS-GITREINS-002",
+      "branch": "wt/OPS-GITREINS-002",
+      "base_sha": "090e7a97",
+      "brief": "/tmp/brief-OPS-GITREINS-002-20261209.txt",
+      "model": "z-ai/glm-5.3-flashx",
+      "provider": "commandcode",
+      "seam": "docs/operations.md + refs/gitreins/history off-host copy",
+      "independence": "docs/ops seam; disjoint from GR-250 engine seam"
+    }
+  ],
+  "held": [
+    {"task_id": "RELEASE-032", "reason": "shares engine/evaluator grading seam with GR-250 — not independent"},
+    {"task_id": "RELEASE-033", "reason": "explicitly gated on RELEASE-032 landing on main"},
+    {"task_id": "RELEASE-030", "reason": "AC3 binds the RELEASE-032 verdict as evidence arm — dependent"},
+    {"task_id": "INT-STATE-DB-001", "reason": "live gateway infra diagnosis, not a repo worker task"},
+    {"task_id": "QA-GITREINS-19", "reason": "blocked: no verified clean-machine host"}
+  ]
+}
