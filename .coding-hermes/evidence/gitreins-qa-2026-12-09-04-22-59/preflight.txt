@@ -1,0 +1,15 @@
+Tick gitreins-qa-2026-12-09-04-22-59; target /home/kara/gitreins; intended commit 7dde0fc35abef39b5041e6e8e97c5395029170a0.
+Command: CODING_HERMES_PROJECT=gitreins-qa CODING_HERMES_QA_TARGET=gitreins CODING_HERMES_TICK=gitreins-qa-2026-12-09-04-22-59 BUNKER_QA_SERVER=bunker-las-03 bash /home/kara/.hermes/scripts/bunker-qa.sh launch /home/kara/gitreins
+Captured output:
+TARGET-BINDING repo=/home/kara/gitreins
+  target=gitreins
+  runner=gitreins-qa
+  repo-identity=gitreins (source=origin-remote)
+  evidence-project=gitreins
+  verdict=bound
+QA LAUNCH project: gitreins — detached battery on bunker-las-03 (ttl 4h)
+PREFLIGHT FAIL: TMP-PREFLIGHT-FAIL target=bunker-las-03 path=/tmp available_kib=239924 floor_gib=8 — refusing launch (QA-CHS-193) (controller log: /tmp/bunker-qa-evidence-20261209T043448Z-620205.jsonl.qa-run.log)
+Independent df -Pk /tmp on las-03: available 239924 KiB. On las-02: 7635476 KiB, also below 8388608 KiB floor. Both hosts reported no agents in all-status census. drs-01 had 15233508 KiB free but two foreign running agents in shared network and foreign locks; collision safety not established. Other candidates unassessed; no global no-safe-host claim.
+Post-refusal bunker list --server bunker-las-03 --status all: No agents found. No battery ran. No product defect reproduced. All fresh-install, full CI and tests, Docker deploy, UI probe, upgrade and chaos cells UNVERIFIED. No collect run because no agent existed.
+Scope of census: exact tick absent in both QA ledger files and candidate gitreins/hermes event-month shards; no previously completed run adopted. Initial artifact content search was not a filename census; later filename scan found only this tick's controller log directory. Full preflight stdout receipts were not retained; command results summarized here and launch log retained at /home/kara/.hermes/qa/logs/gitreins-qa-2026-12-09-04-22-59/launch.log.
+Existing owner QA-GITREINS-19; do not mint a duplicate. Reproduce: ssh bunker-las-03 df -Pk /tmp; inspect bunker list --server bunker-las-03 --status all and launch command above only after full isolation and lock preflight.
