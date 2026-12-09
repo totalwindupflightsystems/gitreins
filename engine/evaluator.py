@@ -522,12 +522,13 @@ class VerdictItem:
     # PASS. None (absent, never empty) when the model emitted no band, so
     # every verdict produced before GR-205 serializes exactly as before.
     rubric_band: str | None = None
-    # GR-251: when the deterministic citation pass (not the judge) flipped this
-    # item to NOT_VERIFIABLE, WHY — the check reason (e.g. "line_range") and
-    # the raw citation text that failed. Both None unless the citation pass
-    # performed the downgrade, so every item from before GR-251 serializes
-    # exactly as before and consumers can tell evaluator mechanics from
-    # product defects.
+    # GR-250/GR-251: when the deterministic citation pass (not the judge)
+    # downgraded this item, WHY — ``citation_downgrade_reason`` names the
+    # check reason and ``citation_downgrade_citation`` is the raw
+    # ``path:line`` citation that failed, so a consumer reads the downgrade
+    # off the serialized item itself and can tell evaluator mechanics from
+    # product defects. None for every other item, so verdicts with no
+    # citation downgrades serialize exactly as before.
     citation_downgrade_reason: str | None = None
     citation_downgrade_citation: str | None = None
 

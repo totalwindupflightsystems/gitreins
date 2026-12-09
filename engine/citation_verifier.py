@@ -11,7 +11,8 @@ never fails the whole verdict.
 
 Design authority: ``specs/SPEC-GR208-citation-check.md`` (adjusted by this
 task's dispatch: the module name, the ``file-must-be-in-the-diff`` membership
-rule, and the acceptance seam — the evaluator's verdict-acceptance point, not
+rule — relaxed by GR-250 to ``in-the-diff OR resolvable-in-the-tree`` — and
+the acceptance seam — the evaluator's verdict-acceptance point, not
 ``engine/judge.py``).
 
 Contract highlights:
@@ -194,8 +195,14 @@ def check_citation(
 
     1. The path is relative and contained within ``scan_root`` — an absolute
        path or a ``../`` traversal never reads outside the scan root (R7/R16).
-    2. The named file IS in ``diff_paths`` — the change under review changed
-       it (this task's membership rule; SPEC-GR208 panel D7 agrees).
+    2. The named file IS in ``diff_paths`` OR resolves to a real file in the
+       post-change tree (``scan_root``) — the change under review changed it,
+       or it is a tracked file the judge legitimately cited as cross-check
+       context (GR-250: a docs-only change must not have its tracked-but-
+       unchanged citations downgraded as ``outside_diff``; the tree read is
+       the source of truth). A path that is NEITHER in the diff NOR present
+       in the tree is genuinely unresolvable and stays ``outside_diff``
+       (GR-250 negative control — unchanged behavior).
     3. The file exists inside the post-change tree (``scan_root``) — a deleted
        path is in the diff but the working tree no longer carries its content,
        so the cited lines cannot be shown (R: deleted file).
@@ -241,9 +248,9 @@ def check_citation(
             reason=NARRATIVE_PATH_ABSENT_REASON,
             downgrades=False,
         )
-    if not in_diff:
-        return unverified("outside_diff")
     if not in_tree:
+        # GR-250: in the graded change but no longer resolvable in the
+        # post-change tree — genuinely unverifiable.
         return unverified("deleted_or_missing")
     try:
         content = target.read_bytes().decode("utf-8")
@@ -255,12 +262,19 @@ def check_citation(
     return CitationCheck(citation=citation, verified=True)
 
 
-def _downgrade_item(item: Any) -> bool:
+def _downgrade_item(item: Any, check: CitationCheck) -> bool:
     """Set item → NOT_VERIFIABLE/citation_unverified (SPEC-GR208 §3.2).
 
     An item that is already ``NOT_VERIFIABLE`` keeps its first non-empty GR-178
     reason — the citation diagnostic still names the unverified citation, but
     the settling instruction the judge originally wrote is preserved.
+
+    GR-250: the downgrade is also stamped on the item itself —
+    ``citation_downgrade_reason`` (always :data:`CITATION_UNVERIFIED_REASON`,
+    the evaluator-mechanics marker) and ``citation_downgrade_citation`` (the
+    raw ``path:line`` that failed, e.g. the outside_diff path) — so the
+    serialized verdict item distinguishes a citation-pass downgrade from a
+    product defect without reading the verdict-level diagnostics record.
 
     Returns True when the item was mutated.
     """
@@ -273,6 +287,11 @@ def _downgrade_item(item: Any) -> bool:
         return False
     item.status = STATUS_NOT_VERIFIABLE
     item.not_verifiable_reason = CITATION_UNVERIFIED_REASON
+    # GR-251: carry the SPECIFIC check reason (line_range, deleted_or_missing,
+    # …) so consumers can tell WHY the citation pass intervened; the coarse
+    # evaluator-mechanics marker remains on not_verifiable_reason.
+    item.citation_downgrade_reason = getattr(check, "reason", None) or CITATION_UNVERIFIED_REASON
+    item.citation_downgrade_citation = check.citation.raw
     return True
 
 
@@ -329,12 +348,12 @@ def verify_verdict_citations(
                     # GR-251: narrative/fixture citations never downgrade —
                     # the item keeps its verified status; only the diagnostic
                     # above records the unverified citation. A genuine failure
-                    # downgrades, and the item carries WHY (reason + the raw
-                    # citation text) so consumers can tell evaluator mechanics
-                    # from product defects.
-                    if check.downgrades and _downgrade_item(item):
-                        item.citation_downgrade_reason = check.reason
-                        item.citation_downgrade_citation = check.citation.raw
+                    # downgrades (GR-250 signature: the downgrade stamps the
+                    # reason + the raw citation on the item itself) so
+                    # consumers can tell evaluator mechanics from product
+                    # defects.
+                    if check.downgrades:
+                        _downgrade_item(item, check)
 
         failure_modes = getattr(verdict, "failure_modes", None) or []
         for fm_index, failure_mode in enumerate(failure_modes):

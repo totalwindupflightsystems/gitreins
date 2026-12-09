@@ -1194,6 +1194,17 @@ def _verdict_item_dict(item: VerdictItem) -> dict[Any, Any]:
     reason = getattr(item, "not_verifiable_reason", None)
     if reason:
         d["not_verifiable_reason"] = reason
+    # GR-250: a citation-pass downgrade is stamped on the item itself — the
+    # reason (always ``citation_unverified``) plus the raw ``path:line`` that
+    # failed — so the serialized item distinguishes evaluator mechanics from a
+    # product defect. Only present when the pass downgraded the item, so items
+    # with no citation downgrade serialize byte-identically.
+    downgrade_reason = getattr(item, "citation_downgrade_reason", None)
+    if downgrade_reason:
+        d["citation_downgrade_reason"] = downgrade_reason
+    downgrade_citation = getattr(item, "citation_downgrade_citation", None)
+    if downgrade_citation:
+        d["citation_downgrade_citation"] = downgrade_citation
     return d
 
 

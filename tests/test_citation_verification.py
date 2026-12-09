@@ -1,11 +1,19 @@
 """GR-208: deterministic, zero-LLM citation verification of tier-2 verdicts.
 
-Three acceptance legs (task GR-208):
+Three acceptance legs (task GR-208, membership rule relaxed by GR-250):
 
 (i)   a correct citation passes through unchanged;
 (ii)  a wrong-line (or wrong-content — the content is no longer in the tree)
       citation downgrades its item to NOT_VERIFIABLE/citation_unverified;
-(iii) a citation naming a file not in the diff downgrades its item.
+(iii) a citation naming a file that cannot be resolved in the tree — not in
+      the diff and absent from the post-change tree — downgrades its item.
+
+GR-250: a citation to a TRACKED-but-unchanged file (in the tree, outside the
+diff) resolves against the tree read and never downgrades — a docs-only
+change's cross-check citations must not fail the verdict. A still-downgraded
+item serializes its downgrade (``citation_unverified`` + the failing
+``path:line``) so consumers can tell evaluator mechanics from product
+defects.
 
 Everything else is the fail-closed surface: per-item downgrades never fail a
 whole verdict, failure modes record diagnostics only, historical shapes are
@@ -24,6 +32,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from engine.citation_verifier import (
     CITATION_UNVERIFIED_REASON,
+    NARRATIVE_PATH_ABSENT_REASON,
     Citation,
     check_citation,
     extract_citations,
@@ -207,13 +216,29 @@ class TestCheckCitation:
         )
         assert not check.verified and check.reason == "line_range"
 
-    def test_file_not_in_the_diff_is_unverified_even_when_it_exists(self, tree: Path) -> None:
+    def test_tracked_but_unchanged_file_citation_resolves_against_the_tree(
+        self, tree: Path
+    ) -> None:
+        # GR-250: docs/note.md is tracked in the tree but NOT in the diff —
+        # the citation resolves against the tree read, never outside_diff.
         check = check_citation(
             _citation("docs/note.md", 1),
             scan_root=str(tree),
             diff_paths=_scope(),
         )
-        assert not check.verified and check.reason == "outside_diff"
+        assert check.verified and check.reason == ""
+
+    def test_absent_from_tree_and_not_in_diff_is_diagnostic_only(self, tree: Path) -> None:
+        # GR-251: src/ghost.py is neither in the diff nor in the tree — the
+        # judge describing a fixture/narrative artifact. The citation is
+        # recorded unverified but never downgrades the item.
+        check = check_citation(
+            _citation("src/ghost.py", 1),
+            scan_root=str(tree),
+            diff_paths=_scope(),
+        )
+        assert not check.verified and check.reason == NARRATIVE_PATH_ABSENT_REASON
+        assert check.downgrades is False
 
     def test_deleted_file_citation_is_unverified(self, tree: Path) -> None:
         check = check_citation(
@@ -294,25 +319,99 @@ class TestVerifyVerdictCitations:
         )
         assert out.items[0].status == NOT_VERIFIABLE
 
-    def test_file_not_in_the_diff_downgrades_to_not_verifiable(
+    def test_fixture_narrative_citation_is_diagnostic_not_a_downgrade(
         self,
-        tree: Path,  # acceptance leg (iii)
+        tree: Path,  # GR-251 supersedes GR-250 acceptance leg (iii)
     ) -> None:
-        verdict = Verdict(verdict="COMPLETE", items=[_item("read docs/note.md:2 too")])
+        # GR-251: docs/ghost.md:2 exists only inside the test's temp repo —
+        # the judge describing its own fixture. The citation is recorded in
+        # the citation_check diagnostics, but the item keeps its status.
+        verdict = Verdict(verdict="COMPLETE", items=[_item("read docs/ghost.md:2 too")])
+        out = verify_verdict_citations(
+            verdict, scan_root=str(tree), diff_paths=_scope(), diff_text=FULL_DIFF
+        )
+        item = out.items[0]
+        assert item.status == "PASS"
+        assert item.not_verifiable_reason is None
+        assert out.citation_check["checked"] == 1
+        assert out.citation_check["unverified"] == [
+            {
+                "scope": "item[0].detail",
+                "citation": "docs/ghost.md:2",
+                "reason": NARRATIVE_PATH_ABSENT_REASON,
+            }
+        ]
+
+    # ── GR-250: tracked-but-unchanged citations resolve against the tree ─────
+
+    def test_docs_only_change_keeps_tracked_tree_citations_passing(self, tree: Path) -> None:
+        # The GR-250 defect repro: a docs-only graded change (the diff touches
+        # docs/note.md only), the judge's derived cross-check cites
+        # src/widget.py — tracked in the tree but UNCHANGED by the diff.
+        # Before GR-250 this was outside_diff → NOT_VERIFIABLE, so a
+        # docs-only commit could never reach overall=true.
+        docs_diff = (
+            "diff --git a/docs/note.md b/docs/note.md\n"
+            "index 555555..666666 100644\n"
+            "--- a/docs/note.md\n"
+            "+++ b/docs/note.md\n"
+            "@@ -1,2 +1,3 @@\n"
+            " # title\n"
+            "+updated\n"
+            " hello\n"
+        )
+        verdict = Verdict(
+            verdict="COMPLETE",
+            items=[_item("docs updated in docs/note.md:1; verified against src/widget.py:2")],
+        )
+        out = verify_verdict_citations(
+            verdict,
+            scan_root=str(tree),
+            diff_paths=frozenset({"docs/note.md"}),
+            diff_text=docs_diff,
+        )
+        item = out.items[0]
+        assert item.status == "PASS"
+        assert item.not_verifiable_reason is None
+        assert item.citation_downgrade_reason is None
+        assert item.citation_downgrade_citation is None
+        assert out.citation_check == {"checked": 2, "unverified": []}
+
+    def test_serialized_item_carries_the_downgrade_reason_and_path(self, tree: Path) -> None:
+        # GR-250 AC2 as refined by GR-251: on a GENUINE downgrade (an in-diff
+        # file cited at an impossible line range) the SERIALIZED verdict item
+        # itself carries the specific check reason plus the failing raw
+        # citation, so consumers distinguish evaluator mechanics from a
+        # product defect without reading the verdict-level diagnostics.
+        from engine.persist import _verdict_item_dict
+
+        verdict = Verdict(verdict="COMPLETE", items=[_item("cited src/widget.py:40000")])
         out = verify_verdict_citations(
             verdict, scan_root=str(tree), diff_paths=_scope(), diff_text=FULL_DIFF
         )
         item = out.items[0]
         assert item.status == NOT_VERIFIABLE
-        assert item.not_verifiable_reason == CITATION_UNVERIFIED_REASON
-        assert out.citation_check["checked"] == 1
-        assert out.citation_check["unverified"] == [
-            {
-                "scope": "item[0].detail",
-                "citation": "docs/note.md:2",
-                "reason": "outside_diff",
-            }
-        ]
+        assert item.citation_downgrade_reason == "line_range"
+        assert item.citation_downgrade_citation == "src/widget.py:40000"
+        serialized = _verdict_item_dict(item)
+        assert serialized["citation_downgrade_reason"] == "line_range"
+        assert serialized["citation_downgrade_citation"] == "src/widget.py:40000"
+        assert "line_range" in json.dumps(serialized)
+        assert "src/widget.py:40000" in json.dumps(serialized)
+
+    def test_unchanged_items_serialize_without_downgrade_fields(self, tree: Path) -> None:
+        # GR-250 additive-shape guard: an item the pass never downgraded
+        # serializes exactly as before (no empty downgrade keys).
+        from engine.persist import _verdict_item_dict
+
+        before = _item("clean src/widget.py:2")
+        verdict = Verdict(verdict="COMPLETE", items=[before])
+        out = verify_verdict_citations(
+            verdict, scan_root=str(tree), diff_paths=_scope(), diff_text=FULL_DIFF
+        )
+        assert out.items[0].status == "PASS"
+        assert "citation_downgrade_reason" not in _verdict_item_dict(out.items[0])
+        assert "citation_downgrade_citation" not in _verdict_item_dict(out.items[0])
 
     def test_one_bad_citation_downgrades_only_its_item_never_the_verdict(self, tree: Path) -> None:
         verdict = Verdict(
@@ -459,6 +558,39 @@ def _git_repo(tmp_path: Path) -> Path:
     return repo
 
 
+def _docs_only_repo(tmp_path: Path) -> Path:
+    """A real repo whose working-tree change touches docs ONLY.
+
+    GR-250 repro: the graded change is docs/note.md; src/widget.py is tracked
+    but unchanged — exactly the shape that drove every docs-only verdict red.
+    """
+    repo = tmp_path / "docs-repo"
+    (repo / ".gitreins").mkdir(parents=True)
+    (repo / ".gitreins" / "config.yaml").write_text("evaluator:\n  prescreen: false\n")
+    (repo / "src").mkdir()
+    (repo / "docs").mkdir()
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", *args],  # noqa: S607 - test helper
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    (repo / "src" / "widget.py").write_text(WIDGET_CONTENT)
+    (repo / "docs" / "note.md").write_text("# title\nhello\n")
+    git("init", "-q")
+    git("config", "user.email", "gr250@example.test")
+    git("config", "user.name", "GR-250 citation check")
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    # THE change under review (docs only, like a judge run on a docs commit):
+    (repo / "docs" / "note.md").write_text("# title\nupdated\nhello\n")
+    return repo
+
+
 class TestEvaluatorCitationWiring:
     def _evaluate_once(self, repo: Path, content: str) -> Verdict:
         evaluator = AgenticEvaluator(MagicMock(), str(repo), max_iterations=5)
@@ -490,6 +622,30 @@ class TestEvaluatorCitationWiring:
         assert out.citation_check is not None
         assert out.citation_check["checked"] == 2
         assert [u["citation"] for u in out.citation_check["unverified"]] == ["src/widget.py:50"]
+
+    def test_docs_only_working_tree_keeps_tracked_citations_passing(self, tmp_path: Path) -> None:
+        # GR-250 end-to-end: the graded change is docs-only, the judge's item
+        # cites the changed doc AND a tracked-but-unchanged file — both
+        # resolve against the tree, nothing downgrades, the verdict passes.
+        repo = _docs_only_repo(tmp_path)
+        verdict_json = {
+            "verdict": "COMPLETE",
+            "items": [
+                {
+                    "criterion": "c1",
+                    "status": "PASS",
+                    "detail": "docs updated in docs/note.md:2; cross-checked src/widget.py:1",
+                },
+            ],
+            "summary": "ok",
+        }
+        out = self._evaluate_once(repo, json.dumps(verdict_json))
+        assert out.verdict == "COMPLETE"
+        assert out.items[0].status == "PASS"
+        assert out.items[0].citation_downgrade_reason is None
+        assert out.citation_check is not None
+        assert out.citation_check["checked"] == 2
+        assert out.citation_check["unverified"] == []
 
     def test_citation_free_verdict_is_untouched_by_the_pass(self, tmp_path: Path) -> None:
         repo = _git_repo(tmp_path)
