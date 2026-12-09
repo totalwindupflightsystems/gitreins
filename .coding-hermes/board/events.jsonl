@@ -1642,3 +1642,4 @@
 {"id": 1794171000000000481, "timestamp": "2026-12-09 14:10:19.810783", "event_type": "task_updated", "task_id": "RELEASE-030", "actor": "foreman", "tick_number": null, "detail": "{\"title\":\"Release readiness v0.23.0 NO CUT at ac3e05c4: nearest clean tier-2 PASS sits 12 product paths behind candidate; QA battery unrun; notes stale\"}"}
 {"id": 1794171000000000482, "timestamp": "2026-12-09 14:45:00.180217", "event_type": "task_updated", "task_id": "RELEASE-030", "actor": "foreman", "tick_number": null, "detail": "{\"status\":\"pending\"}"}
 {"id": 1794171000000000482, "timestamp": "2026-12-09 14:23:40.080795", "event_type": "task_updated", "task_id": "QA-GITREINS-19", "actor": "foreman", "tick_number": null, "detail": "{\"status\":\"blocked\"}"}
+{"id": 1794171000000000483, "timestamp": "2026-12-09 14:28:14.481029", "event_type": "task_updated", "task_id": "QA-GITREINS-19", "actor": "foreman", "tick_number": null, "detail": "{\"status\":\"pending\"}"}
