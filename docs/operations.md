@@ -204,24 +204,34 @@ here only so a reader of an older revision knows what changed.
 # git push github gitreins          # RETIRED 2026-12-02 — frozen legacy branch, not the canonical store
 ```
 
-As of 2026-12-06: `c9468e077581128f08e795d2e56ae9c329499bf6` was the
+As of 2026-12-09: `96834d599396d29d807b43251c6ca2318b851e6b` is the measured
 `refs/gitreins/history` tip. The legacy `gitreins` branch is frozen and is not
 its backup.
 
-2026-12-06 secrets-gate hold: the tip-tree scan found credential-shaped material
-requiring review, and earlier reachable history has not been scanned. The
-`gitlab-mirror` history ref was absent when checked. Do not push until those
-findings and the entire reachable history are reviewed; see
-`.coding-hermes/evidence/ops-gitreins-002-secrets-scan-2026-12-06.md`.
-A clean tip alone does not establish that older commits are safe to export.
+2026-12-09 secrets review: the ENTIRE reachable history of the ref (901
+commits, ~102.9 MB of diffs) was scanned with gitleaks at pin `96834d59`; all
+234 raw findings were dispositioned CLEAN — synthetic literals from the repo's
+own secrets-guard test fixtures, obvious placeholders, or prose false
+positives. See
+`.coding-hermes/evidence/ops-gitreins-002-secrets-scan-2026-12-09.md`, which
+supersedes the 2026-12-06 tip-tree scan
+(`ops-gitreins-002-secrets-scan-2026-12-06.md`). The review hold is lifted:
+nothing in the ref is a genuine credential.
 
-A provisional local bundle script and user timer were created on 2026-12-07,
-but the timer is disabled pending review: the upload and restore paths have not
-been verified, and the secrets hold above remains in force. The script is at
-`~/.hermes/scripts/gitreins-history-offhost.sh`; do not enable its export gate
-until the complete reachable history has been reviewed and the destination and
-restore process have been verified. The ref tip observed on 2026-12-07 was
-`655eb227b95eda6297efda9b0f7f75e64336dcda`.
+The off-host push remains HELD on a different ground: `git push gitlab-mirror
+refs/gitreins/history:refs/gitreins/history` is refused by the repo's own
+pre-push gate (`gitreins push-check`), which flags 16 commits carrying the same
+synthetic fixture values and offers no value-level suppression. Lifting that
+needs an owner decision: an allowlist entry for `.gitreins/history/.*` in
+`.gitleaks.toml` (a secrets-policy change) or explicit authorization to push
+past the gate. `gitlab-mirror` did not carry the ref as of 2026-12-09.
+
+A provisional local bundle script and user timer were created on 2026-12-07;
+the timer stays disabled pending the push hold above and verification of the
+upload and restore paths. The script is at
+`~/.hermes/scripts/gitreins-history-offhost.sh`. The ref tip observed on
+2026-12-07 was `655eb227b95eda6297efda9b0f7f75e64336dcda`; the tip measured on
+2026-12-09 is `96834d599396d29d807b43251c6ca2318b851e6b`.
 
 Also arrange host backup for the gitignored local ledgers (`tasks.yaml`,
 `qa-ledger.jsonl`, `usage.jsonl`, the job store). None of those are reconstructible
