@@ -11,7 +11,8 @@ never fails the whole verdict.
 
 Design authority: ``specs/SPEC-GR208-citation-check.md`` (adjusted by this
 task's dispatch: the module name, the ``file-must-be-in-the-diff`` membership
-rule, and the acceptance seam — the evaluator's verdict-acceptance point, not
+rule — relaxed by GR-250 to ``in-the-diff OR resolvable-in-the-tree`` — and
+the acceptance seam — the evaluator's verdict-acceptance point, not
 ``engine/judge.py``).
 
 Contract highlights:
@@ -176,8 +177,14 @@ def check_citation(
 
     1. The path is relative and contained within ``scan_root`` — an absolute
        path or a ``../`` traversal never reads outside the scan root (R7/R16).
-    2. The named file IS in ``diff_paths`` — the change under review changed
-       it (this task's membership rule; SPEC-GR208 panel D7 agrees).
+    2. The named file IS in ``diff_paths`` OR resolves to a real file in the
+       post-change tree (``scan_root``) — the change under review changed it,
+       or it is a tracked file the judge legitimately cited as cross-check
+       context (GR-250: a docs-only change must not have its tracked-but-
+       unchanged citations downgraded as ``outside_diff``; the tree read is
+       the source of truth). A path that is NEITHER in the diff NOR present
+       in the tree is genuinely unresolvable and stays ``outside_diff``
+       (GR-250 negative control — unchanged behavior).
     3. The file exists inside the post-change tree (``scan_root``) — a deleted
        path is in the diff but the working tree no longer carries its content,
        so the cited lines cannot be shown (R: deleted file).
@@ -207,9 +214,12 @@ def check_citation(
         target.relative_to(root)
     except (ValueError, OSError):
         return unverified("outside_scan_root")
-    if path not in diff_paths:
+    in_tree = target.is_file()
+    if path not in diff_paths and not in_tree:
+        # GR-250 negative control: not part of the graded change AND not
+        # resolvable in the post-change tree — genuinely unresolvable.
         return unverified("outside_diff")
-    if not target.is_file():
+    if not in_tree:
         return unverified("deleted_or_missing")
     try:
         content = target.read_bytes().decode("utf-8")
@@ -221,12 +231,19 @@ def check_citation(
     return CitationCheck(citation=citation, verified=True)
 
 
-def _downgrade_item(item: Any) -> bool:
+def _downgrade_item(item: Any, check: CitationCheck) -> bool:
     """Set item → NOT_VERIFIABLE/citation_unverified (SPEC-GR208 §3.2).
 
     An item that is already ``NOT_VERIFIABLE`` keeps its first non-empty GR-178
     reason — the citation diagnostic still names the unverified citation, but
     the settling instruction the judge originally wrote is preserved.
+
+    GR-250: the downgrade is also stamped on the item itself —
+    ``citation_downgrade_reason`` (always :data:`CITATION_UNVERIFIED_REASON`,
+    the evaluator-mechanics marker) and ``citation_downgrade_citation`` (the
+    raw ``path:line`` that failed, e.g. the outside_diff path) — so the
+    serialized verdict item distinguishes a citation-pass downgrade from a
+    product defect without reading the verdict-level diagnostics record.
 
     Returns True when the item was mutated.
     """
@@ -239,6 +256,8 @@ def _downgrade_item(item: Any) -> bool:
         return False
     item.status = STATUS_NOT_VERIFIABLE
     item.not_verifiable_reason = CITATION_UNVERIFIED_REASON
+    item.citation_downgrade_reason = CITATION_UNVERIFIED_REASON
+    item.citation_downgrade_citation = check.citation.raw
     return True
 
 
@@ -292,7 +311,7 @@ def verify_verdict_citations(
                             "reason": check.reason,
                         }
                     )
-                    _downgrade_item(item)
+                    _downgrade_item(item, check)
 
         failure_modes = getattr(verdict, "failure_modes", None) or []
         for fm_index, failure_mode in enumerate(failure_modes):

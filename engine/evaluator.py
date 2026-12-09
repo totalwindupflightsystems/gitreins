@@ -522,6 +522,15 @@ class VerdictItem:
     # PASS. None (absent, never empty) when the model emitted no band, so
     # every verdict produced before GR-205 serializes exactly as before.
     rubric_band: str | None = None
+    # GR-250: when the deterministic citation pass downgraded this item, WHY —
+    # ``citation_downgrade_reason`` is always CITATION_UNVERIFIED_REASON (the
+    # evaluator-mechanics marker) and ``citation_downgrade_citation`` is the
+    # raw ``path:line`` citation that failed (e.g. the outside_diff path), so
+    # a consumer reads the downgrade off the serialized item itself. None for
+    # every other item, so verdicts with no citation downgrades serialize
+    # exactly as before.
+    citation_downgrade_reason: str | None = None
+    citation_downgrade_citation: str | None = None
 
 
 #: GR-205: the CLOSED band vocabulary of tier-2 rubric grading (PROMETHEUS-2
