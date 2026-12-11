@@ -1,0 +1,41 @@
+{
+  "wave_id": "gitreins-foreman-2026-12-11-08-48-57",
+  "tick_id": "gitreins-foreman-2026-12-11-08-48-57",
+  "composed_at": "2026-12-11T09:05:00Z",
+  "budget": 12,
+  "workers": [
+    {
+      "row": "GR-252",
+      "worktree": "/home/kara/worktrees/gitreins-GR-252",
+      "branch": "wt/GR-252",
+      "base_sha": "aef761f3",
+      "gitreins_task": "GR-252",
+      "model": "gpt-6.2-astra",
+      "provider": "openai-codex",
+      "status": "dispatching"
+    },
+    {
+      "row": "QA-GITREINS-22",
+      "worktree": "/home/kara/worktrees/gitreins-QA-GITREINS-22",
+      "branch": "wt/QA-GITREINS-22",
+      "base_sha": "aef761f3",
+      "gitreins_task": "QA-GITREINS-22",
+      "model": "gpt-6.2-astra",
+      "provider": "openai-codex",
+      "status": "dispatching"
+    }
+  ],
+  "parked_with_reason": [
+    {"row": "RELEASE-032", "reason": "fix already committed unmerged on wt/RELEASE-032-R2 (08d12312); remaining arm is a serialized tier-2 judge; judge lane already carries this wave's 2 post-worker judges — next tick"},
+    {"row": "INT-STATE-DB-001", "reason": "cleanup execution owner-gated (live shared state.db)"},
+    {"row": "OPS-GITREINS-002", "reason": "blocked-owner-push-gate: gitlab-mirror pre-push secret rule needs owner ruling (a/b/c)"},
+    {"row": "GR-250", "reason": "blocked-judge-coverage-instrument; GR-252 (this wave) feeds its unblock path"},
+    {"row": "RELEASE-033", "reason": "depends_on RELEASE-032"},
+    {"row": "QA-GITREINS-19", "reason": "no verified safe clean-machine host"},
+    {"row": "QA-GITREINS-20", "reason": "bunker-mvp host-side cgroup repair; shared fleet host, not this lane's files"},
+    {"row": "QA-GITREINS-21", "reason": "work complete in wt; needs a judge + close; serialized behind this wave's judges"},
+    {"row": "QA-GITREINS-23", "reason": "mechanism unknown on this host; needs fresh bunker-mvp battery"},
+    {"row": "RELEASE-030", "reason": "releng release decision (NO CUT pass-80 recorded); not a worker task"},
+    {"row": "RELEASE-035", "reason": "judge-budget investigation; requires judge reruns, serialized behind wave judges"}
+  ]
+}
