@@ -68,7 +68,9 @@ def _is_sensitive_path(path: str) -> bool:
     )
 
 
-def build_risk_rows(changed_files: Iterable[str]) -> list[dict[str, Any]]:
+def build_risk_rows(
+    changed_files: Iterable[str], config: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """Return deterministic advisory rows for *changed_files*, or ``[]``.
 
     No row has a graded status and no caller needs to consult ``passed`` to
@@ -78,7 +80,18 @@ def build_risk_rows(changed_files: Iterable[str]) -> list[dict[str, Any]]:
     paths = sorted({path.replace("\\", "/") for path in changed_files if path})
     rows: list[dict[str, Any]] = []
 
-    sensitive = [path for path in paths if _is_sensitive_path(path)]
+    from engine.guard_manager import _sensitive_path_override_globs
+
+    override_globs = _sensitive_path_override_globs(config or {})
+    sensitive = [
+        path
+        for path in paths
+        if _is_sensitive_path(path)
+        and not any(
+            fnmatch.fnmatch(path, glob) or fnmatch.fnmatch(path.rsplit("/", 1)[-1], glob)
+            for glob in override_globs
+        )
+    ]
     if sensitive:
         rows.append(
             {
@@ -128,7 +141,9 @@ def risk_rows_for_result(workdir: str, result: Any) -> list[dict[str, Any]]:  # 
     cached = getattr(result, "risk_rows", None)
     if isinstance(cached, list):
         return cached
-    rows = build_risk_rows(collect_changed_files(workdir))
+    from gitreins.cli import load_config
+
+    rows = build_risk_rows(collect_changed_files(workdir), load_config(workdir))
     try:
         result.risk_rows = rows
     except (AttributeError, TypeError):

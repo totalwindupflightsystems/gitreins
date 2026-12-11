@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if ! command -v docker >/dev/null 2>&1; then
+  printf '%s\n' 'docker CLI not found' >&2
+  exit 1
+fi
+if ! docker compose version >/dev/null 2>&1; then
+  printf '%s\n' 'docker compose plugin not found' >&2
+  exit 1
+fi
+
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT

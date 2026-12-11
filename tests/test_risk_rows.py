@@ -73,6 +73,24 @@ def test_risk_sensitive_path_diff_produces_persisted_advisory_row(tmp_path: Path
     assert "Advisory risk rows (ungraded)" in summary
     assert "config/.env.production" in summary
 
+    config_dir = repo / ".gitreins"
+    config_dir.mkdir(exist_ok=True)
+    (config_dir / "config.yaml").write_text(
+        "guards:\n  sensitive_paths:\n    allow:\n      - 'docker/.env.*'\n"
+    )
+    (repo / "docker").mkdir()
+    (repo / "docker" / ".env.example").write_text("EXAMPLE=placeholder\n")
+    _git(repo, "add", "--", "docker/.env.example")
+    allowed_result = JudgeResult(task_id="risk-allowed", passed=True)
+    allowed_verdict = build_verdict_data(str(repo), _task(), allowed_result)
+    assert allowed_verdict["risk_rows"][0]["paths"] == ["config/.env.production"]
+
+    _git(repo, "reset", "--", "config/.env.production")
+    only_allowed = build_verdict_data(
+        str(repo), _task(), JudgeResult(task_id="allowed", passed=True)
+    )
+    assert "risk_rows" not in only_allowed
+
 
 def test_risk_clean_small_diff_omits_key_from_every_serialized_surface(tmp_path: Path) -> None:
     repo = _repository_with_base_commit(tmp_path)
