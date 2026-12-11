@@ -1,0 +1,33 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-11-06-53-25",
+  "composed_at": "2026-12-11T07:00:00Z",
+  "wave_budget": 12,
+  "workers": 3,
+  "worker_model": "gpt-6.2-astra",
+  "worker_provider": "commandcode",
+  "seat_probe": "PROBE-OK via bare -z --provider commandcode; openai-codex route 0-call-wedged (known failure)",
+  "rows": [
+    {
+      "id": "RELEASE-038",
+      "worktree": "/home/kara/worktrees/gitreins-RELEASE-038",
+      "branch": "wt/RELEASE-038",
+      "files": [".github/workflows/ci.yml", ".github/workflows/release.yml"],
+      "depends_on": []
+    },
+    {
+      "id": "RELEASE-037",
+      "worktree": "/home/kara/worktrees/gitreins-RELEASE-037",
+      "branch": "wt/RELEASE-037",
+      "files": ["scripts/sync_gitlab_mirror.py", "~/.hermes/scripts/gitreins-mirror-sync.sh"],
+      "depends_on": []
+    },
+    {
+      "id": "RELEASE-034",
+      "worktree": "/home/kara/worktrees/gitreins-RELEASE-034",
+      "branch": "wt/RELEASE-034",
+      "files": ["docs/release-readiness/release-notes-v0.23.0.md"],
+      "depends_on": []
+    }
+  ],
+  "independence": "No depends_on edges among the three; disjoint file seams (workflows vs mirror-sync script vs release notes doc). RELEASE-030/033 excluded (blocked on RELEASE-032 judge outage); QA-19/20/22/23 excluded (battery/fresh-agent work too heavy for current loadavg ~14); INT-STATE-DB-001 owner-gated; OPS-GITREINS-002 owner-push-gate; GR-250 judge-provider-capacity."
+}
