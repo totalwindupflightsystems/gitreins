@@ -85,7 +85,13 @@ credentials or unrelated sensitive files in the build context, especially when
 using a remote Docker builder. Docker administrators can inspect container
 environment variables; use a trusted host and rotate exposed credentials.
 
+Copy the template to `.env` in the repository root and replace its placeholders
+with real values before starting the service. The template validates Compose
+configuration only; its placeholders are not usable credentials.
+
 ```bash
+cp docker/.env.example .env
+# Edit .env with your deployment values before continuing.
 docker compose build
 docker compose up -d
 # Check logs without printing environment variables:

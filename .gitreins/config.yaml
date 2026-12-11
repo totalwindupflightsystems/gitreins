@@ -1,5 +1,14 @@
 guards:
   secrets: true
+  # QA-GITREINS-21: docker/.env.example is a placeholder-only template (no real
+  # values; scripts/verify_compose_env.sh proves a clean clone validates with
+  # it). The builtin credential-store path class blocks any tracked env file
+  # regardless of content, so ship the designed, audible override: the guard
+  # prints "sensitive-path override applied: docker/.env.example" whenever this
+  # glob rescues a finding, so a pass that used it is never silent.
+  sensitive_paths:
+    allow:
+    - docker/.env.example
   lint: true
   tests: true
   # GR-237: validate prefixed ch:trace markers across repository text surfaces.
