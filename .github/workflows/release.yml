@@ -15,8 +15,8 @@ jobs:
     outputs:
       already_published: ${{ steps.check.outputs.already_published }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - name: Verify tag matches pyproject version
@@ -146,7 +146,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Create release notes
         if: needs.publish.outputs.already_published != 'true'
         uses: softprops/action-gh-release@v2
