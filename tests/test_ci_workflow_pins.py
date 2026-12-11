@@ -36,6 +36,14 @@ class TestWorkflowPins:
     def test_workflow_parses_as_yaml(self) -> None:
         doc = yaml.safe_load(_text())
         assert "test" in doc["jobs"]
+        steps = doc["jobs"]["test"]["steps"]
+        compose_steps = [s for s in steps if s.get("run") == "bash scripts/verify_compose_env.sh"]
+        assert len(compose_steps) == 1
+        assert compose_steps[0].get("if") == "matrix.python-version == '3.10'"
+        assert compose_steps[0].get("continue-on-error") is not True
+        assert "3.10" in doc["jobs"]["test"]["strategy"]["matrix"]["python-version"]
+        triggers = doc.get("on", doc.get(True))
+        assert "push" in triggers and "pull_request" in triggers
 
     def test_no_floating_latest_install(self) -> None:
         """No install line may resolve its target at run time."""

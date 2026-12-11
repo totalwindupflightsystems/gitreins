@@ -12,6 +12,9 @@ jobs:
         python-version: ["3.10", "3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
+      - name: Verify compose env template (QA-GITREINS-21)
+        if: matrix.python-version == '3.10'
+        run: bash scripts/verify_compose_env.sh
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
