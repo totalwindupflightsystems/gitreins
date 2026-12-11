@@ -8,6 +8,7 @@ refuse to let the pin or the retry fall out again.
 """
 
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -60,6 +61,42 @@ class TestWorkflowPins:
 
 
 class TestInstallResilience:
+    def test_cppcheck_retry_and_failure_paths(self) -> None:
+        step = next(
+            s for s in _steps() if s.get("name") == "Install system tools for LSP/static analysis"
+        )
+        run = step["run"]
+        assert step.get("continue-on-error") is not True
+        assert not re.search(r"\|\|\s*true\b", run)
+        # Exercise the actual apt portion, independently of the Go installation.
+        apt_run = run.split("# INT-CI-8", 1)[0]
+        match = re.search(r"for attempt in (\d+(?:\s+\d+)+); do", apt_run)
+        assert match is not None
+        attempts = [int(value) for value in match.group(1).split()]
+        assert 2 <= len(attempts) <= 5
+        for failure, expected_status, expected_calls in (
+            ("update", 1, ["update"] * len(attempts)),
+            ("install", 1, ["update", "install"] * len(attempts)),
+            ("transient", 0, ["update", "update", "install"]),
+        ):
+            stub = f'''\ncount=0
+sudo() {{
+  echo "CALL:$2"
+  if [ "$2" = update ]; then
+    count=$((count + 1))
+    if [ "{failure}" = update ] || {{ [ "{failure}" = transient ] && [ "$count" -eq 1 ]; }}; then return 1; fi
+  elif [ "{failure}" = install ]; then return 1; fi
+  return 0
+}}
+sleep() {{ :; }}
+'''
+            result = subprocess.run(
+                ["bash", "-e", "-c", stub + apt_run], capture_output=True, text=True, check=False
+            )
+            calls = re.findall(r"^CALL:(\w+)$", result.stdout, re.MULTILINE)
+            assert calls == expected_calls
+            assert (result.returncode == 0) == (expected_status == 0), result.stdout + result.stderr
+
     def test_install_retries(self) -> None:
         assert "for attempt in 1 2 3" in _install_step()
 

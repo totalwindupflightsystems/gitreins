@@ -29,8 +29,21 @@ jobs:
           # change the job. An explicit version keeps that requirement auditable.
           STATICCHECK_VERSION: v0.8.1
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq cppcheck
+          # Refresh the index on every attempt; a stale or failed index can
+          # make cppcheck appear unavailable even when the package exists.
+          cppcheck_installed=0
+          for attempt in 1 2 3; do
+            if sudo apt-get update -qq && sudo apt-get install -y -qq cppcheck; then
+              cppcheck_installed=1
+              break
+            fi
+            echo "::warning::cppcheck install attempt ${attempt} failed"
+            if [ "$attempt" -lt 3 ]; then sleep 5; fi
+          done
+          if [ "$cppcheck_installed" -ne 1 ]; then
+            echo "::error::cppcheck could not be installed in 3 attempts"
+            exit 1
+          fi
           # INT-CI-8 — the module fetch is network-sensitive: run 34628610209
           # failed test (3.12) with `proxy.golang.org ... stream error: stream
           # ID 37; INTERNAL_ERROR` while reading the golang.org/x/tools zip,
