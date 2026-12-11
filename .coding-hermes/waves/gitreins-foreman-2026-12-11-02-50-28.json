@@ -1,0 +1,36 @@
+{
+  "tick_id": "gitreins-foreman-2026-12-11-02-50-28",
+  "created_at_utc": "2026-12-11T02:56:00Z",
+  "wave_budget": 12,
+  "workers_dispatched": 3,
+  "worker_model": "gpt-6.1-terra",
+  "worker_provider": "openai-codex",
+  "seat_note": "Mandated seat gpt-6.2-astra@openai-codex returned hard HTTP 404 on 5 consecutive calls (probe session local-8953db0ac2da..., agent.log 21:54:14-21:55:08Z) — real unavailability authorizes the switch per tick policy. Fallback gpt-6.1-terra@openai-codex 404s from fresh sessions for ~4 min of backoff, then serves (probe local-6378f768... responded after 293.6s); concurrent live sessions serve terra at the same minute, so the lane is live, just with new-session start latency. Seat verification from session_model_usage will be done per worker at +60s; caveat: usage rows for local CLI probe sessions were not present in state.db, so agent.log API-call binding per session id is the primary proof.",
+  "base_sha": "0a9f36cc",
+  "base_ref": "github/main",
+  "rows": [
+    {
+      "row_id": "RELEASE-036",
+      "worktree": "/home/kara/worktrees/gitreins-RELEASE-036",
+      "branch": "wt/RELEASE-036",
+      "scope": ".github/workflows/ci.yml install step determinism (+ tests/test_ci_workflow_pins.py)",
+      "lifecycle": "gitreins task RELEASE-036 created+started 2026-12-11"
+    },
+    {
+      "row_id": "QA-GITREINS-21",
+      "worktree": "/home/kara/worktrees/gitreins-QA-GITREINS-21",
+      "branch": "wt/QA-GITREINS-21",
+      "scope": "docker/.env.example (new) + scripts/verify_compose_env.sh (new) + docs/operations.md compose section",
+      "lifecycle": "gitreins task QA-GITREINS-21 created+started 2026-12-11"
+    },
+    {
+      "row_id": "QA-GITREINS-23",
+      "worktree": "/home/kara/worktrees/gitreins-QA-GITREINS-23",
+      "branch": "wt/QA-GITREINS-23",
+      "scope": "tests/test_guard_manager.py + tests/test_command_hygiene.py (and engine reap code if root-caused)",
+      "lifecycle": "gitreins task QA-GITREINS-23 created+started 2026-12-11"
+    }
+  ],
+  "independence": "No depends_on edges between the three rows; seams disjoint (ci.yml vs docker+docs vs test files). RELEASE-038 (Node20 pins, also ci.yml) deliberately deferred to a later tick to avoid same-file wave conflict.",
+  "dispatch_plane": "session.create healthy this tick (3 probes created sessions); state.db 64.6GB writer contention is chronic (INT-STATE-DB-001) — retries opportunistic."
+}
