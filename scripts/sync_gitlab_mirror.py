@@ -63,6 +63,53 @@ def git(*args: str, check: bool = True) -> str:
     return out.strip()
 
 
+def mirror_tip(ref: str) -> str:
+    """An empty successful advertisement means create-only; lookup errors are fatal."""
+    listing = git("ls-remote", "--refs", REMOTE, ref)
+    if not listing:
+        return ""
+    match = re.fullmatch(r"([0-9a-f]{40}|[0-9a-f]{64})\t" + re.escape(ref), listing)
+    if not match:
+        raise SystemExit(f"unexpected ls-remote response for {ref}: {listing}")
+    return match[1]
+
+
+def push_mirror(local: str) -> None:
+    ref = f"refs/heads/{MIRROR_BRANCH}"
+    expected = mirror_tip(ref)
+    push = subprocess.run(
+        [
+            "git",
+            "push",
+            "--porcelain",
+            f"--force-with-lease={ref}:{expected}",
+            REMOTE,
+            f"{local}:{ref}",
+        ],
+        env={**os.environ, "LC_ALL": "C"},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if push.returncode:
+        # Dec 9: another writer installed exactly our SHA while pre-push scanned.
+        # Only a ref-transaction rejection can converge, never a refused local hook.
+        reasons = (
+            "[rejected] (stale info)",
+            "[remote rejected] (failed to update ref)",
+            "[remote rejected] (incorrect old value provided)",
+        )
+        if not any(f"!\t{local}:{ref}\t{reason}" in push.stdout.splitlines() for reason in reasons):
+            raise SystemExit(f"mirror push failed:\n{push.stdout}{push.stderr}")
+    actual = mirror_tip(ref)
+    if actual != local:
+        raise SystemExit(
+            f"{ref} expected {local}, found {actual or '(absent)'}; not merging\n"
+            f"{push.stdout}{push.stderr}"
+        )
+    print(f"   {MIRROR_BRANCH} = {actual[:8]}")
+
+
 def api(tok: str, method: str, path: str, payload: dict | None = None):
     url = f"{GITLAB}/api/v4/{path}"
     data = json.dumps(payload).encode() if payload is not None else None
@@ -116,9 +163,7 @@ def main() -> int:
         return 2
 
     print(f"\n1. push {MIRROR_BRANCH} (unprotected) ...")
-    git("push", "--force", REMOTE, f"main:refs/heads/{MIRROR_BRANCH}")
-    mirror_sha = re.split(r"\s+", git("ls-remote", REMOTE, f"refs/heads/{MIRROR_BRANCH}"))[0]
-    print(f"   {MIRROR_BRANCH} = {mirror_sha[:8]}")
+    push_mirror(local)
 
     print("2. open/reuse the mirror merge request ...")
     code, mrs = api(
@@ -166,7 +211,10 @@ def main() -> int:
             status = mr.get("detailed_merge_status") or mr.get("merge_status")
             has_conflicts = mr.get("has_conflicts")
             if status in ("mergeable", "can_be_merged") and not has_conflicts:
-                code, res = api(tok, "PUT", f"projects/{proj}/merge_requests/{iid}/merge")
+                # GitLab rejects the merge if another writer moved the source after our push.
+                code, res = api(
+                    tok, "PUT", f"projects/{proj}/merge_requests/{iid}/merge", {"sha": local}
+                )
                 print(f"   merge: {code} {str(res)[:140]}")
                 if code in (200, 201):
                     merged = True
