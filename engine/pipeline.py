@@ -63,6 +63,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import yaml
 
 from engine import command_hygiene, lang_detect, scanner_nice, usage
+from engine import langfuse
 from engine.evidence_bounds import (
     _ERROR_TEST_LINE,
     MAX_STEP_EVIDENCE_CHARS as _MAX_STEP_EVIDENCE_CHARS,
@@ -1397,62 +1398,79 @@ class Pipeline:
         Returns:
             Dict with overall verdict and per-stage results.
         """
-        self._stage_results = {}
-        self._stage_context = None
-        self._diff_digest = self._compute_diff_digest()
+        # LANGFUSE-001: open the run's (opt-in, fail-open) Langfuse trace.
+        # None — and a no-op — whenever the environment has not opted in.
+        run_trace = langfuse.judge_trace_start(self.workdir, task, trigger)
+        results: dict[str, Any] | None = None
+        try:
+            self._stage_results = {}
+            self._stage_context = None
+            self._diff_digest = self._compute_diff_digest()
 
-        for stage_def in self.stages:
-            # Check if this stage should run for this trigger
-            stage_on = stage_def.get("on", ["pre-eval", "pre-commit"])
-            if trigger not in stage_on:
-                logger.debug(
-                    "Skipping stage %s (trigger mismatch: %s)", stage_def.get("id"), trigger
-                )
-                continue
+            for stage_def in self.stages:
+                # Check if this stage should run for this trigger
+                stage_on = stage_def.get("on", ["pre-eval", "pre-commit"])
+                if trigger not in stage_on:
+                    logger.debug(
+                        "Skipping stage %s (trigger mismatch: %s)", stage_def.get("id"), trigger
+                    )
+                    continue
 
-            # Check condition
-            if not self._check_condition(stage_def.get("condition"), task):
-                logger.debug("Skipping stage %s (condition not met)", stage_def.get("id"))
-                continue
+                # Check condition
+                if not self._check_condition(stage_def.get("condition"), task):
+                    logger.debug("Skipping stage %s (condition not met)", stage_def.get("id"))
+                    continue
 
-            stage_id = stage_def.get("id", f"stage_{len(self._stage_results)}")
-            logger.info("Running stage: %s", stage_id)
+                stage_id = stage_def.get("id", f"stage_{len(self._stage_results)}")
+                logger.info("Running stage: %s", stage_id)
 
-            # DF-034: name each phase as it happens. An ai_eval stage reports
-            # before its (long, silent) evaluator loop starts; the evaluator's
-            # own iterations and judging then report through the callback. The
-            # guard is named the moment its stage lands — never after the
-            # whole run, which would print "tier-1 guard ok" after the
-            # tier-2 lines it precedes.
-            if self._stage_has_ai_eval(stage_def):
-                self._report("tier-2 evaluating")
+                # DF-034: name each phase as it happens. An ai_eval stage reports
+                # before its (long, silent) evaluator loop starts; the evaluator's
+                # own iterations and judging then report through the callback. The
+                # guard is named the moment its stage lands — never after the
+                # whole run, which would print "tier-1 guard ok" after the
+                # tier-2 lines it precedes.
+                if self._stage_has_ai_eval(stage_def):
+                    self._report("tier-2 evaluating")
 
-            if stage_def.get("parallel"):
-                result = self._run_parallel_stage(stage_id, stage_def, task)
-            else:
-                result = self._run_sequential_stage(stage_id, stage_def, task)
+                if stage_def.get("parallel"):
+                    result = self._run_parallel_stage(stage_id, stage_def, task)
+                else:
+                    result = self._run_sequential_stage(stage_id, stage_def, task)
 
-            # DF-GITREINS-POC-16: carry the stage's coverage marker into the
-            # verdict (see StageResult). Declared by the stage definition, so
-            # a custom pipeline simply has none.
-            result.coverage = stage_def.get("coverage", "")
-            result.degraded = bool(stage_def.get("degraded", False))
-            result.skipped_steps = list(stage_def.get("skipped_steps") or [])
-            result.degradation_reason = stage_def.get("degradation_reason", "")
-            # TRUST-001: a step that skipped AT RUNTIME (linter missing on this
-            # machine) is a degradation the stage definition cannot declare in
-            # advance. Fold it in so verdict.json carries skipped_steps and a
-            # judge-gated merge-back can refuse a pass whose gates never ran.
-            _record_runtime_skips(result)
+                # DF-GITREINS-POC-16: carry the stage's coverage marker into the
+                # verdict (see StageResult). Declared by the stage definition, so
+                # a custom pipeline simply has none.
+                result.coverage = stage_def.get("coverage", "")
+                result.degraded = bool(stage_def.get("degraded", False))
+                result.skipped_steps = list(stage_def.get("skipped_steps") or [])
+                result.degradation_reason = stage_def.get("degradation_reason", "")
+                # TRUST-001: a step that skipped AT RUNTIME (linter missing on this
+                # machine) is a degradation the stage definition cannot declare in
+                # advance. Fold it in so verdict.json carries skipped_steps and a
+                # judge-gated merge-back can refuse a pass whose gates never ran.
+                _record_runtime_skips(result)
 
-            self._stage_results[stage_id] = result
-            self._stage_context = self._context_from_stage(result)
-            if stage_id == "tier1":
-                # DF-034: one line per evaluator phase — the guard closes here,
-                # in run order, whether or not the evaluator stage follows.
-                self._report("tier-1 guard ok" if result.passed else "tier-1 guard failed")
+                self._stage_results[stage_id] = result
+                self._stage_context = self._context_from_stage(result)
+                if stage_id == "tier1":
+                    # DF-034: one line per evaluator phase — the guard closes here,
+                    # in run order, whether or not the evaluator stage follows.
+                    self._report("tier-1 guard ok" if result.passed else "tier-1 guard failed")
 
-        return self._compile_results()
+            results = self._compile_results()
+        finally:
+            # LANGFUSE-001: close the trace on EVERY exit — a run that raised
+            # still exports its root span, marked ERROR with a constant string
+            # (never the exception text). No-op when no trace was opened.
+            stages = results.get("stages") if isinstance(results, dict) else None
+            langfuse.judge_trace_finish(
+                run_trace,
+                passed=bool(results.get("passed")) if isinstance(results, dict) else None,
+                error=None if isinstance(results, dict) else "pipeline raised",
+                stages=stages,
+            )
+        return results
 
     @staticmethod
     def _stage_has_ai_eval(stage_def: dict[str, Any]) -> bool:

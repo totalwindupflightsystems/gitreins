@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Opt-in Langfuse judge tracing (LANGFUSE-001)** — with both
+  `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set, every judge run
+  exports one OpenTelemetry trace to the Langfuse OTLP endpoint
+  (`<LANGFUSE_HOST>/api/public/otel/v1/traces`, JSON encoding, Basic auth):
+  a `gitreins.judge` root span (task id, trigger, duration, stage counters,
+  pass/fail) plus one child span per `usage.jsonl` row (step, token counts,
+  outcome, credential-free provenance). Opt-in by keys, narrowing switch
+  `GITREINS_LANGFUSE`, timeout `GITREINS_LANGFUSE_TIMEOUT` (default 3s).
+  Privacy: metadata only — prompts, diffs, source, and key material have no
+  code path into the exporter; error exports carry a constant marker, never
+  exception text. Fail-open: daemon queue exporter, drop-on-full; an
+  unreachable host or 5xx cannot fail, delay, or change a verdict. No new
+  dependencies. See [docs/integrations/langfuse.md](docs/integrations/langfuse.md).
+
 ## [0.23.0] - 2026-12-01
 
 ### Added
