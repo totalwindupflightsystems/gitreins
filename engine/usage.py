@@ -208,6 +208,16 @@ def append_usage_row(
     # accumulator the CLI completion record reads (single accounting path).
     _run_tokens[0] += tokens_in_count
     _run_tokens[1] += tokens_out_count
+    # LANGFUSE-001: the opt-in remote trace export rides this SAME single
+    # accounting path — one best-effort notification after the row landed,
+    # never a second measurement of the run. Swallowed like every failure
+    # here: telemetry can never fail or block a grade.
+    try:
+        from engine.langfuse import note_usage_row as _langfuse_note
+
+        _langfuse_note(row)
+    except Exception:
+        pass
     return True
 
 

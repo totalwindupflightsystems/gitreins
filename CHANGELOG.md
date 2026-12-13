@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Opt-in Langfuse judge tracing (LANGFUSE-001)** — with both
+  `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set AND an explicit
+  `GITREINS_LANGFUSE=true`, every judge run exports one OpenTelemetry trace
+  to the Langfuse OTLP endpoint
+  (`<LANGFUSE_HOST>/api/public/otel/v1/traces`, JSON encoding, Basic auth):
+  a `gitreins.judge` root span (task id, trigger, duration, stage counters,
+  pass/fail) plus one child span per usage row the run appended while its
+  trace was current — the judge's own ai_eval/tier2 steps, parallel-stage
+  steps included (step, token counts, outcome, credential-free provenance;
+  the counters ride as `gitreins.*` span metadata, not Langfuse's usage
+  panel). Rows written outside a judge run — e.g. the Jev resolution gate's
+  `resolution` rows — stay in the local ledger and never export. Explicit
+  opt-in only: ambient
+  `LANGFUSE_*` keys alone never enable export (unset/blank/false/garbage
+  switch keeps it off). Transport is pinned: `LANGFUSE_HOST` must be HTTPS
+  except loopback (`localhost`/`127.0.0.1`/`[::1]`, for tests/self-host),
+  and the trace POST never follows redirects, so the Basic credentials
+  cannot be forwarded to another origin. Timeout
+  `GITREINS_LANGFUSE_TIMEOUT` (default 3s).
+  Privacy: metadata only — prompts, diffs, source, and key material have no
+  code path into the exporter; error exports carry a constant marker, never
+  exception text. Fail-open: daemon queue exporter, drop-on-full; an
+  unreachable host or 5xx cannot fail, delay, or change a verdict. No new
+  dependencies. See [docs/integrations/langfuse.md](docs/integrations/langfuse.md).
+
+### Fixed
+- **Parallel-stage Langfuse context propagation (LANGFUSE-002)** — a
+  parallel stage's steps run on `ThreadPoolExecutor` threads, and
+  `executor.submit` does not carry contextvars across, so the run's
+  current-trace context was invisible there: every usage row appended
+  inside a parallel stage exported with no parent, and the run's root span
+  showed no children. `_run_parallel_stage` now submits each step through
+  its own independent `contextvars.copy_context()`, so child usage spans
+  attach to the run's root span again, sibling steps cannot contaminate
+  each other's context, and back-to-back runs cannot mix traces. Covered
+  by a production-path regression (`Pipeline.run` over a parallel stage of
+  two judge steps, twice).
+
 ## [0.23.0] - 2026-12-01
 
 ### Added
