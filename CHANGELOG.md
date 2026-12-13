@@ -14,8 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the Langfuse OTLP endpoint
   (`<LANGFUSE_HOST>/api/public/otel/v1/traces`, JSON encoding, Basic auth):
   a `gitreins.judge` root span (task id, trigger, duration, stage counters,
-  pass/fail) plus one child span per `usage.jsonl` row (step, token counts,
-  outcome, credential-free provenance). Explicit opt-in only: ambient
+  pass/fail) plus one child span per usage row the run appended while its
+  trace was current — the judge's own ai_eval/tier2 steps, parallel-stage
+  steps included (step, token counts, outcome, credential-free provenance;
+  the counters ride as `gitreins.*` span metadata, not Langfuse's usage
+  panel). Rows written outside a judge run — e.g. the Jev resolution gate's
+  `resolution` rows — stay in the local ledger and never export. Explicit
+  opt-in only: ambient
   `LANGFUSE_*` keys alone never enable export (unset/blank/false/garbage
   switch keeps it off). Transport is pinned: `LANGFUSE_HOST` must be HTTPS
   except loopback (`localhost`/`127.0.0.1`/`[::1]`, for tests/self-host),
@@ -27,6 +32,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exception text. Fail-open: daemon queue exporter, drop-on-full; an
   unreachable host or 5xx cannot fail, delay, or change a verdict. No new
   dependencies. See [docs/integrations/langfuse.md](docs/integrations/langfuse.md).
+
+### Fixed
+- **Parallel-stage Langfuse context propagation (LANGFUSE-002)** — a
+  parallel stage's steps run on `ThreadPoolExecutor` threads, and
+  `executor.submit` does not carry contextvars across, so the run's
+  current-trace context was invisible there: every usage row appended
+  inside a parallel stage exported with no parent, and the run's root span
+  showed no children. `_run_parallel_stage` now submits each step through
+  its own independent `contextvars.copy_context()`, so child usage spans
+  attach to the run's root span again, sibling steps cannot contaminate
+  each other's context, and back-to-back runs cannot mix traces. Covered
+  by a production-path regression (`Pipeline.run` over a parallel stage of
+  two judge steps, twice).
 
 ## [0.23.0] - 2026-12-01
 

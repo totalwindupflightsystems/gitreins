@@ -593,6 +593,127 @@ def test_pipeline_exception_still_exports_root_span_marked_error(
     assert langfuse._current_run.get() is None
 
 
+def _parallel_judge_config() -> dict[str, Any]:
+    """One parallel stage whose two ai_eval steps append usage rows."""
+    return {
+        "pipeline": {
+            "stages": [
+                {
+                    "id": "tier2",
+                    "parallel": True,
+                    "on": ["pre-eval"],
+                    "condition": "true",
+                    "steps": [
+                        {"id": "step_a", "type": "ai_eval", "max_iterations": -1},
+                        {"id": "step_b", "type": "ai_eval", "max_iterations": -1},
+                    ],
+                }
+            ]
+        }
+    }
+
+
+def _run_parallel_judge(run_id: str, tmp_path: Path, llm_client: Any, verdict: Any) -> None:
+    """One REAL ``Pipeline.run`` over the parallel judge stage (production path).
+
+    The usage row is appended by ``_append_judge_usage`` INSIDE the pool
+    thread ``_run_parallel_stage`` submits, so this exercises the exact seam
+    LANGFUSE-002 fixed: the tier-2 token rows are emitted from worker
+    threads that must see the run's trace context. The evaluator itself is
+    the only stand-in — every other layer (stage dispatch, executor submit,
+    the ledger append, the exporter) is the production code.
+    """
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from engine.pipeline import Pipeline
+
+    pipeline = Pipeline(_parallel_judge_config(), str(tmp_path), llm=llm_client)
+    with patch("engine.evaluator.AgenticEvaluator") as mock_eval:
+        mock_eval.return_value.evaluate.return_value = verdict
+        # Real counter values: _append_judge_usage reads these off the cap.
+        mock_eval.return_value.eval_cap = SimpleNamespace(
+            cumulative_input_tokens=120,
+            cumulative_output_tokens=9,
+            cumulative_cache_read=4,
+            cumulative_cache_write=0,
+        )
+        results = pipeline.run({"id": run_id, "title": "t", "criteria": ["c1 shipped"]}, "pre-eval")
+    assert results["passed"] is True
+
+
+def test_parallel_stage_usage_spans_attach_to_the_run_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capture_server: str, llm_client: Any
+) -> None:
+    """LANGFUSE-002, production path: parallel steps' usage rows attach to the run.
+
+    Pre-fix, ``executor.submit`` ran the step on a pool thread that could
+    not see the current-run ContextVar, so the tier-2 rows appended inside a
+    parallel stage exported with no parent — the root span had no children.
+    Two back-to-back runs also prove NO cross-run contamination: every child
+    span attaches to its own run's root by trace id AND parent span id, and
+    no run borrows the other's trace.
+    """
+    from engine.evaluator import Verdict, VerdictItem
+
+    _enable(monkeypatch, capture_server)
+    verdict = Verdict(
+        verdict="COMPLETE",
+        items=[VerdictItem("c1 shipped", "PASS", "ok")],
+        summary="done",
+    )
+    run_ids = ["P-PAR-A", "P-PAR-B"]
+    for run_id in run_ids:
+        _run_parallel_judge(run_id, tmp_path, llm_client, verdict)
+
+    # 2 runs x (2 parallel child rows + 1 root span) = 6 payloads.
+    posts = _wait_for_captured(6)
+    assert len(posts) == 6
+
+    roots: dict[str, dict[str, Any]] = {}  # task id -> root span
+    children: list[dict[str, Any]] = []
+    for post in posts:
+        span = post["body"]["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+        if span["name"] == "gitreins.judge":
+            roots[_span_attrs(span)["gitreins.task_id"]["stringValue"]] = span
+        else:
+            children.append(span)
+    assert set(roots) == set(run_ids)
+    assert len({r["traceId"] for r in roots.values()}) == 2  # distinct traces
+    assert len(children) == 4
+    assert sorted(c["name"] for c in children) == [
+        "gitreins.step.step_a",
+        "gitreins.step.step_a",
+        "gitreins.step.step_b",
+        "gitreins.step.step_b",
+    ]
+
+    # Every child belongs to exactly one run's trace and hangs off THAT
+    # run's root span — never a sibling's, never the previous run's.
+    task_by_trace = {r["traceId"]: task_id for task_id, r in roots.items()}
+    for child in children:
+        assert child["traceId"] in task_by_trace
+        assert child["parentSpanId"] == roots[task_by_trace[child["traceId"]]]["spanId"]
+    for run_id in run_ids:
+        run_trace_id = roots[run_id]["traceId"]
+        run_children = [c for c in children if c["traceId"] == run_trace_id]
+        assert sorted(c["name"] for c in run_children) == [
+            "gitreins.step.step_a",
+            "gitreins.step.step_b",
+        ]
+    assert len({c["spanId"] for c in children}) == 4  # no duplicated payloads
+
+    # The child rows carry the measured counters as span metadata.
+    step_a = next(c for c in children if c["name"] == "gitreins.step.step_a")
+    assert _span_attrs(step_a)["gitreins.tokens_in"] == {"intValue": "120"}
+
+    # The caller's context is clean after both runs; the local ledger still
+    # holds every row (export never replaces the accounting path).
+    assert langfuse._current_run.get() is None
+    rows = usage.load_usage_rows(str(tmp_path))
+    assert sorted(r["step"] for r in rows) == ["step_a", "step_a", "step_b", "step_b"]
+
+
 # ── 3. exporter failure is non-fatal and non-blocking ────────────────────────
 
 

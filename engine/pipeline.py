@@ -49,6 +49,7 @@ pipeline:
 """
 
 import concurrent.futures
+import contextvars
 import hashlib
 import json
 import logging
@@ -1549,9 +1550,26 @@ class Pipeline:
         result = StageResult(id=stage_id)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(steps)) as executor:
-            futures = {
-                executor.submit(self._run_step, step, task, stage_id): step for step in steps
-            }
+            # LANGFUSE-002: one INDEPENDENT copy of this thread's context per
+            # submitted unit. ``executor.submit`` does not propagate
+            # contextvars onto pool threads (verified empirically on this
+            # repo's CPython), so the
+            # Langfuse current-run ContextVar set by ``judge_trace_start``
+            # was invisible inside a parallel stage: every usage row appended
+            # there — the tier-2 judge step's token row — was exported with
+            # no parent and the run's root span showed no children. A fresh
+            # ``copy_context()`` per step (never one shared Context object)
+            # is deliberate: children attach to the run's root, concurrent
+            # units never enter the same Context at once, and a ``set()``
+            # inside one step cannot bleed into a sibling step or into the
+            # next run's trace. Sequential stages run on the calling thread
+            # and need no copy.
+            futures: dict[concurrent.futures.Future[StepResult], dict[str, Any]] = {}
+            for step in steps:
+                step_context = contextvars.copy_context()
+                futures[executor.submit(step_context.run, self._run_step, step, task, stage_id)] = (
+                    step
+                )
             for future in concurrent.futures.as_completed(futures):
                 step_result = future.result()
                 result.steps.append(step_result)

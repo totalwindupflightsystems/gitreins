@@ -39,6 +39,9 @@ a runtime dependency) — and sends the ``x-langfuse-ingestion-version: 4``
 header. Trace shape: a root span ``gitreins.judge`` per ``Pipeline.run`` with
 the run-level metadata, plus one child span per usage row the run appended
 (named ``gitreins.step.<step>``), linked by trace id and parent span id.
+Parallel stages append from pool threads: each submitted step runs in its own
+``contextvars.copy_context()`` of the run's context (``executor.submit`` does
+not propagate contextvars), so its rows still attach to the run's root span.
 
 Privacy contract (fail-safe by construction): spans carry ONLY credential-free
 metadata — task id, trigger, step name, token counts, outcome, the resolved
