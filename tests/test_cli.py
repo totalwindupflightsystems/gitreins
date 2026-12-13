@@ -3546,23 +3546,177 @@ class TestInitRunnerGitignoreAndWarning:
         assert "[extend]" in content, "generated config must contain [extend]"
         assert "useDefault = true" in content, "generated config must extend default ruleset"
 
-    def test_universal_exclusions_always_present(self, tmp_workdir: str) -> None:
-        """Every project gets .git/, .gitreins/, *.log exclusions (as regexps)."""
-        import subprocess
+    # ── DF-035: the generated default must NOT blanket-exclude committed .log ──
+    #
+    # Auger incident: the init-generated .gitleaks.toml carried a universal
+    # '''.*\\.log''' allowlist entry, so gitleaks, the whole-tree judge scan
+    # and the pre-push gate silently skipped EVERY .log file — including
+    # tracked, committed logs, which are a common real leak vector (build and
+    # deploy logs echo credentials). The default config now scans .log files
+    # like any other tracked file; projects that want specific runtime logs
+    # excluded add narrow entries themselves.
 
+    # Synthetic secret pieces, kept in separate constants and glued only at
+    # runtime (DF-026 concat-glue rule; same policy as tests/test_push_secrets.py).
+    # The value is fake and never corresponds to a real credential.
+    _D035_GHP_PREFIX = "ghp_"
+    _D035_GHP_BODY = "Zt6Kw2Rv9Qx4Nb7Mc1Df5Hg8Jl3Ps0YeTu4Vb7Xz"
+
+    @staticmethod
+    def _init_python_project(tmp_workdir: str) -> None:
+        """Fresh init on a minimal Python repo with git identity configured."""
         os.makedirs(os.path.join(tmp_workdir, ".git"), exist_ok=True)
         with open(os.path.join(tmp_workdir, "main.py"), "w") as f:
             f.write("print('hello')\n")
         with open(os.path.join(tmp_workdir, "setup.py"), "w") as f:
             f.write("# placeholder\n")
-        subprocess.run(["git", "init", "-q"], cwd=tmp_workdir)
+        subprocess.run(["git", "init", "-q"], cwd=tmp_workdir, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "gitleaks-test@example.invalid"],
+            cwd=tmp_workdir,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "Gitleaks config test"],
+            cwd=tmp_workdir,
+            check=True,
+        )
         result = run_cli("init", cwd=tmp_workdir)
         assert result.returncode == 0
+        # The fixture's subject is the GENERATED CONFIG's scan behaviour
+        # (gitleaks + the pre-push gate), not the hook wiring init also
+        # installs — and the DF-035 tests below deliberately COMMIT a
+        # synthetic secret, which the fixture's own pre-commit guard would
+        # veto post-fix. Point core.hooksPath at an empty dir so the
+        # fixture's commits are plain git; the real repo's guards are
+        # untouched (this only affects the throwaway tmp repo).
+        no_hooks_dir = os.path.join(tmp_workdir, ".fixture-hooks-disabled")
+        os.makedirs(no_hooks_dir, exist_ok=True)
+        subprocess.run(
+            ["git", "config", "core.hooksPath", no_hooks_dir], cwd=tmp_workdir, check=True
+        )
+
+    def test_universal_exclusions_always_present(self, tmp_workdir: str) -> None:
+        """Every project gets .git/ and .gitreins/ exclusions (as regexps).
+
+        DF-035: committed .log files are NOT excluded — they are scanned like
+        any other tracked file (a blanket .log allowlist hid real committed
+        credentials in the Auger incident).
+        """
+        self._init_python_project(tmp_workdir)
 
         content = open(os.path.join(tmp_workdir, ".gitleaks.toml")).read()
         assert r"\.git/" in content
         assert r"\.gitreins/" in content
-        assert r".*\.log" in content
+        assert r"\.log" not in content
+
+    def test_generated_default_scans_committed_log_secret(self, tmp_workdir: str) -> None:
+        """DF-035: gitleaks grades a synthetic secret committed in a tracked .log.
+
+        Red-proof of the Auger incident: with the pre-fix '''.*\\.log'''
+        allowlist entry both scan modes returned clean (rc=0); post-fix the
+        generated default carries no log exclusion and both the whole-tree
+        mode the guard/judge run and the history mode flag the finding.
+        Skipped when gitleaks is not installed.
+        """
+        gitleaks = shutil.which("gitleaks")
+        if gitleaks is None:
+            pytest.skip("gitleaks not installed")
+
+        self._init_python_project(tmp_workdir)
+
+        # COMMIT a tracked .log carrying the synthetic token (assembled at
+        # runtime from split constants — DF-026 concat-glue rule).
+        fake_token = self._D035_GHP_PREFIX + self._D035_GHP_BODY
+        with open(os.path.join(tmp_workdir, "app.log"), "w") as f:
+            f.write(f"2026-12-13 deploy: GITHUB_TOKEN={fake_token}\n")
+        subprocess.run(["git", "add", "app.log", ".gitleaks.toml"], cwd=tmp_workdir, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "fixture"], cwd=tmp_workdir, check=True)
+
+        toml_path = os.path.join(tmp_workdir, ".gitleaks.toml")
+        # Leg 1 — the guard's whole-tree mode (`detect --no-git`).
+        tree_scan = subprocess.run(
+            [
+                gitleaks,
+                "detect",
+                "--source",
+                tmp_workdir,
+                "--no-git",
+                "--verbose",
+                "--no-banner",
+                "--no-color",
+                "--config",
+                toml_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        tree_out = tree_scan.stdout + tree_scan.stderr
+        assert tree_scan.returncode == 1, (
+            "expected gitleaks to FLAG the committed .log secret in whole-tree "
+            f"mode (rc=1), got rc={tree_scan.returncode}:\n{tree_out}"
+        )
+        assert "app.log" in tree_out, f"finding must name app.log:\n{tree_out}"
+
+        # Leg 2 — history mode: the leak is inside a real commit.
+        history_scan = subprocess.run(
+            [
+                gitleaks,
+                "detect",
+                "--source",
+                tmp_workdir,
+                "--verbose",
+                "--no-banner",
+                "--no-color",
+                "--config",
+                toml_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        history_out = history_scan.stdout + history_scan.stderr
+        assert history_scan.returncode == 1, (
+            "expected gitleaks to FLAG the committed .log secret in history "
+            f"mode (rc=1), got rc={history_scan.returncode}:\n{history_out}"
+        )
+        assert "app.log" in history_out, f"finding must name app.log:\n{history_out}"
+
+    def test_generated_default_push_gate_flags_committed_log_secret(self, tmp_workdir: str) -> None:
+        """DF-035: the pre-push gate grades a synthetic secret committed in .log.
+
+        push-check skips added lines in files matching the repo's own
+        .gitleaks.toml [allowlist].paths; with the pre-fix generated default
+        every .log path was skipped (labels empty), post-fix nothing excludes
+        .log and the GitHub-pat-shaped fixture is refused.
+        """
+        from engine.push_secrets import scan_push_range
+
+        self._init_python_project(tmp_workdir)
+
+        def _commit(name: str, text: str) -> str:
+            with open(os.path.join(tmp_workdir, name), "w") as f:
+                f.write(text)
+            subprocess.run(["git", "add", name], cwd=tmp_workdir, check=True)
+            subprocess.run(
+                ["git", "commit", "-q", "-m", f"add {name}"], cwd=tmp_workdir, check=True
+            )
+            return subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=tmp_workdir,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        base = _commit("main.py", "print('hello')\n")
+        fake_token = self._D035_GHP_PREFIX + self._D035_GHP_BODY
+        head = _commit("app.log", f"2026-12-13 deploy: GITHUB_TOKEN={fake_token}\n")
+
+        findings = scan_push_range(tmp_workdir, head, base)
+        assert findings, "committed .log secret must be flagged by the push gate"
+        assert "GitHub personal access token" in findings
 
     def test_glob_to_regex_helper(self) -> None:
         """_glob_to_regex converts glob paths to valid Go regexps (DF-001)."""
