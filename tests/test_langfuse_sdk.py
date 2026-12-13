@@ -32,13 +32,19 @@ Covered contracts (the same ones the direct OTLP writer promises):
    hands each parallel stage step) attaches to the run's root; concurrent
    runs in separate threads and successive runs each keep their own trace,
    with no cross-run bleed.
-5. **Privacy** — only the credential-free allowlist reaches the wire: no
+6. **Privacy** — only the credential-free allowlist reaches the wire: no
    prompts, no source, no key material (a row carrying planted prompt/secret
    fields exports without them), values clipped to 200 chars.
-6. **Fail-open** — a rejected export (HTTP 500) or a stalling endpoint
+7. **Fail-open** — a rejected export (HTTP 500) or a stalling endpoint
    raises nothing out of the API, and every drain stays bounded.
-7. **Degradation** — with the SDK genuinely unavailable, an opted-in sdk-
+8. **Degradation** — with the SDK genuinely unavailable, an opted-in sdk-
    backend run still exports through the direct OTLP writer.
+9. **Config-mismatch refusal** — a later configuration with a different
+   host, keys, or timeout is never silently rerouted through the pinned
+   client: the SDK path refuses it, the run falls back to the direct writer
+   targeting the REQUESTED destination, and nothing reaches the first one.
+   (`tests/test_langfuse_sdk_config_mismatch.py` proves the same contract
+   without the extra installed.)
 """
 
 from __future__ import annotations
@@ -46,6 +52,7 @@ from __future__ import annotations
 import base64
 import contextvars
 import gzip
+import logging
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -698,3 +705,147 @@ def test_sdk_is_v4_per_the_supported_surface() -> None:
     major = int(_langfuse_pkg.__version__.split(".")[0])
     assert major == 4
     assert langfuse_sdk.sdk_available() is True
+
+
+# ── 8. config mismatch: a divergent config is never rerouted ─────────────────
+#
+# The v4 SDK pins its exporter endpoint process-wide at FIRST client
+# construction, so a second destination must NEVER be served by the pinned
+# client — engine.langfuse_sdk refuses the divergent config instead.
+
+
+class _SecondDestinationHandler(_ReceiverHandler):
+    """A second local endpoint with its OWN capture list (shadowed attr)."""
+
+    captured: list[dict[str, Any]] = []
+
+    def do_POST(self) -> None:  # noqa: N802 - http.server naming
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        entry = {
+            "path": self.path,
+            "auth": self.headers.get("Authorization"),
+            "ctype": self.headers.get("Content-Type"),
+            "encoding": self.headers.get("Content-Encoding"),
+            "ingestion": self.headers.get("x-langfuse-ingestion-version"),
+            "body": body,
+        }
+        with _SecondDestinationHandler.lock:
+            _SecondDestinationHandler.captured.append(entry)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b'{"partialSuccess":{}}')
+
+
+# Second project's keys — also deliberately NOT shaped like real keys.
+_SECOND_PUBLIC_KEY = "pk-fixture-second-project"
+_SECOND_SECRET_KEY = "fixture-second-secret-not-a-real-key"
+_SECOND_AUTH = "Basic " + base64.b64encode(
+    f"{_SECOND_PUBLIC_KEY}:{_SECOND_SECRET_KEY}".encode("utf-8")
+).decode("ascii")
+
+
+def test_divergent_config_never_reroutes_second_run_to_first_destination(
+    monkeypatch: pytest.MonkeyPatch,
+    receiver: str,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Run 1 pins config A; run 2 (config B: other host+keys+timeout) must be
+    refused by the SDK path and land ONLY at B's endpoint."""
+    _enable_sdk(monkeypatch, receiver)
+    _run_one(str(tmp_path), "T-FIRST", "step-first")
+    first_captured = _wait_for_captured(1)
+    assert _spans_for_task(_decoded_requests(first_captured), "T-FIRST")
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _SecondDestinationHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    _SecondDestinationHandler.captured = []
+    second_url = f"http://127.0.0.1:{server.server_address[1]}"
+    # The fallback builds a direct-writer exporter in the process-global
+    # registry — restore whatever was found, exactly (see the missing-SDK
+    # fallback test above for why).
+    before_exporters = dict(langfuse._exporters)
+    try:
+        _enable_sdk(monkeypatch, second_url, timeout="5")
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", _SECOND_PUBLIC_KEY)
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", _SECOND_SECRET_KEY)
+        monkeypatch.setattr(langfuse, "_backend_warning_emitted", False)
+        monkeypatch.setattr(langfuse_sdk, "_mismatch_warning_emitted", False, raising=False)
+        with caplog.at_level(logging.WARNING):
+            trace = langfuse.judge_trace_start(str(tmp_path), {"id": "T-SECOND"}, "pre-eval")
+        # The SDK path refused the divergent config → the run still exported,
+        # through the direct OTLP writer targeting config B.
+        assert isinstance(trace, langfuse.JudgeRunTrace)
+        assert langfuse_sdk._client_config_key == (
+            receiver,
+            _PUBLIC_KEY,
+            _SECRET_KEY,
+            3.0,
+        )  # the pinned client was NOT re-keyed to config B
+        langfuse.note_usage_row({"ts": time.time(), "step": "tier2", "tokens_in": 5})
+        langfuse.judge_trace_finish(trace, passed=True)
+        assert langfuse.flush(5.0) is True
+
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline and not _SecondDestinationHandler.captured:
+            time.sleep(0.02)
+        second_captured = list(_SecondDestinationHandler.captured)
+        assert second_captured, "run 2 never reached its own (correct) destination"
+        for entry in second_captured:
+            assert entry["path"] == "/api/public/otel/v1/traces"
+            assert entry["auth"] == _SECOND_AUTH
+            assert entry["ctype"] == "application/json"  # direct writer, not the SDK
+            assert entry["ingestion"] == "4"
+        assert "T-SECOND" in repr(second_captured)
+
+        # THE privacy assertion: nothing from run 2 exists on the FIRST
+        # destination (decoded off the SDK's protobuf captures).
+        first_spans = _decoded_requests(_wait_for_captured(0))
+        assert not _spans_for_task(first_spans, "T-SECOND")
+        assert _spans_for_task(first_spans, "T-FIRST")  # sanity: run 1 is there
+
+        # The refusal is loud and value-free.
+        warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+        assert any("refused" in m and "divergent" in m for m in warnings)
+        for secret in (
+            _PUBLIC_KEY,
+            _SECRET_KEY,
+            _SECOND_PUBLIC_KEY,
+            _SECOND_SECRET_KEY,
+            receiver,
+            second_url,
+        ):
+            for message in warnings:
+                assert secret not in message, f"warning disclosed {secret!r}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        with langfuse._exporters_lock:
+            langfuse._exporters.clear()
+            langfuse._exporters.update(before_exporters)
+
+
+def test_get_sdk_client_reuses_same_config_and_refuses_divergent(
+    monkeypatch: pytest.MonkeyPatch, receiver: str
+) -> None:
+    """Same config → the pinned client; a divergent one → refused, unchanged."""
+    _enable_sdk(monkeypatch, receiver)
+    config = langfuse.LangfuseConfig.from_env()
+    assert config is not None
+    first = langfuse_sdk.get_sdk_client(config)
+    assert langfuse_sdk.get_sdk_client(config) is first  # reuse preserved
+
+    divergent = langfuse.LangfuseConfig(
+        host="http://127.0.0.1:9",
+        public_key=_SECOND_PUBLIC_KEY,
+        secret_key=_SECOND_SECRET_KEY,
+        timeout_s=7.0,
+        backend="sdk",
+    )
+    with pytest.raises(langfuse_sdk.SdkConfigMismatchError):
+        langfuse_sdk.get_sdk_client(divergent)
+    assert langfuse_sdk._client is first  # pinned client untouched
+    assert langfuse_sdk.get_sdk_client(config) is first  # reuse survives refusal

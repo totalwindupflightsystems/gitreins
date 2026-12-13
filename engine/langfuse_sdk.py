@@ -44,6 +44,16 @@ rides contextvars, so usage rows appended on worker threads still attach to
 the run's root — verified against the installed SDK. Concurrent and successive
 runs each get their own trace id and their own context; nothing bleeds.
 
+**No cross-destination rerouting** — the SDK pins its exporter endpoint
+process-wide at FIRST client construction. A later configuration with a
+different host, keys, or timeout is REFUSED (:class:`SdkConfigMismatchError`):
+the client is never silently reused, because reuse would export the run's
+trace to the FIRST configuration's project — data leaving for a destination
+its operator did not configure. The caller treats the refusal like any SDK
+failure and falls back to the direct OTLP writer, which targets the
+REQUESTED configuration (and the warning that explains the refusal carries
+no URLs and no key material).
+
 **Fail-open** — every entry point swallows every exception. An unreachable
 host, a rejected export, an SDK bug: none of it can raise out of this module,
 block the judge, or touch a verdict. The judge's wall clock is never touched:
@@ -146,6 +156,22 @@ def _meta(pairs: Mapping[str, Any]) -> dict[str, str]:
 _client: Any | None = None
 _client_config_key: tuple[str, str, str, float] | None = None
 _clients_lock = threading.Lock()
+#: One-time refusal notice per process — a divergent config must be loud, but
+#: an embedding that calls with mismatched configs in a loop must not spam.
+_mismatch_warning_emitted = False
+
+
+class SdkConfigMismatchError(RuntimeError):
+    """A divergent Langfuse configuration arrived after the client was pinned.
+
+    Raised instead of silently reusing the pinned client: the SDK exports to
+    the FIRST construction's endpoint regardless of what a later client
+    object claims, so reuse would send this run's trace to the FIRST
+    configuration's project — a destination its operator did not configure.
+    The caller (:mod:`engine.langfuse`) treats this like any SDK-path
+    failure and falls back to the direct OTLP writer, which targets the
+    REQUESTED configuration. Carries no host, URL, or key material.
+    """
 
 
 def get_sdk_client(config: Any) -> Any:
@@ -155,18 +181,24 @@ def get_sdk_client(config: Any) -> Any:
     endpoint is pinned process-wide at FIRST client construction. A second
     ``Langfuse(host=...)`` returns a distinct Python object whose spans still
     export to the FIRST client's endpoint — so a per-config client cache
-    would silently misroute every run after a config change. The cache here
-    therefore keeps exactly one client; a later divergent config reuses the
-    pinned client (debug log, no URLs/keys). Within a gitreins process the
-    env-derived config is constant, so this is unobservable in production.
+    would silently misroute every run after a config change, exporting one
+    project's telemetry into another project. The cache therefore keeps
+    exactly one client: the SAME configuration reuses it; a DIVERGENT one
+    (different host, keys, or timeout) is refused with
+    :class:`SdkConfigMismatchError` after a one-time WARNING — no URLs, no
+    key material, no destination values in the message. The refusal happens
+    BEFORE any span exists, so nothing is enqueued for the earlier
+    destination; the caller falls back to the direct OTLP writer keyed by
+    the requested configuration, which is a different transport with its own
+    per-config exporter — the correct destination, not a reroute.
 
-    May raise (SDK init is not guaranteed to succeed in every environment);
-    the caller in :mod:`engine.langfuse` treats any exception as "SDK backend
-    unavailable" and falls back to the direct writer. Key material is held in
-    memory only — the same way the direct exporter holds its Basic header —
-    and is never logged.
+    May raise (the refusal above, and SDK init is not guaranteed to succeed
+    in every environment); the caller in :mod:`engine.langfuse` treats any
+    exception as "SDK backend unavailable" and falls back to the direct
+    writer. Key material is held in memory only — the same way the direct
+    exporter holds its Basic header — and is never logged.
     """
-    global _client, _client_config_key
+    global _client, _client_config_key, _mismatch_warning_emitted
     key = (config.host, config.public_key, config.secret_key, config.timeout_s)
     with _clients_lock:
         if _client is None:
@@ -194,7 +226,20 @@ def get_sdk_client(config: Any) -> Any:
             )
             _client_config_key = key
         elif key != _client_config_key:
-            logger.debug("langfuse sdk client pinned to its first configuration; reusing it")
+            # Never route a run through a client pinned to another
+            # destination: reuse would export it to the FIRST config's
+            # host/project. Refuse before any span is created.
+            if not _mismatch_warning_emitted:
+                _mismatch_warning_emitted = True
+                logger.warning(
+                    "langfuse SDK client is pinned to its first configuration; "
+                    "a divergent one (different host, keys, or timeout) was "
+                    "requested and is refused rather than rerouted — no data "
+                    "was sent to the earlier destination"
+                )
+            raise SdkConfigMismatchError(
+                "langfuse sdk client pinned to a divergent configuration; refusing to reuse it"
+            )
         return _client
 
 

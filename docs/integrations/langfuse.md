@@ -143,6 +143,19 @@ exit so one-shot CLI judges do not lose their trace — the drain is bounded by
 latency opting in can add, and the judge run itself never waits on it. A
 `kill -9` or crash may drop whatever is still queued.
 
+## Backend pinning and misroute refusal
+
+The Langfuse v4 SDK pins its exporter endpoint process-wide at the FIRST
+client construction, so `engine.langfuse_sdk` keeps exactly one SDK client
+per process. A configuration that arrives with a different host, project
+keys, or timeout is refused (`SdkConfigMismatchError`) instead of silently
+reusing the pinned client — reuse would export the run's trace to the FIRST
+configuration's project, a destination its operator did not configure. The
+refusal happens before any span exists, a one-time warning explains it (no
+URLs, no key material), and the run still exports through the direct OTLP
+writer, which targets the REQUESTED configuration. Identical configurations
+keep reusing the pinned client as before.
+
 ## Verification
 
 `tests/test_langfuse.py` exercises all four contracts: inert-unless-explicitly-
@@ -166,4 +179,12 @@ auth, ingestion header, root/child linkage, session id), parent-child
 parallel context across `copy_context()` workers plus concurrent and
 successive runs, the privacy allowlist (planted prompt/source/secret fields
 never reach the wire; values clipped to 200 chars), fail-open under a 500
-and a stalling endpoint, and the missing-SDK fallback to the direct writer.
+and a stalling endpoint, the missing-SDK fallback to the direct writer, and
+the config-mismatch refusal (two independent configurations: the second run
+lands only at its own destination, never at the first's).
+`tests/test_langfuse_sdk_config_mismatch.py` proves that refusal contract in
+environments WITHOUT the extra installed: the client constructor is the only
+stub, and two real loopback receivers show a divergent second configuration
+falling back to the direct writer with its own auth — the first destination
+captures nothing — plus same-config reuse and per-field refusal (host,
+public key, secret key, timeout).
