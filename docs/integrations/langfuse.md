@@ -18,6 +18,7 @@ Environment variables, read when a judge run starts:
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse base URL (EU region shown; use `https://us.cloud.langfuse.com` for US, or your self-hosted URL). Must be HTTPS: plain `http://` is accepted only for loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) so tests and self-hosted instances keep working; any other non-HTTPS host disables export. A URL that already contains `/api/public/otel` is honored as given. |
 | `GITREINS_LANGFUSE` | unset | **Required explicit opt-in:** `1`/`true`/`yes`/`on` turns export on (both keys are still required). Unset, blank, `0`/`false`/`no`/`off`, or any unrecognized value keeps it off — ambient `LANGFUSE_*` keys set in the environment for some other tool never enable export on their own. |
 | `GITREINS_LANGFUSE_TIMEOUT` | `3` | Per-POST timeout in seconds, clamped to [0.1, 30]. |
+| `GITREINS_LANGFUSE_BACKEND` | `otlp` | Which transport exports the traces: `otlp` (default — GitReins' own OTLP/JSON writer, no extra dependency) or `sdk` (the Langfuse Python SDK v4, optional `langfuse` extra — see below). Values are case-insensitive; anything unrecognized fails SAFE back to `otlp` with a one-time warning. This changes the transport only — the opt-in, transport policy, privacy allowlist, and fail-open behavior are identical under both. |
 
 Keys come from your Langfuse project settings (Project Settings → API Keys).
 They are sent only as the `Authorization: Basic` header of the trace POST.
@@ -66,6 +67,73 @@ A run that raises still exports its root span, marked ERROR with the constant
 string `gitreins.error: "pipeline raised"` — exception text never leaves the
 checkout.
 
+## SDK backend (`GITREINS_LANGFUSE_BACKEND=sdk`)
+
+The optional `langfuse` extra routes the SAME traces through the real
+[Langfuse Python SDK v4](https://pypi.org/project/langfuse/) instead of the
+built-in OTLP/JSON writer:
+
+```bash
+pip install "gitreins[langfuse]"   # langfuse>=4,<5 — v4 is deliberate; v5 is a separate major
+export GITREINS_LANGFUSE_BACKEND=sdk
+```
+
+Everything else is identical — same `GITREINS_LANGFUSE` opt-in, same keys,
+same `LANGFUSE_HOST` HTTPS/loopback policy, same privacy allowlist, same
+fail-open behavior. What the SDK transport changes:
+
+- **Real OpenTelemetry spans** under the SDK's own tracer, POSTed as
+  protobuf to `<host>/api/public/otel/v1/traces` with Basic auth and the
+  `x-langfuse-ingestion-version: 4` header re-attached via the client's
+  `additional_headers` (the bare SDK does not send it).
+- **v4 observations-first model**: the run's task id rides as the Langfuse
+  session id (`session.id`) and its metadata as trace-level metadata on the
+  root AND every child observation; run identity is mirrored at observation
+  level so the payload matches the direct writer one-for-one.
+- **Strict Langfuse-SDK span filter**: the client is constructed with
+  `should_export_span=langfuse.is_langfuse_span`, so ONLY spans the Langfuse
+  SDK itself created are exported. The SDK's default filter is deliberately
+  NOT used: it also exports any span carrying `gen_ai.*` attributes and any
+  span from a known LLM instrumentation scope (e.g.
+  `opentelemetry.instrumentation.openai`) — and those spans embed the
+  conversation itself (`gen_ai.prompt`/`gen_ai.completion`), so the default
+  would export a host's LLM prompts into the Langfuse project this opt-in
+  targets. Every GitReins observation is created by the SDK's own tracer, so
+  the strict filter still exports all of them (verified on the wire).
+- **Eager export** (`flush_at=1`, `flush_interval=0.2`): spans ship on end,
+  like the direct writer, instead of waiting on the SDK's batch schedule a
+  one-shot CLI process would exit before.
+- **One client per process, first configuration wins**: the SDK pins its
+  exporter endpoint process-wide at first construction (a second
+  `Langfuse(host=...)` re-exports to the first client's endpoint — verified
+  live against 4.18.0), so the backend caches exactly one client and a later
+  divergent config reuses it. Within a GitReins process the config is
+  constant, so this is unobservable in production.
+- **Tokens ride observation metadata, not `usage_details`**: the SDK
+  silently drops `usage_details` on span-type observations (verified), and a
+  usage row is a point-in-time counter, not an LLM generation — so the
+  counters export as `langfuse.observation.metadata.gitreins.tokens_*`,
+  exactly mirroring the direct writer's attribute payload. They do NOT
+  populate Langfuse's native token-usage/cost panels under either backend.
+- **Degradation, not disappearance**: if the extra is not installed, the
+  installed package is not a v4 SDK, or the SDK path raises, the run falls
+  back to the direct writer (one-time warning, no URLs or key material in
+  the log) — an opted-in run still exports.
+- **Bounded shutdown drain, with a disclosed SDK caveat**: GitReins' own
+  drain is bounded — the SDK's blocking `flush()` runs in a helper thread
+  joined against the atexit bound (≤3s, `GITREINS_LANGFUSE_TIMEOUT` capped),
+  and an unreachable endpoint cannot hang it. The bound covers GitReins'
+  WAIT, not the whole exit path: the Langfuse SDK registers its OWN `atexit`
+  shutdown (queue drain plus consumer-thread joins through the OTel batch
+  processor's retry policy) that GitReins cannot bound, so under the SDK
+  backend a stalled endpoint can delay interpreter exit by MORE than 3s —
+  the ≤3s figure is our drain, not an end-to-end guarantee.
+
+**Python support**: the SDK v4 line requires Python ≥ 3.10 and < 4.0 —
+exactly this project's floor (`requires-python = ">=3.10"`), so the extra
+needs no extra marker. The integration suite runs the real SDK against a
+local receiver on both counts (see below).
+
 ## Privacy contract
 
 Spans carry only the allowlisted metadata above, built from the same fields
@@ -82,10 +150,27 @@ emitting never blocks the judge, and every entry point swallows every
 failure. An unreachable host, a 5xx response, or a slow network cannot fail,
 delay, or change a verdict; the local `.gitreins/usage.jsonl` ledger write is
 unaffected. Export happens asynchronously; a short drain runs at interpreter
-exit so one-shot CLI judges do not lose their trace — the drain is bounded by
-`GITREINS_LANGFUSE_TIMEOUT` (capped at 3 seconds), which is the only exit
-latency opting in can add, and the judge run itself never waits on it. A
-`kill -9` or crash may drop whatever is still queued.
+exit so one-shot CLI judges do not lose their trace. Under the default direct
+writer that drain is bounded by `GITREINS_LANGFUSE_TIMEOUT` (capped at 3
+seconds) and is the only exit latency opting in can add. Under the SDK
+backend (`GITREINS_LANGFUSE_BACKEND=sdk`) the same bound covers GitReins'
+drain, but the Langfuse SDK additionally registers its own atexit shutdown
+which GitReins cannot bound — see the SDK backend section above. The judge
+run itself never waits on any of this. A `kill -9` or crash may drop
+whatever is still queued.
+
+## Backend pinning and misroute refusal
+
+The Langfuse v4 SDK pins its exporter endpoint process-wide at the FIRST
+client construction, so `engine.langfuse_sdk` keeps exactly one SDK client
+per process. A configuration that arrives with a different host, project
+keys, or timeout is refused (`SdkConfigMismatchError`) instead of silently
+reusing the pinned client — reuse would export the run's trace to the FIRST
+configuration's project, a destination its operator did not configure. The
+refusal happens before any span exists, a one-time warning explains it (no
+URLs, no key material), and the run still exports through the direct OTLP
+writer, which targets the REQUESTED configuration. Identical configurations
+keep reusing the pinned client as before.
 
 ## Verification
 
@@ -101,3 +186,27 @@ of two judge steps twice and proves each run's usage rows attach to that
 run's root span by trace id and parent span id — pre-fix, rows appended on
 a parallel stage's pool threads exported with no parent — with no
 cross-run trace mixing.
+
+`tests/test_langfuse_sdk.py` does the same for the SDK backend with the REAL
+installed SDK v4 (it skips cleanly when the `langfuse` extra is absent):
+backend selection and safe fallbacks, opt-in unchanged, live protobuf export
+decoded with `opentelemetry-proto` against a local OTLP receiver (endpoint,
+auth, ingestion header, root/child linkage, session id), parent-child
+parallel context across `copy_context()` workers plus concurrent and
+successive runs, the privacy allowlist (planted prompt/source/secret fields
+never reach the wire; values clipped to 200 chars; a REAL third-party OTel
+span carrying `gen_ai.prompt`/`gen_ai.completion` — the
+`opentelemetry.instrumentation.openai` shape — never exports while GitReins
+spans still do, the strict `is_langfuse_span` filter), fail-open under a 500
+and a stalling endpoint, the missing-SDK fallback to the direct writer, the
+failed-start cleanup (a propagate enter that raises ends the entered root
+cleanly, so a later run starts a fresh root with no parent), and the
+config-mismatch refusal (two independent configurations: the second run
+lands only at its own destination, never at the first's).
+`tests/test_langfuse_sdk_config_mismatch.py` proves that refusal contract in
+environments WITHOUT the extra installed: the client constructor is the only
+stub, and two real loopback receivers show a divergent second configuration
+falling back to the direct writer with its own auth — the first destination
+captures nothing — plus same-config reuse, per-field refusal (host, public
+key, secret key, timeout), and the same failed-start root cleanup at unit
+level.

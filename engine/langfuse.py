@@ -24,6 +24,19 @@ some other tool — never enable export. Anything else (unset, blank,
 ``0/false/no/off``, unrecognized) keeps the module inert: no thread, no
 queue, no network call, no key material retained.
 
+Two transports implement the same contract (LANGFUSE-SDK-1). The default —
+this module's own OTLP/JSON writer — needs nothing beyond ``requests``.
+Setting ``GITREINS_LANGFUSE_BACKEND=sdk`` routes the same traces through the
+Langfuse Python SDK v4 (optional ``langfuse`` extra, ``langfuse>=4,<5``),
+which builds real OpenTelemetry spans (v4 observations-first model: session
+id and trace metadata propagate to every child observation). Backend choice
+changes the transport only: the opt-in, the HTTPS/loopback transport policy,
+the privacy allowlist, and fail-open behavior are shared, and an SDK backend
+that cannot start (extra not installed, non-v4 package, any SDK exception)
+falls back to the direct writer so an opted-in run still exports. An
+unrecognized ``GITREINS_LANGFUSE_BACKEND`` value fails SAFE to the direct
+writer with a one-time warning.
+
 Transport is pinned too: ``LANGFUSE_HOST`` must be HTTPS unless it points at
 loopback (``localhost``/``127.0.0.1``/``[::1]``), where plain HTTP is allowed
 for tests and self-hosted instances; any other non-HTTPS host disables
@@ -43,15 +56,18 @@ Parallel stages append from pool threads: each submitted step runs in its own
 ``contextvars.copy_context()`` of the run's context (``executor.submit`` does
 not propagate contextvars), so its rows still attach to the run's root span.
 
-Privacy contract (fail-safe by construction): spans carry ONLY credential-free
+**Privacy contract (fail-safe by construction):** spans carry ONLY credential-free
 metadata — task id, trigger, step name, token counts, outcome, the resolved
 model NAME, and the *sources* the base URL / API key were resolved from (the
 same fields ``engine.usage`` already stores locally). The module has no code
 path that receives prompts, diffs, source contents, config bodies, or key
 material: callers pass scalars, attribute strings are clipped to 200 chars,
-and nothing is captured from the environment beyond the five variables above.
-Judge failures that raise export a constant error marker, never the exception
-text.
+and nothing is captured from the environment beyond the five variables above
+(plus ``GITREINS_LANGFUSE_BACKEND`` — a backend selector, never data). Both
+backends enforce the same allowlist; the SDK v4 default span filter is also
+left enabled there, so spans created by anything other than the Langfuse SDK
+itself are not exported. Judge failures that raise export a constant error
+marker, never the exception text.
 
 Fail-open contract: export runs on a daemon worker behind a bounded,
 drop-on-full queue. ``append_usage_row`` and ``Pipeline.run`` call into this
@@ -74,12 +90,15 @@ import threading
 import time
 from collections.abc import Mapping
 from contextvars import ContextVar
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import requests
 
 from engine.version import __version__ as _engine_version
+
+if TYPE_CHECKING:  # forward ref only — the SDK extra is optional at runtime
+    from engine.langfuse_sdk import SdkJudgeRunTrace
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +125,44 @@ _FALSE_VALUES = frozenset({"0", "false", "no", "off"})
 #: self-hosted instances on the same machine only. Compared against the
 #: lowercased URL hostname; near-miss spellings fail closed.
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+#: Export backends (LANGFUSE-SDK-1). The direct OTLP/JSON writer is the
+#: default and requires no extra dependency; ``sdk`` routes the SAME traces
+#: through the Langfuse Python SDK v4 (optional ``langfuse`` extra). The two
+#: backends share one opt-in, one transport policy, one privacy allowlist —
+#: only the transport differs.
+_BACKEND_OTLP = "otlp"
+_BACKEND_SDK = "sdk"
+_KNOWN_BACKENDS = frozenset({_BACKEND_OTLP, _BACKEND_SDK})
+
+_backend_warning_lock = threading.Lock()
+_backend_warning_emitted = False
+
+
+def _resolve_backend(env: Mapping[str, str]) -> str:
+    """The export backend the environment selects; anything unknown is OTLP.
+
+    Unset/blank keeps the historical behavior byte-for-byte (direct writer).
+    A recognized ``sdk`` value selects the Langfuse SDK transport. Anything
+    else fails SAFE to the direct writer with a one-time warning that carries
+    no URLs and no key material.
+    """
+    global _backend_warning_emitted
+    raw = str(env.get("GITREINS_LANGFUSE_BACKEND", "")).strip().lower()
+    if not raw:
+        return _BACKEND_OTLP
+    if raw in _KNOWN_BACKENDS:
+        return raw
+    with _backend_warning_lock:
+        if not _backend_warning_emitted:
+            _backend_warning_emitted = True
+            logger.warning(
+                "GITREINS_LANGFUSE_BACKEND unrecognized — using direct OTLP export "
+                "(valid values: %s)",
+                ", ".join(sorted(_KNOWN_BACKENDS)),
+            )
+    return _BACKEND_OTLP
+
 
 RUN_SPAN_NAME = "gitreins.judge"
 
@@ -146,9 +203,18 @@ def _transport_is_secure(host: str) -> bool:
 class LangfuseConfig:
     """Resolved Langfuse export configuration, or ``None`` when disabled."""
 
-    __slots__ = ("host", "public_key", "secret_key", "timeout_s")
+    __slots__ = ("backend", "host", "public_key", "secret_key", "timeout_s")
 
-    def __init__(self, *, host: str, public_key: str, secret_key: str, timeout_s: float) -> None:
+    def __init__(
+        self,
+        *,
+        host: str,
+        public_key: str,
+        secret_key: str,
+        timeout_s: float,
+        backend: str = _BACKEND_OTLP,
+    ) -> None:
+        self.backend = backend
         self.host = host
         self.public_key = public_key
         self.secret_key = secret_key
@@ -190,6 +256,7 @@ class LangfuseConfig:
             public_key=public_key,
             secret_key=secret_key,
             timeout_s=_env_timeout(env),
+            backend=_resolve_backend(env),
         )
 
     @property
@@ -391,29 +458,91 @@ _atexit_armed = False
 
 def _get_exporter(config: LangfuseConfig) -> _Exporter:
     """The exporter for this config — created lazily, once per process."""
-    global _atexit_armed
+    _arm_shutdown_flush(config.timeout_s)
     key = config.pool_key
     with _exporters_lock:
         exporter = _exporters.get(key)
         if exporter is None:
             exporter = _exporters[key] = _Exporter(config)
-            if not _atexit_armed:
-                # A one-shot CLI judge must not lose its trace to process exit:
-                # drain briefly on the way out. The judge flow itself never
-                # waits on this — only interpreter shutdown does.
-                atexit.register(flush, min(config.timeout_s, 3.0))
-                _atexit_armed = True
         return exporter
 
 
+def _arm_shutdown_flush(timeout_s: float) -> None:
+    """Arm the one bounded atexit drain per process (either backend)."""
+    global _atexit_armed
+    with _exporters_lock:
+        if not _atexit_armed:
+            # A one-shot CLI judge must not lose its trace to process exit:
+            # drain briefly on the way out. The judge flow itself never
+            # waits on this — only interpreter shutdown does. OUR drain is
+            # bounded (see ``flush``): an unreachable host delays exit by at
+            # most ~3s here, never indefinitely — but under the SDK backend
+            # (GITREINS_LANGFUSE_BACKEND=sdk) the Langfuse SDK registers its
+            # OWN atexit shutdown (queue drain + consumer joins through the
+            # OTel batch processor's retry policy), which this module cannot
+            # bound, so the SDK backend's total exit delay is not guaranteed
+            # to stop at 3s on a stalled endpoint.
+            atexit.register(flush, min(timeout_s, 3.0))
+            _atexit_armed = True
+
+
+def _start_sdk_backend_trace(
+    workdir: str,
+    task: Any,
+    trigger: str,
+    config: LangfuseConfig,
+) -> Any | None:
+    """Dispatch a run trace through the Langfuse SDK backend, or ``None``.
+
+    ``None`` (→ the caller falls back to the direct OTLP writer, so an
+    opted-in run still exports) whenever the SDK extra is not installed, the
+    installed package is not a v4 SDK, or anything in the SDK path raises.
+    The fallback warning carries no URLs, no exception text, and no key
+    material — the same disclosure rule the rejected-export path follows.
+    """
+    global _backend_warning_emitted
+    try:
+        # Lazy: importing the SDK costs real time (pydantic, OTel), so a
+        # telemetry-disabled gitreins process never pays it.
+        from engine import langfuse_sdk
+
+        if not langfuse_sdk.sdk_available():
+            raise RuntimeError("langfuse SDK v4 not installed")
+        trace = langfuse_sdk.SdkJudgeRunTrace(
+            workdir, task, trigger, config, langfuse_sdk.get_sdk_client(config)
+        )
+    except Exception:
+        with _backend_warning_lock:
+            warned = _backend_warning_emitted
+            _backend_warning_emitted = True
+        if not warned:
+            logger.warning("langfuse SDK backend unavailable — falling back to direct OTLP export")
+        return None
+    _arm_shutdown_flush(config.timeout_s)
+    return trace
+
+
 def flush(timeout: float = 5.0) -> bool:
-    """Best-effort drain of every exporter's queue; never raises."""
+    """Best-effort drain of every exporter's queue; never raises.
+
+    Covers BOTH transports: the direct writers' queues and (lazily, only
+    when the SDK backend was actually used) the Langfuse SDK clients. The
+    SDK drain is thread-join bounded by ``timeout`` — see
+    :func:`engine.langfuse_sdk.flush_clients`.
+    """
     with _exporters_lock:
         exporters = list(_exporters.values())
     drained = True
     for exporter in exporters:
         if not exporter.flush(timeout):
             drained = False
+    try:
+        from engine import langfuse_sdk
+
+        if not langfuse_sdk.flush_clients(timeout):
+            drained = False
+    except Exception:
+        pass
     return drained
 
 
@@ -568,17 +697,29 @@ def judge_trace_start(
     task: Any = None,
     trigger: str = "pre-eval",
     env: Mapping[str, str] | None = None,
-) -> JudgeRunTrace | None:
+) -> "JudgeRunTrace | SdkJudgeRunTrace | None":
     """Begin the judge run's trace, or ``None`` when Langfuse is disabled.
 
-    Sets the module's current-run context so every usage row the run appends
-    (from the run's own threads too) becomes a child span. All exceptions are
-    swallowed — telemetry start can never fail a judge run.
+    The trace is built by the configured backend: the default direct OTLP
+    writer, or the Langfuse SDK v4 when ``GITREINS_LANGFUSE_BACKEND=sdk``
+    opts in (falling back to the direct writer whenever the SDK extra is
+    missing or the SDK path fails — an opted-in run still exports). Sets the
+    module's current-run context so every usage row the run appends (from
+    the run's own threads too) becomes a child observation. All exceptions
+    are swallowed — telemetry start can never fail a judge run.
     """
     try:
         config = LangfuseConfig.from_env(env)
         if config is None:
             return None
+        trace: "JudgeRunTrace | SdkJudgeRunTrace | None" = None
+        if config.backend == _BACKEND_SDK:
+            trace = _start_sdk_backend_trace(workdir, task, trigger, config)
+            if trace is not None:
+                _current_run.set(trace)
+                return trace
+            # SDK backend unavailable: fall through to the direct writer so
+            # the opted-in run still exports through the dependency-free path.
         trace = JudgeRunTrace(workdir, task, trigger, config, _get_exporter(config))
     except Exception:
         logger.debug("langfuse trace start failed (non-fatal)", exc_info=True)
@@ -588,7 +729,7 @@ def judge_trace_start(
 
 
 def judge_trace_finish(
-    trace: JudgeRunTrace | None,
+    trace: "JudgeRunTrace | SdkJudgeRunTrace | None",
     *,
     passed: bool | None = None,
     error: str | None = None,
