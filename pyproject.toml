@@ -52,6 +52,20 @@ dev = [
     # assumption. mypy reports `Library stubs not installed for "jsonschema"`
     # without it, so the stub package is declared here where mypy itself lives.
     "types-jsonschema>=4.20",
+    # LANGFUSE-SDK-1: the optional Langfuse Python SDK v4 backend
+    # (GITREINS_LANGFUSE_BACKEND=sdk) ships as its own extra; dev installs it
+    # so tests/test_langfuse_sdk.py exercises the REAL SDK against a local
+    # OTLP receiver instead of skipping. v4 (>=4,<5) is deliberate — v5 is a
+    # separate major with its own API; the SDK requires Python >=3.10, which
+    # is exactly this project's floor, so no extra marker is needed.
+    "langfuse>=4,<5",
+]
+langfuse = [
+    # Opt-in Langfuse SDK v4 transport for judge-run trace export. NOT a
+    # runtime dependency: without it the direct OTLP/JSON writer handles
+    # every export, and installing this extra changes nothing unless the
+    # environment also sets GITREINS_LANGFUSE_BACKEND=sdk.
+    "langfuse>=4,<5",
 ]
 security = [
     "huggingface_hub>=0.28",
@@ -144,6 +158,15 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["huggingface_hub", "torch", "transformers"]
+ignore_missing_imports = true
+
+# LANGFUSE-SDK-1 — engine/langfuse_sdk.py imports the optional `langfuse`
+# extra at module load (guarded try/except; the direct OTLP writer is the
+# default backend and needs nothing from it). Same relaxation class as the
+# antares extras above: module-scoped, so the untyped optional package never
+# silences strict checking anywhere else.
+[[tool.mypy.overrides]]
+module = "langfuse.*"
 ignore_missing_imports = true
 
 # OBS-GITREINS-2 — engine/cli_metrics.py imports prometheus_client, a declared

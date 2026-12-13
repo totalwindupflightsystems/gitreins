@@ -18,6 +18,7 @@ Environment variables, read when a judge run starts:
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse base URL (EU region shown; use `https://us.cloud.langfuse.com` for US, or your self-hosted URL). Must be HTTPS: plain `http://` is accepted only for loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) so tests and self-hosted instances keep working; any other non-HTTPS host disables export. A URL that already contains `/api/public/otel` is honored as given. |
 | `GITREINS_LANGFUSE` | unset | **Required explicit opt-in:** `1`/`true`/`yes`/`on` turns export on (both keys are still required). Unset, blank, `0`/`false`/`no`/`off`, or any unrecognized value keeps it off — ambient `LANGFUSE_*` keys set in the environment for some other tool never enable export on their own. |
 | `GITREINS_LANGFUSE_TIMEOUT` | `3` | Per-POST timeout in seconds, clamped to [0.1, 30]. |
+| `GITREINS_LANGFUSE_BACKEND` | `otlp` | Which transport exports the traces: `otlp` (default — GitReins' own OTLP/JSON writer, no extra dependency) or `sdk` (the Langfuse Python SDK v4, optional `langfuse` extra — see below). Values are case-insensitive; anything unrecognized fails SAFE back to `otlp` with a one-time warning. This changes the transport only — the opt-in, transport policy, privacy allowlist, and fail-open behavior are identical under both. |
 
 Keys come from your Langfuse project settings (Project Settings → API Keys).
 They are sent only as the `Authorization: Basic` header of the trace POST.
@@ -66,6 +67,61 @@ A run that raises still exports its root span, marked ERROR with the constant
 string `gitreins.error: "pipeline raised"` — exception text never leaves the
 checkout.
 
+## SDK backend (`GITREINS_LANGFUSE_BACKEND=sdk`)
+
+The optional `langfuse` extra routes the SAME traces through the real
+[Langfuse Python SDK v4](https://pypi.org/project/langfuse/) instead of the
+built-in OTLP/JSON writer:
+
+```bash
+pip install "gitreins[langfuse]"   # langfuse>=4,<5 — v4 is deliberate; v5 is a separate major
+export GITREINS_LANGFUSE_BACKEND=sdk
+```
+
+Everything else is identical — same `GITREINS_LANGFUSE` opt-in, same keys,
+same `LANGFUSE_HOST` HTTPS/loopback policy, same privacy allowlist, same
+fail-open behavior. What the SDK transport changes:
+
+- **Real OpenTelemetry spans** under the SDK's own tracer, POSTed as
+  protobuf to `<host>/api/public/otel/v1/traces` with Basic auth and the
+  `x-langfuse-ingestion-version: 4` header re-attached via the client's
+  `additional_headers` (the bare SDK does not send it).
+- **v4 observations-first model**: the run's task id rides as the Langfuse
+  session id (`session.id`) and its metadata as trace-level metadata on the
+  root AND every child observation; run identity is mirrored at observation
+  level so the payload matches the direct writer one-for-one.
+- **v4 default span filter kept**: only spans the Langfuse SDK itself
+  created are exported — third-party OTel instrumentation that happens to be
+  installed (httpx, db drivers) stays local. The privacy-preserving default
+  is not overridden.
+- **Eager export** (`flush_at=1`, `flush_interval=0.2`): spans ship on end,
+  like the direct writer, instead of waiting on the SDK's batch schedule a
+  one-shot CLI process would exit before.
+- **One client per process, first configuration wins**: the SDK pins its
+  exporter endpoint process-wide at first construction (a second
+  `Langfuse(host=...)` re-exports to the first client's endpoint — verified
+  live against 4.18.0), so the backend caches exactly one client and a later
+  divergent config reuses it. Within a GitReins process the config is
+  constant, so this is unobservable in production.
+- **Tokens ride observation metadata, not `usage_details`**: the SDK
+  silently drops `usage_details` on span-type observations (verified), and a
+  usage row is a point-in-time counter, not an LLM generation — so the
+  counters export as `langfuse.observation.metadata.gitreins.tokens_*`,
+  exactly mirroring the direct writer's attribute payload. They do NOT
+  populate Langfuse's native token-usage/cost panels under either backend.
+- **Degradation, not disappearance**: if the extra is not installed, the
+  installed package is not a v4 SDK, or the SDK path raises, the run falls
+  back to the direct writer (one-time warning, no URLs or key material in
+  the log) — an opted-in run still exports.
+- **Bounded shutdown drain**: the SDK's blocking `flush()` runs joined
+  against the same ≤3s atexit bound as the direct writer; an unreachable
+  endpoint delays exit by at most that, never indefinitely.
+
+**Python support**: the SDK v4 line requires Python ≥ 3.10 and < 4.0 —
+exactly this project's floor (`requires-python = ">=3.10"`), so the extra
+needs no extra marker. The integration suite runs the real SDK against a
+local receiver on both counts (see below).
+
 ## Privacy contract
 
 Spans carry only the allowlisted metadata above, built from the same fields
@@ -101,3 +157,13 @@ of two judge steps twice and proves each run's usage rows attach to that
 run's root span by trace id and parent span id — pre-fix, rows appended on
 a parallel stage's pool threads exported with no parent — with no
 cross-run trace mixing.
+
+`tests/test_langfuse_sdk.py` does the same for the SDK backend with the REAL
+installed SDK v4 (it skips cleanly when the `langfuse` extra is absent):
+backend selection and safe fallbacks, opt-in unchanged, live protobuf export
+decoded with `opentelemetry-proto` against a local OTLP receiver (endpoint,
+auth, ingestion header, root/child linkage, session id), parent-child
+parallel context across `copy_context()` workers plus concurrent and
+successive runs, the privacy allowlist (planted prompt/source/secret fields
+never reach the wire; values clipped to 200 chars), fail-open under a 500
+and a stalling endpoint, and the missing-SDK fallback to the direct writer.

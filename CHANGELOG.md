@@ -32,6 +32,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exception text. Fail-open: daemon queue exporter, drop-on-full; an
   unreachable host or 5xx cannot fail, delay, or change a verdict. No new
   dependencies. See [docs/integrations/langfuse.md](docs/integrations/langfuse.md).
+- **Optional Langfuse Python SDK v4 backend (LANGFUSE-SDK-1)** — with the new
+  opt-in `langfuse` extra (`pip install "gitreins[langfuse]"`,
+  `langfuse>=4,<5`) and `GITREINS_LANGFUSE_BACKEND=sdk`, judge runs export
+  through the real Langfuse Python SDK v4 (the OpenTelemetry rewrite) instead
+  of the built-in OTLP/JSON writer: real OTel spans (protobuf wire, Basic
+  auth, the `x-langfuse-ingestion-version: 4` header re-attached via
+  `additional_headers`), v4 observations-first propagation (task id as the
+  Langfuse session id plus run metadata on the root and every child
+  observation), eager per-span export so one-shot CLI runs ship their trace,
+  and the v4 default span filter kept so only Langfuse-created spans export.
+  Backend choice changes the transport only: the explicit `GITREINS_LANGFUSE`
+  opt-in, the HTTPS/loopback policy, the privacy allowlist, and fail-open
+  behavior are shared; an unrecognized backend value fails SAFE to the
+  direct writer, and an SDK path that cannot start (extra missing, non-v4
+  package, any SDK exception) falls back to the direct writer with a
+  one-time warning so an opted-in run still exports. The SDK pins its
+  exporter endpoint process-wide at first construction (verified live
+  against 4.18.0), so the backend caches exactly one client (first
+  configuration wins). Token counters ride observation metadata — the SDK
+  silently drops `usage_details` on span-type observations (verified) —
+  mirroring the direct writer's payload; they do not populate Langfuse's
+  native usage/cost panels under either backend. The SDK v4 line requires
+  Python >= 3.10, exactly this project's floor (integration suite verified
+  live on 3.10.20). New integration suite `tests/test_langfuse_sdk.py`
+  runs the real SDK against a local OTLP receiver and decodes the protobuf
+  with `opentelemetry-proto` — no mocks, no external credentials.
 
 ### Fixed
 - **Parallel-stage Langfuse context propagation (LANGFUSE-002)** — a
