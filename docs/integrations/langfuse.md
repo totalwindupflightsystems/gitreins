@@ -15,12 +15,24 @@ Environment variables, read when a judge run starts:
 | --- | --- | --- |
 | `LANGFUSE_PUBLIC_KEY` | empty | Langfuse project public key. |
 | `LANGFUSE_SECRET_KEY` | empty | Langfuse project secret key. Both keys are required; without either, export stays off. |
-| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse base URL (EU region shown; use `https://us.cloud.langfuse.com` for US, or your self-hosted URL). A URL that already contains `/api/public/otel` is honored as given. |
-| `GITREINS_LANGFUSE` | unset | Optional switch: `0`/`false`/`no`/`off` (or any unrecognized value) disables export even with keys present. `1`/`true`/`yes`/`on` still requires both keys — it cannot enable export alone. |
+| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse base URL (EU region shown; use `https://us.cloud.langfuse.com` for US, or your self-hosted URL). Must be HTTPS: plain `http://` is accepted only for loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) so tests and self-hosted instances keep working; any other non-HTTPS host disables export. A URL that already contains `/api/public/otel` is honored as given. |
+| `GITREINS_LANGFUSE` | unset | **Required explicit opt-in:** `1`/`true`/`yes`/`on` turns export on (both keys are still required). Unset, blank, `0`/`false`/`no`/`off`, or any unrecognized value keeps it off — ambient `LANGFUSE_*` keys set in the environment for some other tool never enable export on their own. |
 | `GITREINS_LANGFUSE_TIMEOUT` | `3` | Per-POST timeout in seconds, clamped to [0.1, 30]. |
 
 Keys come from your Langfuse project settings (Project Settings → API Keys).
 They are sent only as the `Authorization: Basic` header of the trace POST.
+
+## Transport security
+
+The trace POST is refused to any non-HTTPS host except loopback: the
+`Authorization: Basic` header carries the project's secret key, so it must
+never ride an unencrypted or unverifiable transport. Loopback
+(`localhost`/`127.0.0.1`/`[::1]`) may use plain `http://` for tests and
+self-hosted instances on the same machine; a near-miss spelling such as
+`localhost.example.com` does not count as loopback and is refused. The POST
+is also sent with redirects disabled (`allow_redirects=False`): OTLP
+ingestion never redirects, and following a 3xx could forward the Basic
+credentials to another origin, so a redirect response is simply dropped.
 
 ## What a judge run exports
 
@@ -68,8 +80,10 @@ may drop whatever is still queued.
 
 ## Verification
 
-`tests/test_langfuse.py` exercises all three contracts: inert-when-disabled
-(no threads, no network), canonical OTLP/JSON payloads and live delivery
-against a local HTTP server (endpoint path, Basic auth, ingestion header,
-trace/parent linkage), and noninterference under exporter failure
-(connection refused, HTTP 500, gated/hanging POST).
+`tests/test_langfuse.py` exercises all four contracts: inert-unless-explicitly-
+opted-in (ambient keys alone enable nothing — no threads, no network), transport
+and redirect safety (non-HTTPS hosts refused except loopback; a 3xx response is
+never followed and the redirect target is never contacted), canonical OTLP/JSON
+payloads and live delivery against a local HTTP server (endpoint path, Basic
+auth, ingestion header, trace/parent linkage), and noninterference under
+exporter failure (connection refused, HTTP 500, gated/hanging POST).

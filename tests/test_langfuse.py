@@ -1,18 +1,24 @@
 """Tests for the opt-in Langfuse (OTLP/HTTP) judge trace export (LANGFUSE-001).
 
-Covers the three contracts the module promises the judge flow:
+Covers the contracts the module promises the judge flow:
 
-1. **Inert when not opted in** — no keys, no threads, no network, and the
-   local ``usage.jsonl`` ledger is byte-identical in behavior.
-2. **Real export when opted in** — a judge run POSTs canonical OTLP/JSON to
+1. **Inert unless explicitly opted in** — export needs an explicit
+   ``GITREINS_LANGFUSE=true`` AND both keys; ambient keys alone enable
+   nothing. No keys/switch, no threads, no network, and the local
+   ``usage.jsonl`` ledger is byte-identical in behavior.
+2. **Transport and redirect safety** — non-HTTPS hosts are refused except
+   loopback (tests/self-host), and the trace POST never follows redirects,
+   so the Basic-auth credentials can never reach another origin.
+3. **Real export when opted in** — a judge run POSTs canonical OTLP/JSON to
    ``/api/public/otel/v1/traces`` with Basic auth and the ingestion-version
    header; usage rows ride the run's trace as child spans.
-3. **Fail-open under exporter failure** — an unreachable host, a 500, or a
+4. **Fail-open under exporter failure** — an unreachable host, a 500, or a
    hang never raises, never blocks, and never stops the local ledger write.
 """
 
 import base64
 import json
+import os
 import socket
 import threading
 import time
@@ -46,6 +52,7 @@ def _enable(monkeypatch: pytest.MonkeyPatch, host: str, timeout: str = "2") -> N
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
     monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
     monkeypatch.setenv("LANGFUSE_HOST", host)
+    monkeypatch.setenv("GITREINS_LANGFUSE", "1")
     monkeypatch.setenv("GITREINS_LANGFUSE_TIMEOUT", timeout)
 
 
@@ -92,21 +99,96 @@ def test_usage_row_outside_a_judge_run_is_never_exported(
     assert calls == []
 
 
-def test_enabled_requires_both_project_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_enabled_requires_explicit_opt_in_and_both_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ambient LANGFUSE keys alone must NOT enable export (LANGFUSE-SEC-1)."""
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
     assert langfuse.is_enabled() is False
     monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
+    assert langfuse.is_enabled() is False  # keys alone are not opt-in
+    monkeypatch.setenv("GITREINS_LANGFUSE", "1")
     assert langfuse.is_enabled() is True
 
 
-def test_explicit_switch_only_narrows(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_explicit_switch_is_required_and_only_narrows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     keys = {"LANGFUSE_PUBLIC_KEY": "pk", "LANGFUSE_SECRET_KEY": "sk"}
-    for off in ("0", "false", "no", "off", "banana"):
-        assert langfuse.LangfuseConfig.from_env({**keys, "GITREINS_LANGFUSE": off}) is None
+    # Unset, blank, false values, and garbage all keep export off — even with
+    # both keys present: ambient keys never opt in on their own.
+    for off in (None, "", "0", "false", "no", "off", "banana"):
+        env = dict(keys)
+        if off is not None:
+            env["GITREINS_LANGFUSE"] = off
+        assert langfuse.LangfuseConfig.from_env(env) is None, off
     # Forced on, it still cannot enable export without BOTH keys.
     assert langfuse.LangfuseConfig.from_env({"GITREINS_LANGFUSE": "1"}) is None
+    assert (
+        langfuse.LangfuseConfig.from_env({"GITREINS_LANGFUSE": "1", "LANGFUSE_PUBLIC_KEY": "pk"})
+        is None
+    )
     cfg = langfuse.LangfuseConfig.from_env({**keys, "GITREINS_LANGFUSE": "1"})
     assert cfg is not None
+
+
+def test_ambient_keys_without_explicit_opt_in_are_fully_inert(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The LANGFUSE-SEC-1 regression: LANGFUSE_* keys set in the environment
+    for some other tool must not silently enable trace export."""
+    calls: list[Any] = []
+    monkeypatch.setattr(langfuse.requests, "post", lambda *a, **k: calls.append(a))
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-ambient")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-ambient")
+    # GITREINS_LANGFUSE deliberately left unset.
+
+    assert langfuse.is_enabled() is False
+    assert langfuse.LangfuseConfig.from_env(dict(os.environ)) is None
+    assert langfuse.judge_trace_start(str(tmp_path), {"id": "t-ambient"}, "pre-eval") is None
+    assert usage.append_usage_row(str(tmp_path), step="tier2", tokens_in=5) is True
+    assert langfuse.flush(0.2) is True
+
+    assert calls == []  # zero network
+    assert set(langfuse._exporters) == set()  # zero exporter machinery
+
+
+def test_plain_http_host_allowed_only_for_loopback() -> None:
+    """Non-HTTPS LANGFUSE_HOST is refused except loopback (tests/self-host)."""
+    keys = {"LANGFUSE_PUBLIC_KEY": "pk", "LANGFUSE_SECRET_KEY": "sk", "GITREINS_LANGFUSE": "1"}
+
+    def config(host: str) -> langfuse.LangfuseConfig | None:
+        return langfuse.LangfuseConfig.from_env({**keys, "LANGFUSE_HOST": host})
+
+    # Loopback may use plain HTTP (tests, self-hosted instances).
+    for host in (
+        "http://localhost:3000",
+        "http://localhost",
+        "http://127.0.0.1:9090",
+        "http://127.0.0.1",
+        "http://[::1]:9090",
+        "http://LOCALHOST:3000",  # hostname comparison is case-insensitive
+    ):
+        cfg = config(host)
+        assert cfg is not None, host
+        assert cfg.export_url == host.rstrip("/") + langfuse.OTEL_TRACES_PATH
+
+    # Everywhere else — and anything without an explicit https scheme — the
+    # Basic-auth transport would be unverifiable, so export stays off.
+    for host in (
+        "http://langfuse.internal.example",
+        "http://langfuse.example.com:8080",
+        "http://localhost.example.com",  # looks local, is not loopback
+        "ftp://localhost",  # loopback, but not an HTTP(S) transport
+        "langfuse.example.com",  # schemeless: transport unverifiable
+        "//localhost",  # protocol-relative: scheme unverifiable
+    ):
+        assert config(host) is None, host
+
+    # HTTPS is always fine, loopback or not (the default host included).
+    assert config("https://cloud.langfuse.com") is not None
+    assert config("https://localhost:4000") is not None
+    assert langfuse.LangfuseConfig.from_env(keys) is not None  # DEFAULT_HOST is HTTPS
 
 
 def test_export_url_forms_and_auth_header() -> None:
@@ -129,7 +211,11 @@ def test_export_url_forms_and_auth_header() -> None:
 
 
 def test_timeout_env_is_clamped(monkeypatch: pytest.MonkeyPatch) -> None:
-    keys = {"LANGFUSE_PUBLIC_KEY": "pk", "LANGFUSE_SECRET_KEY": "sk"}
+    keys = {
+        "LANGFUSE_PUBLIC_KEY": "pk",
+        "LANGFUSE_SECRET_KEY": "sk",
+        "GITREINS_LANGFUSE": "1",
+    }
     assert langfuse.LangfuseConfig.from_env(keys).timeout_s == langfuse.DEFAULT_TIMEOUT_S
     assert (
         langfuse.LangfuseConfig.from_env({**keys, "GITREINS_LANGFUSE_TIMEOUT": "99"}).timeout_s
@@ -372,6 +458,75 @@ def test_judge_run_posts_otlp_traces_to_langfuse_endpoint(
     assert usage.append_usage_row(str(tmp_path), step="after", tokens_in=1) is True
     assert langfuse.flush(0.5) is True
     assert len(_CaptureHandler.captured) == 2
+
+
+# ── redirect safety: authorization never leaves the configured origin ────────
+
+
+def test_post_requests_disable_redirect_following(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Every trace POST passes allow_redirects=False — by contract, not luck."""
+    kwargs_seen: list[dict[str, Any]] = []
+
+    def _post(*args: Any, **kwargs: Any) -> Any:
+        kwargs_seen.append(kwargs)
+
+        class _R:
+            status_code = 200
+
+        return _R()
+
+    monkeypatch.setattr(langfuse.requests, "post", _post)
+    _enable(monkeypatch, "http://127.0.0.1:1")
+    trace = langfuse.judge_trace_start(str(tmp_path), {"id": "T-REDIR-KW"}, "pre-eval")
+    assert trace is not None
+    langfuse.judge_trace_finish(trace, passed=True)
+    assert langfuse.flush(2.0) is True
+
+    assert kwargs_seen, "the trace POST never happened"
+    assert all(k.get("allow_redirects") is False for k in kwargs_seen)
+
+
+def test_redirect_response_is_never_followed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A 3xx from the endpoint is not followed: exactly one request, and the
+    Basic-auth credentials are never forwarded to another origin."""
+    # Another origin (different scheme + port) on a closed port: if a broken
+    # client ever followed the redirect, the request would fail loudly there —
+    # nothing outside loopback is ever contacted.
+    other_origin = "https://127.0.0.1:1/api/public/otel/v1/traces"
+    captured: list[dict[str, Any]] = []
+    lock = threading.Lock()
+
+    class _Redirect(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802 - http.server naming
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            with lock:
+                captured.append({"path": self.path, "auth": self.headers.get("Authorization")})
+            self.send_response(302)
+            self.send_header("Location", other_origin)
+            self.end_headers()
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Redirect)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        _enable(monkeypatch, f"http://127.0.0.1:{server.server_address[1]}")
+        trace = langfuse.judge_trace_start(str(tmp_path), {"id": "T-REDIR"}, "pre-eval")
+        assert trace is not None
+        langfuse.judge_trace_finish(trace, passed=True)
+        assert langfuse.flush(5.0) is True  # the 302 POST still drains the queue
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert len(captured) == 1  # the redirect target was never contacted
+    assert captured[0]["path"] == langfuse.OTEL_TRACES_PATH
 
 
 def test_pipeline_run_exports_one_root_span(

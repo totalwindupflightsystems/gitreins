@@ -8,20 +8,27 @@ Langfuse OpenTelemetry endpoint. It is deliberately a *viewer*, not a second
 accounting path — every exported span is built from the same usage rows the
 local ledger already holds, so the two telemetry surfaces can never disagree.
 
-Opt-in by configuration, silent by default:
+Opt-in by explicit configuration, silent by default:
 
 .. code-block:: bash
 
     LANGFUSE_PUBLIC_KEY=pk-lf-...          # Langfuse project key pair —
     LANGFUSE_SECRET_KEY=sk-lf-...          # both required to enable
     LANGFUSE_HOST=https://cloud.langfuse.com   # optional; self-host or EU/US region
-    GITREINS_LANGFUSE=1                    # optional explicit switch
+    GITREINS_LANGFUSE=1                    # required explicit opt-in
     GITREINS_LANGFUSE_TIMEOUT=3            # optional export timeout, seconds
 
-``GITREINS_LANGFUSE`` only ever *narrows*: ``0/false/no/off`` (and any
-unrecognized value) disables export even when keys are present, and ``1/true/
-yes/on`` still requires both keys. With no keys configured the module is
-inert: no thread, no queue, no network call, no config read at judge time.
+Export requires BOTH project keys AND an explicit ``GITREINS_LANGFUSE`` true
+value (``1/true/yes/on``): ambient keys alone — set in the environment for
+some other tool — never enable export. Anything else (unset, blank,
+``0/false/no/off``, unrecognized) keeps the module inert: no thread, no
+queue, no network call, no key material retained.
+
+Transport is pinned too: ``LANGFUSE_HOST`` must be HTTPS unless it points at
+loopback (``localhost``/``127.0.0.1``/``[::1]``), where plain HTTP is allowed
+for tests and self-hosted instances; any other non-HTTPS host disables
+export. The trace POST never follows redirects (``allow_redirects=False``),
+so the Basic-auth credentials can never be forwarded to another origin.
 
 Wire format (Langfuse docs, "OpenTelemetry"): OTLP/HTTP, protobuf *or* JSON,
 POSTed to ``<host>/api/public/otel/v1/traces`` with ``Authorization: Basic
@@ -65,6 +72,7 @@ import time
 from collections.abc import Mapping
 from contextvars import ContextVar
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
@@ -91,6 +99,11 @@ _STATUS_ERROR = 2
 _TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
 _FALSE_VALUES = frozenset({"0", "false", "no", "off"})
 
+#: Hosts where plain HTTP (non-HTTPS) LANGFUSE_HOST is accepted — tests and
+#: self-hosted instances on the same machine only. Compared against the
+#: lowercased URL hostname; near-miss spellings fail closed.
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
 RUN_SPAN_NAME = "gitreins.judge"
 
 
@@ -102,6 +115,29 @@ def _env_timeout(env: Mapping[str, str]) -> float:
     except ValueError:
         timeout = DEFAULT_TIMEOUT_S
     return min(max(timeout, 0.1), 30.0)
+
+
+def _transport_is_secure(host: str) -> bool:
+    """True when ``host`` may receive the Basic-auth trace POST.
+
+    HTTPS everywhere except loopback: plain ``http://`` is accepted only for
+    ``localhost``/``127.0.0.1``/``[::1]`` (tests, self-hosted instances on the
+    same machine). Anything without an explicit ``https://`` scheme — a bare
+    hostname, ``ftp://``, a protocol-relative URL — is refused, and near-miss
+    loopback spellings (``localhost.`` with the FQDN dot, decimal-IP aliases)
+    fail closed: the Authorization header never rides an unverifiable
+    transport.
+    """
+    try:
+        parts = urlsplit(host)
+    except ValueError:
+        return False
+    if parts.scheme == "https":
+        return True
+    if parts.scheme == "http":
+        hostname = (parts.hostname or "").lower()
+        return hostname in _LOOPBACK_HOSTS
+    return False
 
 
 class LangfuseConfig:
@@ -117,22 +153,35 @@ class LangfuseConfig:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "LangfuseConfig | None":
-        """The config the environment opts into, or ``None`` when disabled.
+        """The configuration the environment explicitly opts into, or ``None``.
 
         Disabled means inert: no thread, no queue, no network, no key material
-        retained. Requires BOTH Langfuse project keys; ``GITREINS_LANGFUSE``
-        can only narrow (explicit off, or an unrecognized value) — it can
-        never enable export without keys.
+        retained. Export requires an EXPLICIT ``GITREINS_LANGFUSE`` true value
+        (``1/true/yes/on``) AND both Langfuse project keys: ambient keys alone
+        — set in the environment for some other tool — never enable export
+        (unset, blank, ``0/false/no/off``, or unrecognized all disable).
+        ``LANGFUSE_HOST`` must be HTTPS unless it is loopback, where plain
+        HTTP is allowed for tests/self-host. The trace POST itself never
+        follows redirects, so the Basic credentials cannot be forwarded to
+        another origin.
         """
         env = os.environ if env is None else env
         switch = str(env.get("GITREINS_LANGFUSE", "")).strip().lower()
-        if switch and switch not in _TRUE_VALUES:
+        if switch not in _TRUE_VALUES:
             return None
         public_key = str(env.get("LANGFUSE_PUBLIC_KEY", "")).strip()
         secret_key = str(env.get("LANGFUSE_SECRET_KEY", "")).strip()
         if not public_key or not secret_key:
             return None
         host = str(env.get("LANGFUSE_HOST", "")).strip() or DEFAULT_HOST
+        if not _transport_is_secure(host):
+            logger.warning(
+                "langfuse export disabled: LANGFUSE_HOST %r is not HTTPS; "
+                "plain HTTP is only accepted for loopback hosts (%s)",
+                host,
+                ", ".join(sorted(_LOOPBACK_HOSTS)),
+            )
+            return None
         return cls(
             host=host,
             public_key=public_key,
@@ -303,6 +352,11 @@ class _Exporter:
                     data=json.dumps(payload).encode("utf-8"),
                     headers=headers,
                     timeout=config.timeout_s,
+                    # OTLP ingestion never redirects; following a 3xx could
+                    # forward the Basic credentials to another origin, so
+                    # redirects are disabled outright and the response is
+                    # dropped.
+                    allow_redirects=False,
                 )
             except Exception:
                 logger.debug("langfuse export failed (non-fatal)", exc_info=True)
