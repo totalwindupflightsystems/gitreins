@@ -45,6 +45,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each other's context, and back-to-back runs cannot mix traces. Covered
   by a production-path regression (`Pipeline.run` over a parallel stage of
   two judge steps, twice).
+- **Generated `.gitleaks.toml` no longer blanket-excludes committed `.log`
+  files (DF-035)** — `gitreins init` emitted a universal `'''.*\\.log'''`
+  allowlist entry, so gitleaks, the whole-tree judge scan and the pre-push
+  gate silently skipped EVERY `.log` file, including tracked, committed
+  logs (a common real leak vector — build and deploy logs echo
+  credentials). The Auger incident: a committed log credential was
+  invisible to every scan surface. The default now scans `.log` files like
+  any other tracked file; the generated config documents the rule and
+  points at narrow per-path entries for projects that want specific
+  runtime logs ignored. Regression tests red-proof the incident three
+  ways: the config carries no log exclusion, gitleaks flags a synthetic
+  token committed in `app.log` (whole-tree AND history mode), and the
+  pre-push gate refuses the same commit. Repos initialised before this
+  fix keep their existing config (init never overwrites) — remove the
+  `'''.*\\.log'''` entry by hand, or wait for a doctor advisory.
 
 ## [0.23.0] - 2026-12-01
 
