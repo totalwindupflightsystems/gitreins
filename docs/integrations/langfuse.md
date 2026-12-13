@@ -90,10 +90,16 @@ fail-open behavior. What the SDK transport changes:
   session id (`session.id`) and its metadata as trace-level metadata on the
   root AND every child observation; run identity is mirrored at observation
   level so the payload matches the direct writer one-for-one.
-- **v4 default span filter kept**: only spans the Langfuse SDK itself
-  created are exported — third-party OTel instrumentation that happens to be
-  installed (httpx, db drivers) stays local. The privacy-preserving default
-  is not overridden.
+- **Strict Langfuse-SDK span filter**: the client is constructed with
+  `should_export_span=langfuse.is_langfuse_span`, so ONLY spans the Langfuse
+  SDK itself created are exported. The SDK's default filter is deliberately
+  NOT used: it also exports any span carrying `gen_ai.*` attributes and any
+  span from a known LLM instrumentation scope (e.g.
+  `opentelemetry.instrumentation.openai`) — and those spans embed the
+  conversation itself (`gen_ai.prompt`/`gen_ai.completion`), so the default
+  would export a host's LLM prompts into the Langfuse project this opt-in
+  targets. Every GitReins observation is created by the SDK's own tracer, so
+  the strict filter still exports all of them (verified on the wire).
 - **Eager export** (`flush_at=1`, `flush_interval=0.2`): spans ship on end,
   like the direct writer, instead of waiting on the SDK's batch schedule a
   one-shot CLI process would exit before.
@@ -113,9 +119,15 @@ fail-open behavior. What the SDK transport changes:
   installed package is not a v4 SDK, or the SDK path raises, the run falls
   back to the direct writer (one-time warning, no URLs or key material in
   the log) — an opted-in run still exports.
-- **Bounded shutdown drain**: the SDK's blocking `flush()` runs joined
-  against the same ≤3s atexit bound as the direct writer; an unreachable
-  endpoint delays exit by at most that, never indefinitely.
+- **Bounded shutdown drain, with a disclosed SDK caveat**: GitReins' own
+  drain is bounded — the SDK's blocking `flush()` runs in a helper thread
+  joined against the atexit bound (≤3s, `GITREINS_LANGFUSE_TIMEOUT` capped),
+  and an unreachable endpoint cannot hang it. The bound covers GitReins'
+  WAIT, not the whole exit path: the Langfuse SDK registers its OWN `atexit`
+  shutdown (queue drain plus consumer-thread joins through the OTel batch
+  processor's retry policy) that GitReins cannot bound, so under the SDK
+  backend a stalled endpoint can delay interpreter exit by MORE than 3s —
+  the ≤3s figure is our drain, not an end-to-end guarantee.
 
 **Python support**: the SDK v4 line requires Python ≥ 3.10 and < 4.0 —
 exactly this project's floor (`requires-python = ">=3.10"`), so the extra
@@ -138,10 +150,14 @@ emitting never blocks the judge, and every entry point swallows every
 failure. An unreachable host, a 5xx response, or a slow network cannot fail,
 delay, or change a verdict; the local `.gitreins/usage.jsonl` ledger write is
 unaffected. Export happens asynchronously; a short drain runs at interpreter
-exit so one-shot CLI judges do not lose their trace — the drain is bounded by
-`GITREINS_LANGFUSE_TIMEOUT` (capped at 3 seconds), which is the only exit
-latency opting in can add, and the judge run itself never waits on it. A
-`kill -9` or crash may drop whatever is still queued.
+exit so one-shot CLI judges do not lose their trace. Under the default direct
+writer that drain is bounded by `GITREINS_LANGFUSE_TIMEOUT` (capped at 3
+seconds) and is the only exit latency opting in can add. Under the SDK
+backend (`GITREINS_LANGFUSE_BACKEND=sdk`) the same bound covers GitReins'
+drain, but the Langfuse SDK additionally registers its own atexit shutdown
+which GitReins cannot bound — see the SDK backend section above. The judge
+run itself never waits on any of this. A `kill -9` or crash may drop
+whatever is still queued.
 
 ## Backend pinning and misroute refusal
 
@@ -178,13 +194,19 @@ decoded with `opentelemetry-proto` against a local OTLP receiver (endpoint,
 auth, ingestion header, root/child linkage, session id), parent-child
 parallel context across `copy_context()` workers plus concurrent and
 successive runs, the privacy allowlist (planted prompt/source/secret fields
-never reach the wire; values clipped to 200 chars), fail-open under a 500
-and a stalling endpoint, the missing-SDK fallback to the direct writer, and
-the config-mismatch refusal (two independent configurations: the second run
+never reach the wire; values clipped to 200 chars; a REAL third-party OTel
+span carrying `gen_ai.prompt`/`gen_ai.completion` — the
+`opentelemetry.instrumentation.openai` shape — never exports while GitReins
+spans still do, the strict `is_langfuse_span` filter), fail-open under a 500
+and a stalling endpoint, the missing-SDK fallback to the direct writer, the
+failed-start cleanup (a propagate enter that raises ends the entered root
+cleanly, so a later run starts a fresh root with no parent), and the
+config-mismatch refusal (two independent configurations: the second run
 lands only at its own destination, never at the first's).
 `tests/test_langfuse_sdk_config_mismatch.py` proves that refusal contract in
 environments WITHOUT the extra installed: the client constructor is the only
 stub, and two real loopback receivers show a divergent second configuration
 falling back to the direct writer with its own auth — the first destination
-captures nothing — plus same-config reuse and per-field refusal (host,
-public key, secret key, timeout).
+captures nothing — plus same-config reuse, per-field refusal (host, public
+key, secret key, timeout), and the same failed-start root cleanup at unit
+level.

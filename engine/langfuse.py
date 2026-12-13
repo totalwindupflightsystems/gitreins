@@ -474,9 +474,14 @@ def _arm_shutdown_flush(timeout_s: float) -> None:
         if not _atexit_armed:
             # A one-shot CLI judge must not lose its trace to process exit:
             # drain briefly on the way out. The judge flow itself never
-            # waits on this — only interpreter shutdown does. Bounded (see
-            # ``flush``): an unreachable host delays exit by at most ~3s,
-            # never indefinitely.
+            # waits on this — only interpreter shutdown does. OUR drain is
+            # bounded (see ``flush``): an unreachable host delays exit by at
+            # most ~3s here, never indefinitely — but under the SDK backend
+            # (GITREINS_LANGFUSE_BACKEND=sdk) the Langfuse SDK registers its
+            # OWN atexit shutdown (queue drain + consumer joins through the
+            # OTel batch processor's retry policy), which this module cannot
+            # bound, so the SDK backend's total exit delay is not guaranteed
+            # to stop at 3s on a stalled endpoint.
             atexit.register(flush, min(timeout_s, 3.0))
             _atexit_armed = True
 

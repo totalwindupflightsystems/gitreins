@@ -34,7 +34,12 @@ Covered contracts (the same ones the direct OTLP writer promises):
    with no cross-run bleed.
 6. **Privacy** — only the credential-free allowlist reaches the wire: no
    prompts, no source, no key material (a row carrying planted prompt/secret
-   fields exports without them), values clipped to 200 chars.
+   fields exports without them), values clipped to 200 chars; and a REAL
+   third-party OTel span carrying ``gen_ai.prompt``/``gen_ai.completion``
+   (the ``opentelemetry.instrumentation.openai`` shape) never exports while
+   GitReins spans still do — the strict ``is_langfuse_span`` export filter,
+   deliberately stricter than the SDK default (which exports gen_ai-carrying
+   and known-instrumentor spans, prompts included).
 7. **Fail-open** — a rejected export (HTTP 500) or a stalling endpoint
    raises nothing out of the API, and every drain stays bounded.
 8. **Degradation** — with the SDK genuinely unavailable, an opted-in sdk-
@@ -45,6 +50,10 @@ Covered contracts (the same ones the direct OTLP writer promises):
    targeting the REQUESTED destination, and nothing reaches the first one.
    (`tests/test_langfuse_sdk_config_mismatch.py` proves the same contract
    without the extra installed.)
+10. **Failed-start cleanup** — when the propagate context cannot enter, the
+   already-entered root observation is ended before the failure escapes: a
+   later run on the same thread starts a fresh root with no parent (a
+   leaked root would silently parent every later run to the aborted trace).
 """
 
 from __future__ import annotations
@@ -574,6 +583,67 @@ def test_row_planted_prompt_and_secrets_never_reach_the_wire(
     assert all(_SECRET_KEY not in v for v in _all_attr_values(_decoded_requests(captured)))
 
 
+def test_foreign_genai_span_never_exports_but_gitreins_spans_do(
+    monkeypatch: pytest.MonkeyPatch, receiver: str, tmp_path: Path
+) -> None:
+    """REAL-WIRE negative control: a third-party OTel span carrying
+    ``gen_ai.prompt``/``gen_ai.completion`` — exactly what
+    ``opentelemetry.instrumentation.openai`` emits — must never reach the
+    Langfuse endpoint, while GitReins' own spans still export.
+
+    The span is created through the REAL OpenTelemetry SDK with the SAME
+    instrumentation scope name the OpenAI instrumentation registers, so the
+    LangfuseSpanProcessor filters precisely what that library produces on a
+    real host. The SDK v4 DEFAULT filter exports this span (it matches both
+    ``is_genai_span`` and ``is_known_llm_instrumentor`` — the scope name is in
+    the SDK's ``KNOWN_LLM_INSTRUMENTATION_SCOPE_PREFIXES``); only the strict
+    ``should_export_span=is_langfuse_span`` configuration keeps it local, so
+    this test fails on the default configuration.
+    """
+    from opentelemetry import trace as otel_trace  # ships with the langfuse extra
+
+    _enable_sdk(monkeypatch, receiver)
+    # The run first: client construction installs the global TracerProvider,
+    # so the foreign tracer below resolves to the REAL provider and its span
+    # flows through the same LangfuseSpanProcessor (filter included).
+    _run_one(str(tmp_path), "T-FILT", "tier2")
+    foreign_tracer = otel_trace.get_tracer("opentelemetry.instrumentation.openai", "2.1.0")
+    with foreign_tracer.start_as_current_span("openai.chat") as foreign:
+        foreign.set_attribute("gen_ai.system", "openai")
+        foreign.set_attribute("gen_ai.prompt", "FOREIGN-PROMPT-SENTINEL never export")
+        foreign.set_attribute("gen_ai.completion", "FOREIGN-COMPLETION-SENTINEL never export")
+
+    captured = _wait_for_captured(1)
+    assert captured, "GitReins run never reached the receiver"
+
+    # Positive control: GitReins' own spans exported — root + child, intact.
+    spans = _spans_for_task(_decoded_requests(captured), "T-FILT")
+    root = _root_of(spans)
+    children = [s for s in spans if s["name"].startswith("gitreins.step.")]
+    assert root is not None
+    assert len(children) == 1
+    assert children[0]["parent_id"] == root["span_id"]
+
+    # Negative control, structural: EVERY protobuf POST carries spans from
+    # the langfuse-SDK instrumentation scope ONLY — a foreign export would
+    # surface here under its own scope name.
+    for entry in captured:
+        request = ExportTraceServiceRequest.FromString(
+            gzip.decompress(entry["body"]) if entry.get("encoding") == "gzip" else entry["body"]
+        )
+        for resource_spans in request.resource_spans:
+            for scope_spans in resource_spans.scope_spans:
+                assert scope_spans.scope.name == "langfuse-sdk"
+
+    # Negative control, content: neither the foreign span nor its gen_ai
+    # payloads exist anywhere in the decoded wire data.
+    decoded_text = repr(_decoded_requests(captured))
+    assert "openai.chat" not in decoded_text
+    assert "FOREIGN-PROMPT-SENTINEL" not in decoded_text
+    assert "FOREIGN-COMPLETION-SENTINEL" not in decoded_text
+    assert "gen_ai" not in decoded_text
+
+
 def test_long_values_are_clipped_on_the_wire(
     monkeypatch: pytest.MonkeyPatch, receiver: str, tmp_path: Path
 ) -> None:
@@ -644,8 +714,16 @@ def test_transport_failure_is_bounded_and_silent(
     by making the SHARED receiver hold connections longer than the exporter's
     read timeout — the same failure class as an unreachable host, exercised
     through the pinned endpoint.
+
+    The client MUST be requested with the SAME configuration every other test
+    in this module uses: the pinned client refuses a divergent config
+    (``SdkConfigMismatchError``), and this test would silently fall back to
+    the direct writer (and leak a direct-writer exporter into the process
+    registry). The failure comes from the stall, not from a different
+    timeout knob: the receiver holds each connection 6s while the pinned
+    exporter's read timeout is 3s.
     """
-    _enable_sdk(monkeypatch, receiver, timeout="1")
+    _enable_sdk(monkeypatch, receiver)
     _ReceiverHandler.delay_s = 6.0
     started = time.monotonic()
     trace = langfuse.judge_trace_start(str(tmp_path), {"id": "T-SLOW"}, "pre-eval")
@@ -691,6 +769,117 @@ def test_missing_sdk_falls_back_to_direct_otlp_writer(
         assert entry["ingestion"] == "4"
         # The direct writer speaks OTLP/JSON — distinct from the SDK's protobuf.
         assert entry["ctype"] == "application/json"
+    finally:
+        with langfuse._exporters_lock:
+            langfuse._exporters.clear()
+            langfuse._exporters.update(before_exporters)
+
+
+# ── 7b. failed-start cleanup: a broken second context must not leak the root ─
+
+
+def test_failed_start_does_not_leak_root_context_to_later_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    receiver: str,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """If ``propagate_attributes`` cannot enter, the already-entered root
+    observation must be ended BEFORE the failure escapes.
+
+    The root context manager is entered manually (not via ``with``), so
+    nothing else is responsible for exiting it — and an un-exited root stays
+    the CURRENT span on this thread. On this SDK version a generator-based
+    CM happens to unwind at garbage collection, but that is an
+    implementation accident, not a contract: the explicit, CLEAN exit —
+    verified here against the REAL client's CM — is what guarantees no later
+    run on the thread can ever nest under the aborted trace. (Direct-writer
+    JSON POSTs are skipped by the protobuf decode below.)
+    """
+    _enable_sdk(monkeypatch, receiver)
+    # Pin the client first (same shared config as every other test) so the
+    # broken start below reuses it and we can wrap ITS root CM.
+    config = langfuse.LangfuseConfig.from_env()
+    assert config is not None
+    client = langfuse_sdk.get_sdk_client(config)
+
+    # The fallback builds a direct-writer exporter in the process-global
+    # registry — restore whatever was found, exactly (test_langfuse.py's
+    # inert tests assert the registry is empty).
+    before_exporters = dict(langfuse._exporters)
+    try:
+
+        class _BrokenPropagate:
+            """A context manager whose __enter__ always fails."""
+
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                pass
+
+            def __enter__(self) -> None:
+                raise RuntimeError("propagate context unavailable")
+
+            def __exit__(self, *args: Any) -> None:
+                return None
+
+        exits: list[tuple[Any, Any, Any]] = []
+        real_start = client.start_as_current_observation
+
+        class _RootProxy:
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                self._real = real_start(*args, **kwargs)
+
+            def __enter__(self) -> Any:
+                return self._real.__enter__()
+
+            def __exit__(self, *args: Any) -> Any:
+                exits.append(args)
+                return self._real.__exit__(*args)
+
+        monkeypatch.setattr(
+            client, "start_as_current_observation", lambda *a, **k: _RootProxy(*a, **k)
+        )
+        real_propagate = langfuse_sdk._propagate_attributes
+        monkeypatch.setattr(langfuse_sdk, "_propagate_attributes", _BrokenPropagate, raising=False)
+        # The fallback warning is one-time per process — reset so THIS
+        # fallback's warning is observable (monkeypatch restores after).
+        monkeypatch.setattr(langfuse, "_backend_warning_emitted", False)
+        with caplog.at_level(logging.WARNING):
+            aborted = langfuse.judge_trace_start(str(tmp_path), {"id": "T-ABORT"}, "pre-eval")
+        # The failed SDK start fell back to the direct writer — run exports.
+        assert isinstance(aborted, langfuse.JudgeRunTrace)
+        assert any("langfuse SDK backend unavailable" in r.message for r in caplog.records)
+        # THE regression: the entered root was ended, explicitly and CLEANLY
+        # (no exception forwarded — the SDK must never export exception text
+        # for the aborted observation).
+        assert exits == [(None, None, None)]
+
+        # The recovery run — SAME thread — must start its own fresh trace.
+        monkeypatch.setattr(langfuse_sdk, "_propagate_attributes", real_propagate, raising=False)
+        monkeypatch.setattr(client, "start_as_current_observation", real_start)
+        _run_one(str(tmp_path), "T-RECOVER", "step-recover")
+
+        captured = _wait_for_captured(1)
+        assert captured
+        proto = _decoded_requests(
+            [e for e in captured if e.get("ctype") == "application/x-protobuf"]
+        )
+        recover_spans = _spans_for_task(proto, "T-RECOVER")
+        recover_root = _root_of(recover_spans)
+        assert recover_root is not None
+        # Guard the end-to-end property across SDK implementations: a leaked
+        # root would show up as this span's parent.
+        assert recover_root["parent_id"] == ""
+        recover_children = [s for s in recover_spans if s["name"] == "gitreins.step.step-recover"]
+        assert len(recover_children) == 1
+        assert recover_children[0]["trace_id"] == recover_root["trace_id"]
+
+        # And nothing on the wire parents to the aborted root (it ended with
+        # no session id, because propagate never applied to it).
+        bare_roots = [
+            s for s in proto if s["name"] == "gitreins.judge" and not s["attrs"].get("session.id")
+        ]
+        for bare in bare_roots:
+            assert all(s["parent_id"] != bare["span_id"] for s in proto)
     finally:
         with langfuse._exporters_lock:
             langfuse._exporters.clear()

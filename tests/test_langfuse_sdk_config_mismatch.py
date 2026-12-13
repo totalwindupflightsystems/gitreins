@@ -10,7 +10,9 @@ operator did not configure. These tests prove the fixed contract.
 No ``langfuse`` extra required: the tests run in ANY environment. Only the
 SDK client CONSTRUCTOR is stubbed (a real client would pin OTel exporter
 state process-wide and cannot target two destinations in one process — that
-is the very behavior under test); everything else is the real code path:
+is the very behavior under test), plus — in the failed-start cleanup test —
+a context-manager stub standing in for the client's root observation and a
+propagate factory whose enter fails; everything else is the real code path:
 ``LangfuseConfig`` resolution, the refusal, the caller's direct-writer
 fallback, and the wire (two real loopback HTTP receivers, the direct OTLP/JSON
 writer decoded off the wire).
@@ -28,6 +30,10 @@ Covered contracts:
    second client is ever constructed; same-config reuse survives the refusal.
 4. **Disclosure rule** — the refusal warning names no host, URL, or key
    material, and fires once per process.
+5. **Failed-start cleanup** — when the propagate context cannot enter, the
+   already-entered root observation is ended (cleanly, no exception text
+   forwarded) before the failure escapes, and the exception still propagates
+   so the caller falls back to the direct writer.
 """
 
 from __future__ import annotations
@@ -243,6 +249,10 @@ def test_second_run_with_divergent_config_never_reaches_first_destination(
                 "debug": False,
                 "release": client_a.kwargs["release"],
                 "additional_headers": {"x-langfuse-ingestion-version": "4"},
+                # Strict export filter: None here (extra not installed); the
+                # real SDK's is_langfuse_span when it is — the real-SDK suite
+                # proves the export-side behavior on the wire.
+                "should_export_span": langfuse_sdk._is_langfuse_span,
             }
         ]
 
@@ -374,3 +384,70 @@ def test_refusal_warning_fires_once_and_discloses_nothing(
     assert len(warnings) == 1  # one-time notice, not one per refusal
     for secret in (_PK_A, _SK_A, _PK_B, _SK_B, "http://127.0.0.1:9", "http://127.0.0.1:10"):
         assert secret not in warnings[0]
+
+
+# ── 5. failed-start cleanup: the entered root must not leak ──────────────────
+
+
+class _RecordingRootCM:
+    """Mirror of the SDK's ``start_as_current_observation`` context manager."""
+
+    def __init__(self) -> None:
+        self.entered = False
+        self.exited: tuple[Any, Any, Any] | None = None
+
+    def __enter__(self) -> SimpleNamespace:
+        self.entered = True
+        return SimpleNamespace(name="gitreins.judge")
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.exited = (exc_type, exc, tb)
+
+
+class _RootStubClient:
+    """Stub client whose only job is handing out the recording root CM."""
+
+    def __init__(self) -> None:
+        self.root_cm = _RecordingRootCM()
+
+    def start_as_current_observation(self, **kwargs: Any) -> _RecordingRootCM:
+        return self.root_cm
+
+
+def test_root_context_exited_when_propagate_enter_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The second context enter raising must END the entered root first.
+
+    Regression: an un-exited root stays CURRENT on the calling thread, so
+    every later run in the process silently parents to the aborted trace.
+    The caller (engine.langfuse) falls back to the direct writer on ANY
+    exception here, so the exception must still propagate — but only after
+    the cleanup.
+    """
+
+    class _BrokenPropagate:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def __enter__(self) -> None:
+            raise RuntimeError("propagate unavailable")
+
+        def __exit__(self, *args: Any) -> None:
+            return None
+
+    client = _RootStubClient()
+    monkeypatch.setattr(langfuse_sdk, "_propagate_attributes", _BrokenPropagate, raising=False)
+    with pytest.raises(RuntimeError, match="propagate unavailable"):
+        langfuse_sdk.SdkJudgeRunTrace(
+            "/tmp/r",
+            {"id": "T-LEAK"},
+            "pre-eval",
+            _config("http://127.0.0.1:9", _PK_A, _SK_A),
+            client,
+        )
+    # The entered root was ended — and CLEANLY: no exception forwarded to
+    # __exit__, so the SDK would never record exception text on the aborted
+    # observation.
+    assert client.root_cm.entered is True
+    assert client.root_cm.exited == (None, None, None)

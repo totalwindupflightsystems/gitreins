@@ -31,10 +31,12 @@ metadata key and value is clipped to 200 chars (SDK v4 validates metadata as
 upstream, so the clip happens here where it is visible). There is no code
 path that receives prompts, diffs, source contents, config bodies, or key
 material. Judge failures export a constant error marker, never the exception
-text. The v4 SDK's default span filter is left enabled: spans created by
-anything OTHER than the Langfuse SDK itself (third-party OTel instrumentation
-that happens to be installed) are not exported by default — the conservative
-direction for privacy.
+text. The client is constructed with ``should_export_span=is_langfuse_span``
+so ONLY spans the Langfuse SDK itself created can ever export: v4's DEFAULT
+filter would additionally export any span carrying ``gen_ai.*`` attributes
+and any span from a known LLM instrumentation scope — spans that embed the
+conversation itself (``gen_ai.prompt``/``gen_ai.completion``) — so the strict
+filter is deliberate, not a default.
 
 **Parent-child parallel context** — the run opens a root observation
 ``gitreins.judge`` as the CURRENT OTel span on the calling thread and holds it
@@ -62,9 +64,16 @@ exporter thread.
 
 **Bounded flush** — :func:`flush_clients` joins each client's blocking
 ``flush()`` in a helper thread bounded by the caller's timeout, so an
-unreachable endpoint cannot hang interpreter shutdown. The atexit drain armed
-by :mod:`engine.langfuse` is bounded the same way (≤ ~3s disclosed shutdown
-delay, same as the direct writer).
+unreachable endpoint cannot hang OUR drain, and the atexit drain armed by
+:mod:`engine.langfuse` is bounded the same way (the caller's timeout, capped
+at 3s where the direct writer arms it). That bound covers GitReins' own wait,
+NOT the whole exit path: the Langfuse SDK registers its OWN ``atexit``
+shutdown (queue drain plus consumer-thread joins, wired through the OTel
+batch processor's retry policy), which this module cannot bound — so on a
+stalled endpoint the interpreter's exit can exceed the configured timeout by
+however long the SDK's internal shutdown takes. Opting in discloses this:
+exit delay is bounded by our drain, but not GUARANTEED ≤ 3s end-to-end under
+the SDK backend.
 
 Wire contract (verified live against langfuse 4.18.0 and a local OTLP
 receiver): POST ``<host>/api/public/otel/v1/traces``, protobuf body, Basic
@@ -92,10 +101,17 @@ try:  # optional extra — absent means the direct OTLP writer handles everythin
     import langfuse as _langfuse_module
 
     from langfuse import Langfuse as _Langfuse
+
+    # Strict export filter (verified against the installed SDK's public API):
+    # ``langfuse.is_langfuse_span`` accepts only spans created by the SDK's
+    # own tracer. Imported HERE, beside the SDK itself, so the client can
+    # never be constructed without it.
+    from langfuse import is_langfuse_span as _is_langfuse_span
     from langfuse import propagate_attributes as _propagate_attributes
 except Exception:  # pragma: no cover - import guard, not a behavior branch
     _langfuse_module = None
     _Langfuse = None
+    _is_langfuse_span = None
     _propagate_attributes = None
 
 logger = logging.getLogger(__name__)
@@ -219,10 +235,21 @@ def get_sdk_client(config: Any) -> Any:
                 debug=False,
                 release=f"gitreins/{_engine_version}",
                 additional_headers=dict(_INGESTION_HEADERS),
-                # ``should_export_span`` intentionally NOT overridden: v4's
-                # default filter exports only Langfuse-created spans, which is
-                # the privacy-preserving direction — third-party OTel spans
-                # (httpx, db drivers, whatever the host installed) stay local.
+                # STRICT export filter: only spans the Langfuse SDK itself
+                # created ever leave the process. v4's DEFAULT filter is not
+                # this — it also exports any span carrying ``gen_ai.*``
+                # attributes and any span from a known LLM instrumentation
+                # scope (``is_default_export_span`` = is_langfuse_span or
+                # is_genai_span or is_known_llm_instrumentor), and the
+                # known-instrumentor spans (e.g.
+                # ``opentelemetry.instrumentation.openai``) embed the
+                # conversation itself in ``gen_ai.prompt``/``gen_ai.completion``.
+                # A host with such instrumentation installed would otherwise
+                # have its prompts exported INTO the Langfuse project this
+                # opt-in targets. Every GitReins observation is created by the
+                # SDK's own tracer, so the strict filter exports all of them
+                # (verified on the wire by the integration suite).
+                should_export_span=_is_langfuse_span,
             )
             _client_config_key = key
         elif key != _client_config_key:
@@ -310,18 +337,34 @@ class SdkJudgeRunTrace:
         # OTel context and land on this root AND every child — including the
         # children created inside parallel stage worker threads, because the
         # pipeline hands each of those a copy of this context.
-        self._propagate_cm = _propagate_attributes(
-            trace_name=RUN_SPAN_NAME,
-            session_id=self.task_id or None,
-            metadata=_meta(
-                {
-                    "gitreins.task_id": self.task_id,
-                    "gitreins.trigger": self.trigger,
-                    "gitreins.repo": self.repo,
-                }
-            ),
-        )
-        self._propagate_cm.__enter__()
+        try:
+            self._propagate_cm = _propagate_attributes(
+                trace_name=RUN_SPAN_NAME,
+                session_id=self.task_id or None,
+                metadata=_meta(
+                    {
+                        "gitreins.task_id": self.task_id,
+                        "gitreins.trigger": self.trigger,
+                        "gitreins.repo": self.repo,
+                    }
+                ),
+            )
+            self._propagate_cm.__enter__()
+        except BaseException:
+            # The root observation is already ENTERED and CURRENT on this
+            # thread. If the propagate context cannot be established, the
+            # caller (engine.langfuse) treats the whole start as failed and
+            # falls back to the direct writer — but the entered root would
+            # stay current forever, silently parenting every later run in
+            # this process to an aborted trace. End it before re-raising.
+            # Exit CLEAN — handing the exception to __exit__ would make the
+            # SDK record its text on the observation, and exception text
+            # never leaves the checkout (the direct writer exports the run).
+            try:
+                self._root_cm.__exit__(None, None, None)
+            except Exception:
+                logger.debug("langfuse sdk root context cleanup failed (non-fatal)", exc_info=True)
+            raise
 
     def note_usage_row(self, row: dict[str, Any]) -> bool:
         """Export one usage row as a point-in-time child observation.

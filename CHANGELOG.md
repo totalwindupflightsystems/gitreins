@@ -41,7 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `additional_headers`), v4 observations-first propagation (task id as the
   Langfuse session id plus run metadata on the root and every child
   observation), eager per-span export so one-shot CLI runs ship their trace,
-  and the v4 default span filter kept so only Langfuse-created spans export.
+  and a strict Langfuse-SDK span export filter (`should_export_span=`
+  `langfuse.is_langfuse_span`) so only Langfuse-SDK-created spans export —
+  deliberately stricter than the SDK default, which would also export
+  third-party spans carrying `gen_ai.*` attributes and known-LLM-instrumentor
+  spans (prompt text included).
   Backend choice changes the transport only: the explicit `GITREINS_LANGFUSE`
   opt-in, the HTTPS/loopback policy, the privacy allowlist, and fail-open
   behavior are shared; an unrecognized backend value fails SAFE to the
@@ -60,6 +64,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `opentelemetry-proto` — no mocks, no external credentials.
 
 ### Fixed
+- **Foreign gen_ai spans no longer exported by the Langfuse SDK backend
+  (LANGFUSE-SDK-1 privacy)** — the SDK backend relied on the v4 SDK's default
+  span filter, believing it exported only Langfuse-created spans. The real
+  default (`langfuse.is_default_export_span`) also exports any span carrying
+  `gen_ai.*` attributes and any span from a known LLM instrumentation scope —
+  and those spans embed the conversation itself
+  (`gen_ai.prompt`/`gen_ai.completion`), so a host with e.g.
+  `opentelemetry.instrumentation.openai` installed would have its LLM prompts
+  exported into the Langfuse project the opt-in targets. The client is now
+  constructed with `should_export_span=langfuse.is_langfuse_span`: ONLY
+  Langfuse-SDK-created spans can leave the process, while every GitReins
+  observation still exports (proven on the wire — a real OTel span with the
+  OpenAI instrumentation's scope name and planted gen_ai prompt/completion
+  payloads never reaches the receiver, GitReins spans do).
+- **Failed Langfuse SDK start no longer leaks the run's root context** —
+  `SdkJudgeRunTrace` enters the root observation manually and then enters the
+  propagate-attributes context; when the second enter raised, the
+  already-entered root was never exited, leaving it current on the calling
+  thread and (on SDK implementations without a generator-unwind accident)
+  silently parenting every later run to the aborted trace. The root is now
+  ended cleanly — no exception text forwarded to the observation — before the
+  failure propagates, so the caller's direct-writer fallback stays the only
+  export path for that run. Regression-tested at unit level (any
+  environment) and against the real SDK's context manager.
+- **Langfuse SDK shutdown-latency docs corrected** — the docs claimed the
+  atexit drain makes exit delay "at most ~3s, never indefinitely". The bound
+  covers GitReins' own drain only: the Langfuse SDK registers its own atexit
+  shutdown (queue drain plus consumer joins through the OTel batch
+  processor's retry policy) that GitReins cannot bound, so under the SDK
+  backend a stalled endpoint can delay interpreter exit by more than 3s.
+  `docs/integrations/langfuse.md` and the module docstrings now state the
+  bound and the caveat instead of a guarantee.
 - **Parallel-stage Langfuse context propagation (LANGFUSE-002)** — a
   parallel stage's steps run on `ThreadPoolExecutor` threads, and
   `executor.submit` does not carry contextvars across, so the run's
